@@ -103,11 +103,11 @@ test "a mailing that may have gone since the backup was made waits for somebody 
             let olga = olga()?
             let (list, _) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
             let (begun, later) = (pressed(olga, mail_to(olga, list, "business")?), pressed(olga, mail_to(olga, list, "business")?, .Some("2126-01-01T08:00:00Z")))
-            // The backup was made while it was being drawn, and before all who get it were written down.
+            // The backup was made while it was being drawn or written down, whichever went first.
             assert due_one(our_book()?, false)? && later.len() == 36
             let _ = restored("")?
             let _ = all_done()?
-            assert mails_sent() == 0 && Db.ask(sql"SELECT string_agg(does || ' ' || state, ', ' ORDER BY does, state) FROM job WHERE does LIKE 'mailing.%' AND does <> 'mailing.send'")? == "mailing.draw stopped, mailing.draw waiting, mailing.fill stopped, mailing.fill stopped"
+            assert mails_sent() == 0 && Db.ask(sql"SELECT string_agg(DISTINCT does || ' ' || to_char(due, 'YYYY'), ', ') FROM job WHERE state = 'waiting' AND does LIKE 'mailing.%'")? == "mailing.draw 2126"
             // Somebody has seen that it never went.
             for job in Db.ask(sql"SELECT string_agg(id::text, ' ') FROM job WHERE state = 'stopped'")?.split(" ") { let _ = tried(olga, "job.again", ThisJob { job: uuid(job)? })? }
             while all_done()? > 0 {}

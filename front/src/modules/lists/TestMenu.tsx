@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useAtomValue } from 'jotai';
-import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import { type Field, type Kind, type Where } from 'scope';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronRight, IconFilter, IconPlus, IconTrash, IconUserCircle } from 'twenty-ui/icon';
@@ -201,17 +201,30 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
   );
 };
 
+type AtEnd = RefObject<(() => void) | undefined>;
+const leave = (atEnd: AtEnd) => {
+  const last = atEnd.current;
+  atEnd.current = undefined;
+  last?.();
+};
+
 /** Sets the tests of a list. While a menu is open it goes on setting the same one, and does not add another with each letter. */
 export const useTests = ({ view, tryOut }: Pick<List, 'view' | 'tryOut'>) => {
   const [begun, setBegun] = useState<Where[]>();
   const tests = begun ?? testsIn(view.ask.where);
+  /** Takes away the one whose value is gone. It stays until somebody leaves it, since they may write another in it, and the menu may hang on it. */
+  const atEnd: AtEnd = useRef(undefined);
   return {
     tests,
+    atEnd,
     change: (n: number, next: Where | undefined) => {
       setBegun(tests);
       tryOut({ where: both(...(next ? (n < tests.length ? tests.with(n, next) : [...tests, next]) : tests.toSpliced(n, 1))) ?? null });
     },
-    end: () => setBegun(undefined),
+    end: () => {
+      leave(atEnd);
+      setBegun(undefined);
+    },
   };
 };
 
@@ -342,24 +355,39 @@ const TestLine = ({ kind, where, onOpen, onRemove }: { kind: Kind; where: Where;
   );
 };
 
-type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | undefined) => void; onBack?: () => void };
+type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | undefined) => void; onBack?: () => void; atEnd: AtEnd };
 
 /** Sets several tests that belong together, of which all, any or none have to fit. One of them may be such a group itself. */
-export const GroupMenu = ({ kind, where, onChange, onBack }: GroupMenuProps) => {
+export const GroupMenu = ({ kind, where, onChange, onBack, atEnd }: GroupMenuProps) => {
   const [open, setOpen] = useState<number>();
-  const way = where.any ? 'any' : where.none ? 'none' : 'all';
-  const tests = useMemo(() => where[way] ?? testsIn(where), [where, way]);
-  const put = (all: Where[], as: 'all' | 'any' | 'none' = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
+  // A group without a rule asks nothing, and what somebody has chosen for it is known only here.
+  const [way, setWay] = useState<'all' | 'any' | 'none'>(where.any ? 'any' : where.none ? 'none' : 'all');
+  const tests = useMemo(() => where.any ?? where.none ?? testsIn(where), [where]);
+  const put = (all: Where[], as = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
   const inside = open === undefined ? undefined : tests[open];
-  const back = () => setOpen(undefined);
+  const back = () => {
+    leave(atEnd);
+    setOpen(undefined);
+  };
   const change = (n: number) => (next: Where | undefined) => {
-    if (next === undefined) return;
-    put(n < tests.length ? tests.with(n, next) : [...tests, next]);
+    const isThere = n < tests.length;
+    atEnd.current = next || !isThere ? undefined : () => put(tests.toSpliced(n, 1));
+    if (next) put(isThere ? tests.with(n, next) : [...tests, next]);
   };
 
   if (open !== undefined) {
     return inside && !testOf(inside) ? (
-      <GroupMenu kind={kind} where={inside} onChange={(next) => (next ? change(open)(next) : put(tests.toSpliced(open, 1)))} onBack={back} />
+      <GroupMenu
+        kind={kind}
+        where={inside}
+        onChange={(next) => {
+          if (next) return change(open)(next);
+          put(tests.toSpliced(open, 1));
+          setOpen(undefined);
+        }}
+        onBack={back}
+        atEnd={atEnd}
+      />
     ) : (
       <>
         <Dropdown.ActionItem closeOnClick={false} onClick={back}>{t`Back`}</Dropdown.ActionItem>
@@ -372,7 +400,7 @@ export const GroupMenu = ({ kind, where, onChange, onBack }: GroupMenuProps) => 
       {onBack && <Dropdown.ActionItem closeOnClick={false} onClick={onBack}>{t`Back`}</Dropdown.ActionItem>}
       <Dropdown.Section>
         {(['all', 'any', 'none'] as const).map((one) => (
-          <Dropdown.OptionItem key={one} selected={one === way} closeOnSelect={false} onSelect={() => put(tests, one)}>
+          <Dropdown.OptionItem key={one} selected={one === way} closeOnSelect={false} onSelect={() => { setWay(one); if (tests.length > 0) put(tests, one); }}>
             {one === 'all' ? t`All of` : one === 'any' ? t`Any of` : t`None of`}
           </Dropdown.OptionItem>
         ))}

@@ -227,6 +227,8 @@ priv const TOO_MANY: u64 = 3
 /// mail has gone is a program that looks it through, and so is whoever follows link after link.
 priv fn count(mail: str, link: Option<str>, visit: scope.Visit) needs { scope.Records } fails { scope.Refusal } {
     if is_program(visit.header("user-agent") ?? "") { return }
+    // A colleague who looks at what they sent, or at what a customer answered below it, is no customer.
+    if visit.cookie(scope.SESSION).is_some() { return }
     let id = scope.Id.parse(mail) ?? return
     let found: Option<Counts> = scope.known_one(sql"""
         SELECT x.id, x.opened_at IS NOT NULL AS opened, coalesce(x.clicks, '[]') AS clicks, array(SELECT link FROM clicks_in(x.clicks) WHERE at > now() - interval '5 seconds') AS lately, coalesce(x.scanned_at > now() - interval '5 seconds', false) AS scanned, now() AS now

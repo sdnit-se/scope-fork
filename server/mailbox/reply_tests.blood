@@ -181,4 +181,6 @@ test "what a mail quotes is told from what is new, and nothing is lost when it c
         let (said, _) = scope.mailbox.cut(mail)
         std.test.assert_msg(said == new, "$mail\n==>\n$said")
     }
+    let forwarded = "Kan ni hjälpa oss?\n\nFrån: Bo <bo@kund.test>\nSkickat: i dag\nÄmne: Båten\n\nDen läcker."
+    assert scope.mailbox.cut(forwarded, "VB: Båten").0 == forwarded && scope.mailbox.cut(forwarded, "SV: VB: Båten").0 == "Kan ni hjälpa oss?"
 }

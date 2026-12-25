@@ -69,8 +69,8 @@ export const useSorry = () => {
       const toast = enqueueToast({
         status: 'error',
         children: word(sentence(error)),
-        // Whoever wrote something reads this first, and may want it back.
-        ...(again && { duration: 30_000 }),
+        // It has what somebody wrote, so it stays until they have said what becomes of that, also when they looked away.
+        ...(again && { duration: 0 }),
         action: again ? (
           <Button
             variant="ghost"

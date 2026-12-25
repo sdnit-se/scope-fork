@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -31,6 +32,7 @@ import { useMultiItemFieldDismiss } from '@/object-record/record-field/ui/meta-t
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { addressIn, apart } from '@/records/addresses';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
+import { keepTyped } from '@/records/keepTyped';
 import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -112,10 +114,20 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   const [open, setOpen] = useState<{ at: number; text: string; was: string }>(
     () =>
       typed !== undefined
-        ? { at: alone ? 0 : all.length, text: typed, was: '' }
+        ? {
+            at: alone ? 0 : all.length,
+            text: way === 'phone' ? '' : typed,
+            was: '',
+          }
         : alone
           ? { at: 0, text: all[0] ?? '', was: all[0] ?? '' }
           : { at: all.length === 0 ? 0 : -1, text: '', was: '' },
+  );
+  // The box for a number is fetched when it opens, and reads only what is typed in it, so what was typed before that waits for it.
+  useLayoutEffect(
+    () => (way === 'phone' && open.at >= 0 ? keepTyped(typed) : undefined),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
   const [wrong, setIsWrong] = useState(false);
   const [sought, setSought] = useState('');
@@ -192,9 +204,14 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     const isList = event.target === event.currentTarget;
     if (event.key === 'Tab') leave(event.shiftKey ? onShiftTab : onTab)();
     else if (event.key === 'Enter' && isList) leave(onEnter)();
-    else if (event.key.length === 1 && isList)
-      setOpen({ at: all.length, text: event.key, was: '' });
-    else return;
+    else if (event.key.length === 1 && isList) {
+      if (way === 'phone') keepTyped(event.key);
+      setOpen({
+        at: all.length,
+        text: way === 'phone' ? '' : event.key,
+        was: '',
+      });
+    } else return;
     event.preventDefault();
     event.stopPropagation();
   };

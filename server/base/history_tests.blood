@@ -81,13 +81,17 @@ test "every saving of a text can be taken back for a week, and is then one line 
             // An import wrote two notes, and one of them is written on: nothing is taken back, and it is said.
             let both = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported")]), Change.to("note", two, [to("body", "Imported")])]))?, "id")
             let on = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported, and written on")])]))?, "id")
-            assert undone(sven, both)? == "moved: Somebody has changed body since." && Db.ask(sql"SELECT string_agg(body, '|' ORDER BY body) FROM note")? == "Imported|Imported, and written on"
+            assert undone(sven, both)? == "moved: Somebody has changed Text since." && Db.ask(sql"SELECT string_agg(body, '|' ORDER BY body) FROM note")? == "Imported|Imported, and written on"
             assert undone(sven, on)? == "done"
+            // What was thrown away and taken back by hand is not thrown away again by the button that stood there meanwhile, and that is said.
+            let thrown = at(called(sven, "change", these([Change { trash: .Some(true), ..Change.to("note", two, []) }]))?, "id")
+            let _ = tried(sven, "change", these([Change { trash: .Some(false), ..Change.to("note", two, []) }]))?
+            assert undone(sven, thrown)? == "moved: Somebody has deleted or restored it since."
             // All was written within a minute, more than a week ago. The import wrote two notes, so its line stays what it is.
             let _ = Db.ask(sql"UPDATE change SET at = date_trunc('minute', now()) - interval '8 days'")?
             texts_joined()?
             assert Db.ask(sql"SELECT string_agg(coalesce(was ->> 'body', '-') || '>' || coalesce(now ->> 'body', '-'), '|' ORDER BY n) FROM change WHERE record = $one")? == "->Before|Before>An hour of notes, and one more line|An hour of notes, and one more line>Imported|Imported>Imported"
-            assert undone(sven, saved[0])?.starts_with("unknown: There is nothing to take back") && count(sql"SELECT FROM change WHERE record = $two")? == "2"
+            assert undone(sven, saved[0])?.starts_with("unknown: There is nothing to take back") && count(sql"SELECT FROM change WHERE record = $two")? == "4"
         }
     }
 }

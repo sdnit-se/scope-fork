@@ -200,7 +200,7 @@ test "the timeline tells who did what, joins what belongs together, names what i
             assert at(first, "fields.0.was.name") == "Low" && at(first, "fields.0.now.name") == "Elsewhere" && at(first, "calls").split(",").len() == 2
             // Both savings are taken back with one press, the last first.
             let back = [uuid(id)? for id in at(first, "calls.*").split("|")]
-            assert refusal(tove, "undo", Undo { call: back[1] }) == "moved: Somebody has changed title since."
+            assert refusal(tove, "undo", Undo { call: back[1] }) == "moved: Somebody has changed Job title since."
             let _ = tried(tove, "undo", Undo { call: back[0], also: [back[1]] })?
             assert Db.ask(sql"SELECT concat_ws(' ', title, (SELECT name FROM company c WHERE c.id = p.company)) FROM person p WHERE id = ${g.asa}")? == "Low"
             // Whoever sees no notes hears of none, nor of a customer's figure that is closed to them.

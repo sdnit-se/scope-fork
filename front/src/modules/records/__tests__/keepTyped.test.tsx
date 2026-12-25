@@ -136,6 +136,34 @@ it('puts it in an editor too, with the letter that opened it', async () => {
   editor.remove();
 });
 
+it('has the text that opens after the name take what was typed after it', async () => {
+  const written = jest.fn();
+  document.execCommand = written;
+  const editor = document.createElement('div');
+  editor.tabIndex = 0;
+  Object.defineProperty(editor, 'isContentEditable', { value: true });
+  document.body.append(editor);
+  keepTyped();
+  await userEvent.keyboard('Ring{Enter}Gick bra');
+  const name = jest.fn();
+  render(
+    <input
+      autoFocus
+      onChange={({ target }) => name(target.value)}
+      onKeyDown={({ key, currentTarget }) => {
+        if (key !== 'Enter') return;
+        currentTarget.blur();
+        setTimeout(() => editor.focus(), 50);
+      }}
+    />,
+  );
+  await waitFor(() =>
+    expect(written.mock.calls).toEqual([['insertText', false, 'Gick bra']]),
+  );
+  expect(name).toHaveBeenCalledWith('Ring');
+  editor.remove();
+});
+
 it('goes on after it, also in a box that puts what is typed in another form', async () => {
   const Amount = () => {
     const [text, setText] = useState('');

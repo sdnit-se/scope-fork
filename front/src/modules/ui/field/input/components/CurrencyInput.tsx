@@ -1,12 +1,12 @@
-import { isDefined } from 'twenty-shared/utils';
 import { styled } from '@linaria/react';
-import { type MouseEvent as Press, useRef } from 'react';
+import { useRef } from 'react';
 
+import { CurrencyPlace } from '@/ui/field/input/components/CurrencyPlace';
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
+import { ComesAfter } from '@/ui/input/components/ComesAfter';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
-import { CURRENCIES } from '@/ui/input/components/internal/currency/constants/Currencies';
-import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
-import { useTheme, themeCssVariables } from 'twenty-ui/theme';
+import { themeCssVariables } from 'twenty-ui/theme';
+import { soon } from '~/utils/soon';
 
 const StyledInput = styled.div`
   display: contents;
@@ -40,18 +40,14 @@ const StyledContainer = styled.div`
   justify-content: center;
 `;
 
-const StyledIcon = styled.div`
-  align-items: center;
-  display: flex;
-  padding-left: ${themeCssVariables.spacing[1]};
-`;
-
-/** The second press of a double one on a cell falls on what the first has opened over it, and is none on the currency. */
-const passOver = (event: Press) => {
-  if (event.detail !== 2) return;
-  event.preventDefault();
-  event.stopPropagation();
-};
+const CurrencyChoice = soon(
+  () =>
+    import('@/ui/field/input/components/CurrencyChoice').then((it) => ({
+      default: it.CurrencyChoice,
+    })),
+  undefined,
+  { isFirst: true },
+);
 
 export type CurrencyInputProps = {
   instanceId: string;
@@ -87,7 +83,6 @@ export const CurrencyInput = ({
   onChange,
   onSelect,
 }: CurrencyInputProps) => {
-  const theme = useTheme();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useRegisterInputEvents({
@@ -101,26 +96,15 @@ export const CurrencyInput = ({
     onShiftTab,
   });
 
-  const Icon = CURRENCIES.find(({ value }) => value === currencyCode)?.Icon;
-
   return (
     <div ref={wrapperRef}>
       <StyledContainer>
-        <div onMouseDownCapture={passOver} onClickCapture={passOver}>
-          <CurrencyPickerDropdownButton
-            selectedCurrencyCode={currencyCode}
+        <ComesAfter meanwhile={<CurrencyPlace code={currencyCode} />}>
+          <CurrencyChoice
+            code={currencyCode}
             onChange={(code) => onSelect?.(code)}
           />
-        </div>
-        <StyledIcon>
-          {isDefined(Icon) && (
-            <Icon
-              color={theme.font.color.tertiary}
-              size={theme.icon.size.md}
-              stroke={theme.icon.stroke.sm}
-            />
-          )}
-        </StyledIcon>
+        </ComesAfter>
         <StyledInput>
           <input
             inputMode="decimal"

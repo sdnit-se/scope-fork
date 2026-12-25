@@ -18,14 +18,19 @@ import { many, useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
+import { PlainInput } from '@/records/PlainInput';
 import { inThrees, isInPoints } from '@/records/numbers';
 import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
+import { DraftContext } from '@/records/useSave';
 import { useTold } from '@/records/useTold';
 import { aheadOf, isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
+import { CurrencyInput } from '@/ui/field/input/components/CurrencyInput';
+import { DateInput } from '@/ui/field/input/components/DateInput';
+import { DateTimeInput } from '@/ui/field/input/components/DateTimeInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
 import { MultiSelectInput } from '@/ui/field/input/components/MultiSelectInput';
@@ -57,30 +62,12 @@ const Coming = () => {
   return null;
 };
 
-const CurrencyInput = soon(
-  () =>
-    import('@/ui/field/input/components/CurrencyInput').then((it) => ({
-      default: it.CurrencyInput,
-    })),
-  <Coming />,
-);
-const DateInput = soon(
-  () =>
-    import('@/ui/field/input/components/DateInput').then((it) => ({
-      default: it.DateInput,
-    })),
-  <Coming />,
-);
-const DateTimeInput = soon(
-  () =>
-    import('@/ui/field/input/components/DateTimeInput').then((it) => ({
-      default: it.DateTimeInput,
-    })),
-  <Coming />,
-);
-
 const DataInput = lazy(() => import('@/records/DataInput'));
-const ProseInput = soon(() => import('@/records/ProseInput'), <Coming />);
+const WrittenInput = soon(
+  () => import('@/records/WrittenInput'),
+  <Coming />,
+  { isFirst: true },
+);
 
 type InputProps = {
   kind: Kind;
@@ -521,6 +508,18 @@ const Secret = ({ field }: InputProps) => (
   </FieldInputContainer>
 );
 
+/** The text of a note or a task saves itself in its editor. While it is not made yet it has nowhere to do that, so it is plain until then. */
+const Prose = (props: InputProps) => {
+  const isDraft = useContext(DraftContext) !== undefined;
+  const isApart = isWrittenApart(props.kind, props.field);
+
+  return isApart && !isDraft ? (
+    <WrittenInput {...props} />
+  ) : (
+    <PlainInput {...props} hasLines={isApart} />
+  );
+};
+
 /** What each sort of field is edited in. */
 const InputOf = (props: InputProps) => {
   const { field } = props;
@@ -560,7 +559,7 @@ const InputOf = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return <ProseInput {...props} />;
+      return <Prose {...props} />;
     case 'data':
       return <DataInput {...props} />;
   }

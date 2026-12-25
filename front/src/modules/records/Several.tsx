@@ -3,6 +3,7 @@ import {
   type CountryCode,
   isValidPhoneNumber,
   parsePhoneNumber,
+  parsePhoneNumberFromString,
 } from 'libphonenumber-js';
 import {
   type ClipboardEvent,
@@ -48,12 +49,31 @@ const PhonesFieldPhoneInput = soon(
         default: it.PhonesFieldPhoneInput,
       }),
     ),
-  null,
+  undefined,
+  { StandIn: MultiItemFieldTextInput, isFirst: true },
 );
 
+/** A number as it is kept, however it was typed. What is none, or more than one, stays as it is. */
+const numberIn = (text: string, defaultCountry?: CountryCode) => {
+  const found = parsePhoneNumberFromString(text, {
+    defaultCountry,
+    extract: false,
+  });
+
+  return found && !found.ext ? found.number : text.trim();
+};
+
 /** What was typed or pasted, as it is kept. */
-const cleaned = (way: Way | undefined, text: string) =>
-  way === 'mail' ? addressIn(text) : text.trim();
+const cleaned = (
+  way: Way | undefined,
+  text: string,
+  country?: CountryCode,
+) =>
+  way === 'mail'
+    ? addressIn(text)
+    : way === 'phone'
+      ? numberIn(text, country)
+      : text.trim();
 
 const isRight = (way: Way | undefined, text: string) =>
   way === 'mail'
@@ -110,6 +130,9 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     lookOf(field).more === undefined &&
     !['emails', 'phones', 'choices'].includes(field.type);
 
+  // The one that the company is in, whatever the reader's browser says. The server reads a number without its country so too.
+  const country = field.country as CountryCode | undefined;
+
   const [all, setAll] = useState(() => allIn(field, row));
   /** What is being typed, and in place of which one. It is a new one when that is past the last. */
   const [open, setOpen] = useState<{ at: number; text: string; was: string }>(
@@ -124,7 +147,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           ? { at: 0, text: all[0] ?? '', was: all[0] ?? '' }
           : { at: all.length === 0 ? 0 : -1, text: '', was: '' },
   );
-  // The box for a number is fetched when it opens, and reads only what is typed in it, so what was typed before that waits for it.
+  // The box for a number reads only what is typed in it.
   useLayoutEffect(
     () =>
       way === 'phone' && open.at >= 0 ? keepUntilOpen(typed) : undefined,
@@ -161,7 +184,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     if (!isOpen || open.text === open.was)
       return gone === undefined ? all : all.toSpliced(gone, 1);
     const texts = (alone ? [open.text] : apart(open.text))
-      .map((text) => cleaned(way, text))
+      .map((text) => cleaned(way, text, country))
       .filter((text) => text !== '');
     if (!texts.every((text) => isRight(way, text))) {
       say(true);
@@ -279,8 +302,6 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     );
   const shown = alone && isOpen ? [] : found;
   const compact = all.length > 0 && !alone ? 'compact' : 'default';
-  // The one that the company is in, whatever the reader's browser says. The server reads a number without its country so too.
-  const country = field.country as CountryCode | undefined;
   /** The box for a number keeps nothing but its digits, so several in one line would become one that is none. */
   const pasteNumbers = (event: ClipboardEvent) => {
     const texts = apart(event.clipboardData.getData('text'));

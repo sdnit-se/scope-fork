@@ -10,14 +10,10 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { ActivityRichTextEditor } from '@/activities/components/ActivityRichTextEditor';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
-import { DraftContext } from '@/records/useSave';
-import { isWrittenApart, type Row } from '@/records/values';
+import { type Row } from '@/records/values';
 import { useOpenRichTextInSidePanel } from '@/side-panel/hooks/useOpenRichTextInSidePanel';
-import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
-import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
-import { word } from '~/areas/word';
 
 const StyledBox = styled.div`
   align-items: flex-start;
@@ -40,15 +36,14 @@ const StyledText = styled.div`
   overflow-y: auto;
 `;
 
-type ProseInputProps = {
+type WrittenInputProps = {
   kind: Kind;
   field: Field;
   row: Row | null | undefined;
-  typed?: string;
 };
 
 /** The text of a note or a task, in the editor that saves by itself. */
-const Written = ({ kind, field, row }: ProseInputProps) => {
+const WrittenInput = ({ kind, field, row }: WrittenInputProps) => {
   const { t } = useLingui();
   const { onEscape, onClickOutside } = useContext(FieldInputEventContext);
   const { openRichTextInSidePanel } = useOpenRichTextInSidePanel();
@@ -93,48 +88,4 @@ const Written = ({ kind, field, row }: ProseInputProps) => {
   );
 };
 
-type PlainProps = ProseInputProps & {
-  /** Whether Enter begins a new line. Else it saves. */
-  hasLines: boolean;
-};
-
-const Plain = ({ field, row, typed, hasLines }: PlainProps) => {
-  const events = useContext(FieldInputEventContext);
-  const out = (text: string) => ({
-    newValue: { [field.name]: text.trim() === '' ? null : text },
-  });
-
-  return (
-    <FieldInputContainer>
-      <TextAreaInput
-        instanceId={useAvailableComponentInstanceIdOrThrow(
-          RecordFieldComponentInstanceContext,
-        )}
-        autoFocus
-        placeholder={word(field.words)}
-        value={typed ?? String(row?.[field.name] ?? '')}
-        onEnter={hasLines ? undefined : (text) => events.onEnter?.(out(text))}
-        onEscape={(text) => events.onEscape?.(out(text))}
-        onTab={(text) => events.onTab?.(out(text))}
-        onShiftTab={(text) => events.onShiftTab?.(out(text))}
-        onClickOutside={(event, text) =>
-          events.onClickOutside?.({ ...out(text), event })
-        }
-      />
-    </FieldInputContainer>
-  );
-};
-
-/** Edits long text. The text of a note or a task that is not made yet has nowhere to save itself, so it is plain until then. */
-const ProseInput = (props: ProseInputProps) => {
-  const isDraft = useContext(DraftContext) !== undefined;
-  const isApart = isWrittenApart(props.kind, props.field);
-
-  return isApart && !isDraft ? (
-    <Written {...props} />
-  ) : (
-    <Plain {...props} hasLines={isApart} />
-  );
-};
-
-export default ProseInput;
+export default WrittenInput;

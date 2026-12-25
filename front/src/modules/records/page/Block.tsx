@@ -23,7 +23,11 @@ import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
 import { soon } from '~/utils/soon';
 
-const ProseBlock = soon(() => import('@/records/page/ProseBlock'));
+const ProseBlock = soon(
+  () => import('@/records/page/ProseBlock'),
+  undefined,
+  { isFirst: true },
+);
 
 const FROM_AREAS: Record<string, ComponentType<BlockProps>> = Object.assign(
   {},

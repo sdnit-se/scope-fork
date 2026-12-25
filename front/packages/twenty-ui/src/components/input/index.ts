@@ -16,6 +16,7 @@ export type { CurrencyPickerRootProps } from './CurrencyPicker/types/CurrencyPic
 export type { CurrencyPickerState } from './CurrencyPicker/types/CurrencyPickerState';
 export type { CurrencyPickerTriggerProps } from './CurrencyPicker/types/CurrencyPickerTriggerProps';
 export { DatePicker } from './DatePicker/DatePicker';
+export { loadDatePicker } from './DatePicker/loadDatePicker';
 export type { DatePickerHeaderProps } from './DatePicker/types/DatePickerHeaderProps';
 export type { DatePickerProps } from './DatePicker/types/DatePickerProps';
 export { IconButton } from './IconButton/IconButton';

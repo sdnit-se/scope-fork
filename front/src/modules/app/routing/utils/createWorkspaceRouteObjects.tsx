@@ -6,15 +6,16 @@ import { LazyRoute } from '@/app/components/LazyRoute';
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
 import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLoader';
 import { areaRoutes } from '~/areas/routes';
+import { soon } from '~/utils/soon';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
-const RecordIndexPage = lazy(() =>
+const RecordIndexPage = soon(() =>
   import('~/pages/object-record/RecordIndexPage').then((module) => ({
     default: module.RecordIndexPage,
   })),
 );
 
-const RecordShowPage = lazy(() =>
+const RecordShowPage = soon(() =>
   import('~/pages/object-record/RecordShowPage').then((module) => ({
     default: module.RecordShowPage,
   })),

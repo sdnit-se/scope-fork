@@ -14,7 +14,8 @@ import { type PermissionFlagType } from '~/types/old';
  * That goes for everything the area puts in `t`, for what `word` is asked, and for new texts in the old screens it changes.
  * What the server calls something, such as `Stage`, is asked of `word`, and may be another word here than in the old screens.
  *
- * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`.
+ * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`, or with `soon` when
+ * everybody comes to them each day.
  */
 export type Area = {
   addresses?: Address[];

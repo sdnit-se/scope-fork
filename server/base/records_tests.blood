@@ -133,6 +133,18 @@ test "a row that is found by a text says in which of its fields it stood, with s
     }
 }
 
+test "what somebody copied finds its record, with the spaces around it and with all of an address" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Fjordbyn"), to("domain", "fjordbyn.test")])]))?
+            for ask in [r#"{"field":"name","has":" fjord "}"#, r#"{"words":"fjord "}"#, r#"{"field":"domain","has":"https://www.fjordbyn.test/about"}"#, r#"{"words":"www.fjordbyn.test"}"#, r#"{"field":"domain","has":"fjord"}"#] {
+                assert at(tried(sven, "find", asking("company", "{\"fields\":[\"name\"],\"where\":$ask}"))?, "rows.*.name") == "Fjordbyn"
+            }
+        }
+    }
+}
+
 test "today begins where the caller is, and so does a month" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

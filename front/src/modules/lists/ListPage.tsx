@@ -26,7 +26,6 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { fromAddress } from '@/lists/address';
 import { Bar } from '@/lists/Bar';
 import { Board } from '@/lists/Board';
-import { Calendar } from '@/lists/Calendar';
 import { listHere } from '@/lists/many/target';
 import { Picked } from '@/lists/Picked';
 import { Table } from '@/lists/Table';
@@ -35,6 +34,12 @@ import { cameFrom, ListContext, picksIn, useList, useListOf, usePicks, useTryOut
 import { type View } from '@/lists/view';
 import { viewName } from '@/lists/Views';
 import { word } from '~/areas/word';
+import { soon } from '~/utils/soon';
+
+const Calendar = soon(
+  () => import('@/lists/Calendar').then((it) => ({ default: it.Calendar })),
+  null,
+);
 
 /** The records of a kind at `/objects/companies`, as a table, a board or a calendar. */
 export const ListPage = () => {

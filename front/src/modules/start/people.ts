@@ -14,23 +14,7 @@ import {
   WorkspaceMemberNumberFormatEnum,
   WorkspaceMemberTimeFormatEnum,
 } from '~/types/old';
-
-export const MEMBER = [
-  'given',
-  'family',
-  'email',
-  'zone',
-  'left_at',
-  'title',
-  'language',
-  'look',
-  'size',
-  'opens',
-  'week',
-  'dates',
-  'times',
-  'numbers',
-] as const;
+import { type MEMBER } from '@/start/questions';
 
 export type Member = Row<'member', (typeof MEMBER)[number]>;
 

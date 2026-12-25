@@ -20,7 +20,6 @@ import { MultiItemFieldInputRow } from '@/object-record/record-field/ui/meta-typ
 import { MultiItemFieldList } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldList';
 import { MultiItemFieldMenuItem } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldMenuItem';
 import { MultiItemFieldTextInput } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldTextInput';
-import { PhonesFieldPhoneInput } from '@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput';
 import { useMultiItemFieldDismiss } from '@/object-record/record-field/ui/meta-types/input/hooks/useMultiItemFieldDismiss';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
@@ -29,6 +28,17 @@ import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { moveArrayItem } from '~/utils/array/moveArrayItem';
 import { normalizeSearchText } from 'twenty-ui/utilities';
+import { soon } from '~/utils/soon';
+
+const PhonesFieldPhoneInput = soon(
+  () =>
+    import('@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput').then(
+      (it) => ({
+        default: it.PhonesFieldPhoneInput,
+      }),
+    ),
+  null,
+);
 
 const NAMED = /^[^<>]*<([^<>]*)>$/;
 

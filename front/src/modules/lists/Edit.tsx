@@ -6,7 +6,7 @@ import {
   useFloating,
 } from '@floating-ui/react';
 import { useStore } from 'jotai';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { type Field, type Kind } from 'scope';
 
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
@@ -65,10 +65,21 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     return () => removeFocusItemFromFocusStackById({ focusId: instanceId });
   }, [instanceId, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
 
+  // It stays where the cell was last seen when somebody scrolls, or when the row goes elsewhere while they write.
+  const reference = useMemo(() => {
+    let at = anchor.getBoundingClientRect();
+    return {
+      contextElement: anchor,
+      getBoundingClientRect: () => {
+        const now = anchor.getBoundingClientRect();
+        if (anchor.isConnected && now.bottom > 0 && now.top < window.innerHeight) at = now;
+        return at;
+      },
+    };
+  }, [anchor]);
   const { refs, floatingStyles } = useFloating({
     placement: 'bottom-start',
     strategy: 'fixed',
-    elements: { reference: anchor },
     middleware: [
       flip(),
       offset((state) => {
@@ -89,6 +100,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     ],
     whileElementsMounted: autoUpdate,
   });
+  useLayoutEffect(() => refs.setPositionReference(reference), [refs, reference]);
 
   const events = useMemo(() => {
     const leave =
@@ -107,8 +119,12 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
       onClickOutside: ({ event, ...rest }: Parameters<FieldInputEvent>[0] & { event?: MouseEvent | TouchEvent }) => {
         // Something that opened from the box has the keyboard now, and a click there is no click outside.
         if (store.get(currentFocusIdSelector.atom) !== instanceId) return;
-        event?.preventDefault();
-        event?.stopImmediatePropagation();
+        // A press on another cell is for the table, which goes there. All else that is pressed does what it does.
+        const isOnCell = event?.target instanceof Element && event.target.closest('[data-cell]') !== null;
+        if (isOnCell && event.type !== 'mousedown') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
         leave()(rest);
       },
     };

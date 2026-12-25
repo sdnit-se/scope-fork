@@ -337,7 +337,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         <StyledValue mayEdit id={id}>
           {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
           {isOpen && (
-            <FieldInputEventContextProvider onClose={close} letsThrough>
+            <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>
                 <Input kind={kind} field={field} row={row} />
               </RecordInlineCellEditMode>

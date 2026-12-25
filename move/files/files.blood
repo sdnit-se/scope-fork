@@ -35,6 +35,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("picture", "id", "false")
     p.passes("t.file #>> '{0,fileId}' IS NULL", "It has no file")
     p.odd("jsonb_array_length(t.file) > 1", "It holds several files, and only the first comes along")
+    p.loses("file", "on", "files that are there and on nothing, such as what came with a mail to the shared inbox. They can be opened only here")
     p.leaves("fullPath fileCategory", "Where it lay and what its name says, which is seen from the file itself")
     p.leaves("position", "Lists have an order of their own")
     p.leaves("targetBackgroundLeaseId targetCandidateNoteId targetApplicationStageChangeId targetMenuChoiceId targetKleerAssignmentId targetKleerMonthId", "Nobody can put a file on one of these")

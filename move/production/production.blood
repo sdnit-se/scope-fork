@@ -4,6 +4,12 @@ namespace moving.production
 pub fn area(mut p: moving.Plan) {
     p.stays("core.applicationVariable", "Who may read what is confidential, and how long a case is kept, are read from it by those areas. The rest was for Slack")
     p.stays("core.keyValuePair", "How far the old program had come with its own changes, and with its welcome to each colleague")
+    p.loses("setting", "", "settings that were filled in here")
+    p.loses("news", "", "pieces of news")
+    p.loses("phrase", "", "texts that somebody keeps for their mail")
+    p.loses("unlike", "", "pairs of which somebody has said that they are not the same")
+    p.loses("wrong", "", "notes that something was wrong in the new Scope")
+    p.loses("pause", "", "notes that Scope would be away for a while")
     p.opens("slack", "SELECT value FROM core.\"applicationVariable\" WHERE key = 'SLACK_DUE_TASK_MODE'", .Company)
     p.unsettled("The old program tells Slack each day which tasks are due, and nothing here does. Turn it off there when nobody reads it.", "SELECT to_json(btrim({slack}))",
         "SELECT CASE WHEN $1::json #>> '{}' IN ('direct', 'channel') THEN json_build_array($1::json #>> '{}') ELSE '[]' END")

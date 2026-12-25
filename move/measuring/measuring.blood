@@ -7,7 +7,7 @@ namespace moving.measuring
 pub fn area(mut p: moving.Plan) {
     p.opens("measured_back", "SELECT '0'", .Open, place: .Marketing, here: HERE, there: THERE)
 
-    p.lays("measured", "marketing_delivery.sales_mail", place: .Marketing, only: "$WHOSE IS NOT NULL", always: true, personal: true, back: "false", carried: "true")
+    p.lays("measured", "marketing_delivery.sales_mail", place: .Marketing, only: "$WHOSE IS NOT NULL", always: true, personal: true, back: "false", carried: "t.note IS NOT NULL")
     p.passes("$WHOSE IS NULL", "It went to an address that the person does not have any more, and that ended what they had agreed to")
     p.made("note", "note_id", "t.note_id")
     p.made("address", "choice_id", "(SELECT ${moving.audience.ASKED} FROM marketing_delivery.sales_mail_choice t WHERE t.id = choice_id)")
@@ -15,9 +15,10 @@ pub fn area(mut p: moving.Plan) {
     p.made("clicks", "clicked_at", "CASE WHEN t.clicked_at IS NOT NULL THEN jsonb_build_array(jsonb_build_object('at', t.clicked_at)) END")
     p.made("made_at", "created_at", "t.created_at")
 
-    p.lays("measured", "marketing_delivery.campaign_copy_tracking", place: .Marketing, only: "t.links OR t.image", id: "md5('measured ' || t.intent_id)::uuid", always: true, personal: true, back: "false", carried: "true")
+    p.lays("measured", "marketing_delivery.campaign_copy_tracking", place: .Marketing, only: "t.links OR t.image", id: "md5('measured ' || t.intent_id)::uuid", always: true, personal: true, back: "false", carried: "t.mailed IS NOT NULL", anew: true)
     p.passes("NOT (t.links OR t.image)", "It had nothing in it that could be counted")
-    p.made("mailed", "intent_id", "md5('mailed ' || t.intent_id)::uuid")
+    p.made("mailed", "intent_id", "(SELECT ${moving.mailings.COPY_ID} FROM marketing_delivery.intent t WHERE t.id = intent_id)")
+    p.loses("measured", "scanned_at", "")
     p.made("address", "intent_id", "(SELECT i.contact_id FROM marketing_delivery.intent i WHERE i.id = t.intent_id)")
     p.made("opened_at", "intent_id", "(SELECT min(o.received_at) FROM marketing_delivery.campaign_open o WHERE o.intent_id = t.intent_id AND o.excluded IS NULL)")
     p.made("clicks", "intent_id", "(SELECT jsonb_agg(jsonb_build_object('link', url, 'at', at) ORDER BY at, url) FROM (SELECT k.url, min(k.received_at) AS at FROM marketing_delivery.engagement_click k WHERE k.intent_id = t.intent_id AND k.qualification = 'qualified' GROUP BY 1) k)")

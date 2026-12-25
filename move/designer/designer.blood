@@ -51,6 +51,8 @@ pub fn area(mut p: moving.Plan) {
     p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
     p.made("made_by", "created_by", "t.created_by", [("created_by", NOBODY)])
     p.knows("bytes", "(SELECT encode(string_agg(bytes, ''::bytea ORDER BY n), 'base64') FROM part WHERE record = t.id)")
+    p.loses("brand", "", "changes of the colours and the logo in our mail")
+    for kind in ["design", "draft"] { p.loses(kind, "saved", "") }
 }
 
 /// When it was made and last saved, and by whom.

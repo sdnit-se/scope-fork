@@ -162,9 +162,9 @@ priv fn handing(areas: Vec<str>, aside: u64 = 0, waits: u64 = 0) -> str needs { 
 
 /// Gives areas back and says how many rows were written, and what did not go.
 priv fn giving(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { Trouble } {
-    let (whole, said) = given_back(whole_plan()?, areas) catch { e => fail loud(e) }
-    assert whole == (said.len() == 1)
-    std.text.join(said, "\n")
+    let back = given_back(whole_plan()?, areas) catch { e => fail loud(e) }
+    let r = whole_plan()?
+    std.text.join(Back { stays: [one.clone() for one in back.stays if one.matters(r)], ..back }.lines(), "\n")
 }
 
 /// Somebody is signed in there, and has been since a moment ago. `n(12)` is Sven's account and `n(22)` his place in the company.

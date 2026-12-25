@@ -117,10 +117,16 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
                 if done { print(["The new Scope has ${std.text.join(areas, ", ")} now."]); 0 } else { 1 }
             },
             _ => {
-                let (whole, said) = given_back(r, args)?
-                print(said)
-                print(["The old Scope has ${std.text.join(args, ", ")} again${if whole { "" } else { ", but for what is named above" }}."])
-                if whole { 0 } else { 3 }
+                let (look, areas) = (args.contains("--look"), args.filter { one => !one.starts_with("--") })
+                let back = given_back(r, areas, look)?
+                let short = in_short(r, back)?
+                if look { print(["Were it now, ${back.count} rows would be written in the old Scope${if short.is_empty() { ", and nothing would be missing there." } else { ". What would not go back, and how many of each:" }}"]) } else {
+                    print([if back.already { "What was written here had gone back already." } else { "${back.count} rows were written in the old Scope${if short.is_empty() { "." } else { ". What did not go back, and how many of each:" }}" }])
+                }
+                print(short)
+                if !back.stays.is_empty() { print(["Which ones:"]); print(["  ${one.line()}" for one in back.stays]) }
+                if !look { print(["The old Scope has ${std.text.join(areas, ", ")} again${if short.is_empty() { "" } else { ", but for what is named above" }}."]) }
+                if short.is_empty() { 0 } else { 3 }
             },
         }
     }
@@ -194,7 +200,7 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let verb = (args.get(0) ?? "").clone()
         if !(verb is "lay" | "compare" | "hand" | "back") {
-            std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move compare --after, move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ...")])
+            std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move compare --after, move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ... [--look]")])
             return 2
         }
         work(verb, args.slice(1, args.len())) catch { Trouble { why, .. } => {

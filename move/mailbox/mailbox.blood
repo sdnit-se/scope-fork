@@ -64,6 +64,13 @@ pub fn area(mut p: moving.Plan) {
 
     p.stays("messageParticipant messageChannelMessageAssociation", "Read for each message, and nothing by themselves")
     p.stays("core.emailingDomain", "The old program's own campaigns never sent anything")
+    p.loses("mailbox", "", "shared mailboxes that were set up here")
+    p.loses("thread", "", "conversations in such a mailbox")
+    p.loses("message", "", "mails in such a mailbox")
+    p.loses("reply", "", "")
+    p.loses("message", "outsiders left_out quoted", "")
+    p.misses("reply", "copy", "answers from the shared inbox that have gone and whose copy has not come back to it yet. There it looks as if nobody had answered",
+        "SELECT count(*) FROM reply r JOIN letter l ON l.id = r.letter WHERE l.sent_at IS NOT NULL AND EXISTS (SELECT FROM change c WHERE c.record = r.id AND c.n > {line}) AND NOT EXISTS (SELECT FROM message m WHERE m.thread = r.thread AND split_part(m.message_id, '@', 1) = coalesce(l.known_as, l.id::text))")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'messageLinked'", "The conversation stands on whoever it is about")
 }
 

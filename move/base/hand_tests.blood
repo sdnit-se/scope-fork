@@ -179,7 +179,7 @@ test "what the old program has no place for is named, and stays in the history h
             assert handing(all)? == "done"
             done_here("UPDATE field SET choices = choices || '[{\"is\":\"ropes\",\"words\":\"Ropes\"}]' WHERE kind = 'company' AND name = 'technologies'; UPDATE company SET technologies = '{sails,ropes}'; INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter')")?
             let said = giving(all)?
-            assert said.contains("holds ${n(53)} did not go back: duplicate key") && said.contains("company ${n(101)} did not go back whole: technologies.") && said.contains("1 of the kind field were changed here")
+            assert said.contains("holds ${n(53)} did not go back: duplicate key") && said.contains("company ${n(101)} did not go back whole: technologies") && said.contains("1 of the kind field stay here.")
             assert asked_there("SELECT technologies FROM company")? == "[\"SAILS\"]" && here("SELECT now ->> 'technologies' AS were FROM change WHERE record = n(101)")? == "[\"sails\", \"ropes\"]"
             // It is a copy again, so one who could not hold two roles there does not here, and the trash says who had it.
             let _ = laid_again()?
@@ -303,7 +303,7 @@ test "what no two may have goes back although it went from one to another here, 
                 """)?
             // Somebody there whom nobody here has heard of.
             Old.say(.Records, "SET session_replication_role = replica; INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(119), 'unheard of', 'taken@x.example'); SET session_replication_role = origin")?
-            assert giving(all)? == "11 rows were written in the old Scope.\nperson ${n(115)} did not go back whole: email. The old Scope has no place for that, or somebody else there has it."
+            assert giving(all)? == "11 rows were written in the old Scope.\nperson ${n(115)} did not go back whole: email"
             assert asked_there("SELECT \"nameLastName\", \"emailsPrimaryEmail\", \"phonesPrimaryPhoneNumber\", \"jobTitle\", \"automatedEmailBlockReason\" FROM person ORDER BY id")? == "gets it|a@x.example|+46701234567|-|Asked\nc|d@x.example|-|-|-\nd|c@x.example|-|Mate|-\ne|-|-|Cook|-\nunheard of|taken@x.example|-|-|-"
             assert asked_there("SELECT id FROM \"noteTarget\" WHERE \"deletedAt\" IS NULL AND \"targetPersonId\" = n(113)")? == n(202) && asked_there("SELECT id FROM \"messageListMember\" WHERE \"deletedAt\" IS NULL ORDER BY 1")? == "${n(213)}\n${n(214)}"
             let _ = laid_again()?
@@ -405,7 +405,7 @@ test "what has no place there stays here as people have arranged it, is named, a
                 INSERT INTO phrase (id, name) VALUES (n(711), 'Thanks'); INSERT INTO about (id, item, target) VALUES (n(201), n(101), n(101))
                 """)?
             let said = giving(all)?
-            assert said.contains("1 of the kind phrase were written here") && said.contains("3 of the kind view were written here") && said.contains("about ${n(201)} has no place there, and is in the trash here.")
+            assert said.contains("1 of the kind phrase stay here.") && said.contains("3 of the kind view stay here.") && said.contains("about ${n(201)} has no place there, and is in the trash here.")
             // Somebody arranges one of them there afterwards, and that one comes.
             there("UPDATE core.view SET name = 'Boats there', \"updatedAt\" = now() WHERE id = n(702)")?
             let _ = laid_again()?
@@ -499,7 +499,7 @@ test "whatever is written here is there after it went back, field by field, or i
                 std.test.assert_msg(why == "done", "a new $kind: $why")
                 before.push(here("SELECT to_jsonb(t) AS row FROM $kind t WHERE id = n(${9100 + i})")?)
             }
-            let said = giving(all)?
+            let said = std.text.join(given_back(whole_plan()?, all)?.lines(), "\n")
             let _ = laid_again()?
             let lost: Vec<str> = []
             for i in 0..kinds.len() {

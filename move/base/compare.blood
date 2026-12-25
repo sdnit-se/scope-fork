@@ -164,7 +164,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, eyes: Eyes, mut c: Com
     c.aside += aside
     c.said.push("${s.name}: ${ids.len()} there, ${off.len()} differ${if aside > 0 { ", $aside set aside" } else { "" }}${if kept > 0 { ", $kept kept that are gone there" } else { "" }}")
     for i in 0..std.num.min(off.len(), 20) { c.said.push("  ${off[i].id}: ${std.text.join(off[i].fields, ", ")}") }
-    if !s.more.into.is_empty() { for one in only_here(s)? { c.said.push("  $one") } }
+    if !s.more.into.is_empty() { for one in only_here(s)? { c.said.push("  ${one.line()}") } }
     if words > 0 { c.said.push("  $words are not found by the words that stand in them") }
     if aside > 0 {
         let whys: Vec<Many> = read(New.ask("SELECT json_agg(x) FROM (SELECT concat_ws(' ', nullif(field, '') || ':', why) AS why, count(*) AS many FROM move.misfit WHERE source = $name GROUP BY 1 ORDER BY 2 DESC LIMIT 20) x", [])?)?

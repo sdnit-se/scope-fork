@@ -30,6 +30,9 @@ pub service Records {
     fn know(query: sql.Query) -> str fails { Refusal };
     /// From here on the operation writes as Scope, for a reason that history keeps. Only one that is not open to everybody may.
     fn acting(why: str) fails { Refusal };
+    /// From here on it writes only what follows from what it has written as Scope, such as links that lead to another record now. That goes with
+    /// the rest when somebody takes it back, whatever their rights are there.
+    fn following(why: str) fails { Refusal };
     /// Leaves an operation to be done as soon as this is safe, or `at` a time. The same `why` never leaves it twice. One that is not there, or
     /// that only looks, is refused: nobody would ever do it, or hear what it said.
     fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal };
@@ -63,6 +66,7 @@ priv service Working {
     /// The next to work: a rule by its name, or an operation, which may act as Scope if it is `free` to.
     fn turn(rule: Option<str>, free: bool);
     fn acting(why: str);
+    fn following(why: str);
     /// How many ids this call has made.
     fn made() -> u64;
 }
@@ -73,6 +77,7 @@ pub layer Working.Live(move work: Work): Working {
     fn now() -> Work { held.with({ w => w.clone() }) }
     fn turn(rule: Option<str>, free: bool) { held.with({ mut w => { w.rule = rule.clone(); w.acted = false; w.free = free } }) }
     fn acting(why: str) { held.with({ mut w => { w.acted = w.acted || w.rule.is_none(); w.rule = .Some(why.clone()) } }) }
+    fn following(why: str) { held.with({ mut w => { w.acted = false; w.rule = .Some(why.clone()) } }) }
     fn made() -> u64 { held.with({ mut w => { w.made += 1; w.made } }) }
 }
 
@@ -138,6 +143,10 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
         if !Working.now().free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
         Working.acting(why)
     }
+    fn following(why: str) fails { Refusal } {
+        if !Working.now().free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
+        Working.following(why)
+    }
     fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(Working.now(), does, input, why, when)? }
     fn job(id: Id, again: bool) fails { Refusal } { job_turned(id, again)? }
     fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
@@ -165,6 +174,7 @@ pub layer Records.Shut: Records {
     fn stored(_id: Id, _part: u64) -> Vec<u8> fails { Refusal } { fail shut() }
     fn know(_query: sql.Query) -> str fails { Refusal } { fail shut() }
     fn acting(_why: str) fails { Refusal } { fail shut() }
+    fn following(_why: str) fails { Refusal } { fail shut() }
     fn leave(_does: str, _input: str, _why: str, _when: Option<str>) fails { Refusal } { fail shut() }
     fn job(_id: Id, _again: bool) fails { Refusal } { fail shut() }
     fn forget() fails { Refusal } { fail shut() }

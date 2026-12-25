@@ -28,6 +28,19 @@ test "a merge moves everything that was linked, fills what was missing, can be s
     }
 }
 
+test "a seller takes back their own merge, also where it led elsewhere what they may not change" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, stays, goes, mailing, address) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", stays, [to("given", "Åsa")]), Change.make("person", goes, [to("given", "Asa")]), Change.make("unlike", new_id()?, [to("one", stays), to("other", goes)])]))?
+            let _ = as_scope([Change.make("address", address, [to("key", "asa")]), Change.make("mailing", mailing, [to("name", "News"), to("goes_at", "2026-01-01T00:00:00Z")]), Change.make("mailed", new_id()?, [to("mailing", mailing), to("address", address), to("person", goes), to("email", "asa@example.test")])])?
+            let call = at(called(sven, "merge", scope.many.Merge { kind: "person", into: stays, from: [goes] })?, "id")
+            let led = sql"SELECT (SELECT string_agg(one || ' ' || other, '|') FROM unlike) || '|' || (SELECT person FROM mailed)"
+            assert Db.ask(led)? == "$stays $stays|$stays" && refusal(sven, "undo", Undo { call: uuid(call)? }) == "done" && Db.ask(led)? == "$stays $goes|$goes"
+        }
+    }
+}
+
 /// A value that a field may hold, with `n` in it.
 priv fn such(holds: Holds, n: str) -> std.json.Value fails { Refusal } {
     decoded(match holds { .Email => "\"n$n@example.test\"", .Phone => "\"+4670123456$n\"", .Phones => "[\"+4670765432$n\"]", .Web => "\"n$n.example.test\"", .Emails => "[\"m$n@example.test\"]", .Flag => if n == "1" { "true" } else { "false" }, .Data => "{\"n\":$n}", .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?

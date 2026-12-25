@@ -370,6 +370,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
+        data-open={isOpen || undefined}
         onClick={isOpen ? undefined : press}
         onFocus={(event) => {
           // A click opens it by itself, and what stands in the box has a focus of its own.

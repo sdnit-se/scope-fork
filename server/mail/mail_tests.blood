@@ -193,6 +193,20 @@ test "the review says what to think of, and mail about recruitment is not put on
     }
 }
 
+test "an applicant whose mail is kept is not taken for somebody at the customer that they apply to work for" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (desk, job) = (at_a_desk()?, new_id()?)
+            let _ = tried(desk.sven, "change", these([Change.make("deal", job, [to("name", "A captain"), to("company", desk.company), to("sort", "recruitment")])]))?
+            let opened = tried(desk.sven, "mail.open", scope.mail.Open { about: job, source: .Some(PASTED.replace("Cc: kim@boats.test\n", "")) })?
+            assert at(opened, "links.*.usual") == "true|false" && at(opened, "links.1.recruiting") == "true" && at(opened, "strangers.*.address") == "ola@new.test" && at(opened, "strangers.0.company").is_empty()
+            // Nor does the mail come to stand on the customer when somebody says that they work there.
+            let _ = tried(desk.sven, "mail.log", scope.mail.Log { mails: std.json.decode(at(opened, "mails"))?, found_in: at(opened, "found_in"), links: [job], people: [scope.mail.NewPerson { address: "ola@new.test", given: "Ola", family: "Ek", company: .Some(desk.company) }] })?
+            assert Db.ask(sql"SELECT string_agg(r.kind, ' ' ORDER BY r.kind) FROM about a JOIN record r ON r.id = a.target WHERE a.trashed_at IS NULL")? == "deal person"
+        }
+    }
+}
+
 priv const PASTED: str = "From: Ola Ek <ola@new.test>\nTo: sven@example.test, eva@example.test\nCc: kim@boats.test\nSubject: The harbour\nDate: Mon, 21 Dec 2026 09:00:00 +0100\nMessage-ID: <harbour@new.test>\n\n- One_two\nhttps://scope.example.test/marketing/e/s/p/1/2\nhttps://safe.test/?url=https%253A%252F%252Fscope.example.test%252Funsubscribe%252Fx"
 
 test "a mail is kept once in the whole company, and those in it become people only when somebody says so" {

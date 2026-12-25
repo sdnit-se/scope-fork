@@ -21,10 +21,10 @@ const deal = kind('deal', [
 ]);
 
 /** The buttons above a list, with what the list asks for. */
-const start = (where: object) => {
+const start = (where: object, order?: string[]) => {
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
-  const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where }, columns: [], groups: null });
+  const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null });
   const asked: { where?: unknown } = {};
   const Said = () => {
     asked.where = useList().where;
@@ -105,4 +105,13 @@ it('leaves the row with the buttons to them on a phone, where a search beside th
   start({});
   expect(beside()).toBe(false);
   isPhone = false;
+});
+
+it('says so when the list is sorted by what is closed to whoever looks', () => {
+  start({ field: 'stage', is: ['won'] }, ['-invoiced', 'name']);
+  expect(screen.getByText('Ordningen i den här listan är stängd för dig.')).toBeVisible();
+  expect(screen.getByTestId('remove-icon-name')).toBeVisible();
+  cleanup();
+  start({ field: 'stage', is: ['won'] }, ['-amount']);
+  expect(screen.queryByText(/stängd för dig/)).toBeNull();
 });

@@ -6,6 +6,7 @@
 #     ./try server/forms                      the tests that stand in this folder, for a quick answer. It says so, since a change can break others
 #     ./try server/forms/forms.blood -k late  any targets and flags of `blood test`
 #     ./try blood build scope.main -o scope   whatever else Blood does
+#     ./try front/src/modules/lists           tests of the screens, by file or folder, with any flags of Jest. ./try front does all that front/check.sh does
 #     ./try program server FILE               a build of a program for trying it out. What one worktree has built another takes
 #     ./try types                             server/client/scope.ts, which the screens are written against, if the server has changed since. The
 #                                             front end does this by itself before anything else.
@@ -176,6 +177,12 @@ checked_store() {
 
 if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi
 if [[ ${1:-} = @(clock|image) ]]; then "$@"; exit; fi
+if [[ ${1:-} = front?(/) ]]; then exec front/check.sh; fi
+if [[ ${1:-} = front/* ]]; then
+  [ -e "$1" ] || { echo "There is no $1." >&2; exit 1; }
+  ./try types & (cd front; bun install --silent --frozen-lockfile); wait $!
+  cd front; exec bunx jest "${@/#front\//}"
+fi
 version=$(blood --version)
 if [ "${1:-}" = made_of ]; then "$@"; exit; fi
 if [ "${1:-}" = types ]; then

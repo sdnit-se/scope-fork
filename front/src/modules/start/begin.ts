@@ -64,7 +64,8 @@ const tell = () => {
     'position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; text-align: center; font: 15px system-ui, sans-serif; color-scheme: light dark; color: CanvasText';
   const again = document.createElement('button');
   again.textContent = button;
-  again.style.cssText = 'font: inherit; padding: 8px 16px';
+  again.style.cssText =
+    'font: inherit; color: inherit; background: none; border: 1px solid; border-radius: 4px; padding: 8px 16px; cursor: pointer';
   box.append(sentence, again);
   const begin = async () => {
     again.disabled = true;

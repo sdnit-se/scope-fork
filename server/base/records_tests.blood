@@ -158,10 +158,11 @@ test "who is called so stands before all that speaks of them" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             let said = "Fjordbyn wrote from asa.lund@fjordbyn.test. Fjordbyn wants two boats, and Åsa Lund at Fjordbyn calls."
-            let changes: Vec<Change> = [Change.make("company", new_id()?, [to("name", "Fjordbyn Hamn AB")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("family", "Lund"), to("email", "asa.lund@fjordbyn.test")])]
+            let changes: Vec<Change> = [Change.make("company", new_id()?, [to("name", "Fjordbyn Hamn AB")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("family", "Lund"), to("email", "asa.lund@fjordbyn.test"), to("phone", "+46701234567")])]
+            for title in ["Ring 0701234567", "Ring 070-123 45 67", "Svara asa.lund@fjordbyn.test"] { changes.push(Change.make("task", new_id()?, [to("title", title), to("body", title)])) }
             for n in 0..40 { changes.push(Change.make("note", new_id()?, [to("heading", "Call $n with Fjordbyn and Åsa Lund about boats"), to("body", said)])) }
             let _ = tried(sven, "change", these(changes))?
-            for (words, first) in [("fjord", "Fjordbyn Hamn AB"), ("fjordbyn", "Fjordbyn Hamn AB"), ("fjordbyn hamn ab", "Fjordbyn Hamn AB"), ("åsa lu", "Åsa Lund"), ("asa.lund@fjordbyn.test", "Åsa Lund")] {
+            for (words, first) in [("fjord", "Fjordbyn Hamn AB"), ("fjordbyn", "Fjordbyn Hamn AB"), ("fjordbyn hamn ab", "Fjordbyn Hamn AB"), ("åsa lu", "Åsa Lund"), ("asa.lund@fjordbyn.test", "Åsa Lund"), ("asa.lund@fjord", "Åsa Lund"), ("0701234567", "Åsa Lund"), ("070-123 45 67 ", "Åsa Lund"), ("+46 70 123 45 67", "Åsa Lund"), ("svara", "Svara asa.lund@fjordbyn.test")] {
                 let found = at(tried(sven, "search", Search { words: words.clone() })?, "hits.0.name")
                 std.test.assert_msg(found == first, "$words finds $found first")
             }

@@ -10,7 +10,6 @@ import {
   useFind,
 } from 'scope';
 
-import { word } from '~/areas/word';
 import { defaultLabels } from './getExampleReview';
 
 export type Label = Operations['sort.preview']['with']['labels'][number];
@@ -241,7 +240,7 @@ export const useMailSorting = () => {
       return true;
     } catch (error) {
       setDialog(undefined);
-      setNotice(word(sentence(error)));
+      setNotice(sentence(error));
 
       return false;
     } finally {
@@ -386,7 +385,7 @@ export const useMailSorting = () => {
       });
       if (!signal.aborted) keep({ ...now, readAt: Date.now() });
     } catch (error) {
-      if (!signal.aborted) setTrouble(word(sentence(error)));
+      if (!signal.aborted) setTrouble(sentence(error));
     } finally {
       control.abort();
       setReading((now) => (now === control ? undefined : now));

@@ -55,6 +55,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("state", "State", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures mailed.* letter.* job.* clock.*")
     b.rule("mail-that-has-gone-stays", ["draft"], ["name", "content", "design", "list", "ground"], gone_stays)?
 
+    b.rule("what-waits-is-stopped-first", ["draft", "mailing"], ["trashed_at"], waits_stay, checks: true)?
+
     b.reads("mailing.look", "Who would get a mail now and who would not, what the first of them would get, and what stands in the way.", look, untried: "It takes a mail that can be drawn.")?
     b.writes("mailing.write", "Sends a mail to everybody that it may go to, now or later, exactly as whoever has it done has just seen.", write_mailing, open: .Granted, untried: "It takes what somebody has just seen.")?
     b.writes("mailing.test", "Sends a mail to yourself or to an address for tests, with nobody's consent.", write_test, open: .Granted, untried: "It takes a mail that can be drawn.")?
@@ -464,7 +466,7 @@ priv fn copied(mailing: scope.Id, at: str, to: Vec<(scope.audience.Somebody, sco
     let copies: Vec<scope.Change> = []
     for i in 0..to.len() {
         let (who, values) = to[i].clone()
-        if who.email.is_none() || !had.insert("${addresses[i]}") { continue }
+        if !scope.letters.reaches(who.email ?? "") || !had.insert("${addresses[i]}") { continue }
         let person: Option<scope.Id> = if there.contains("${who.id}") { .Some(who.id) } else { .None }
         copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$mailing:${addresses[i]}")?, [scope.to("mailing", mailing), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", scope.designer.Values { month: .None, ..values })]))
     }
@@ -484,7 +486,7 @@ priv struct Then { month: str }
 @derive(std.Json)
 priv struct Filling { goes_at: str }
 
-/// Whoever is gone since somebody pressed is left out. Whether each still may get it is asked as their copy leaves.
+/// Whoever is gone since somebody pressed, or has an address now that no letter can go to, is left out. Whether each still may get it is asked as their copy leaves.
 priv fn fill_copies(ask: FillMailing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Filling> = scope.known_one(sql"SELECT to_json(goes_at) #>> '{}' AS goes_at FROM mailing WHERE id = ${ask.mailing} AND stopped_at IS NULL")?
     let .Some(now) = found else { return scope.Nothing {} }
@@ -562,6 +564,14 @@ priv fn gone_stays(drafts: Vec<scope.Done>) needs { scope.Records } fails { scop
     if ids.is_empty() { return }
     let live: Option<One> = scope.known_one(sql"SELECT id FROM draft d WHERE id = ANY (${scope.listed(ids)}::uuid[]) AND ${sql.frag(locked("d.id"))} LIMIT 1")?
     if live is .Some(one) { fail scope.Refusal { record: .Some(one.id), ..scope.Refusal.new(.Moved, "This mail waits to go or has gone. Stop it first, or make a copy.") } }
+}
+
+/// From the trash it would go all the same, and nobody would find where to stop it.
+priv fn waits_stay(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let ids = ["${one.record}" for one in lines if !one.value("trashed_at").is_empty()]
+    if ids.is_empty() { return }
+    let waits: Option<One> = scope.known_one(sql"SELECT x.id FROM unnest(${scope.listed(ids)}::uuid[]) x (id) JOIN mailing m ON x.id IN (m.id, m.draft) WHERE m.test IS NOT TRUE AND ${sql.frag(STATE.replace("t.", "m."))} IN ('scheduled', 'going') LIMIT 1")?
+    if waits is .Some(one) { fail scope.Refusal { record: .Some(one.id), ..scope.Refusal.new(.Moved, "This waits to go or is on its way. Stop it first.") } }
 }
 
 /// What is known of the copy that somebody got goes with them. One that never led to anybody, such as a trial from before, is nobody's to take.
@@ -650,7 +660,7 @@ priv fn take_copy(ask: scope.letters.SendLetter) -> scope.letters.Envelope needs
           CASE WHEN m.ours THEN ${sql.frag(scope.audience.why_not("test", "l.recipient", "c.person"))} WHEN m.ground = 'business' THEN ${sql.frag(scope.audience.why_not("business", "l.recipient", "c.person"))} ELSE ${sql.frag(scope.audience.why_not("newsletter", "l.recipient", "c.person"))} END AS why,
           m.ours IS TRUE OR EXISTS (SELECT FROM person p WHERE p.id = c.person AND p.trashed_at IS NULL) AS there, m.ours IS TRUE OR EXISTS (SELECT FROM person p WHERE p.id = c.person AND address_key(p.email) = address_key(l.recipient)) AS same,
           EXISTS (SELECT FROM member w WHERE w.id = m.made_by AND w.left_at IS NULL AND w.trashed_at IS NULL) AS sender
-        FROM letter l LEFT JOIN mailed c ON c.letter = l.id LEFT JOIN mailing m ON m.id = c.mailing LEFT JOIN member w ON w.id = m.made_by WHERE l.id = ${ask.letter}
+        FROM letter l LEFT JOIN mailed c ON c.letter = l.id AND c.trashed_at IS NULL LEFT JOIN mailing m ON m.id = c.mailing LEFT JOIN member w ON w.id = m.made_by WHERE l.id = ${ask.letter}
         """)?
     let one = found ?? fail scope.Refusal.new(.Unknown, "The letter is gone.")
     // What bounces would not be heard, and the next letter would go there all the same.

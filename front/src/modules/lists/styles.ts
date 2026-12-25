@@ -168,6 +168,12 @@ export const footClass = css`
   padding: 0 ${themeCssVariables.spacing[2]};
   white-space: nowrap;
 
+  /* What it is called gives way to the figure where a column is narrow. */
+  & > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   & > b {
     color: ${themeCssVariables.font.color.primary};
     flex-shrink: 0;

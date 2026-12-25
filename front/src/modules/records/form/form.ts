@@ -14,8 +14,14 @@ import { createAtomComponentState } from '@/ui/utilities/state/jotai/utils/creat
 import { unsentIn } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
+/**
+ * The record that a form was first sent as, for whoever never heard whether it was made, and what it said then. Its id is not the one that the
+ * form has in the browser, or a list that shows the record would write over what is typed.
+ */
+type Sent = { id: string; values: Values };
+
 /** What somebody has written in the form for a kind and not made yet, and the records that were made for it. */
-type Left = Draft & { values: Values; sent?: Values };
+type Left = Pick<Draft, 'made'> & { values: Values; sent?: Sent };
 
 export type Form = Draft & {
   kind: string;
@@ -23,8 +29,7 @@ export type Form = Draft & {
   values: Values;
   /** Whether the record opens beside the page when it is made, since it was begun on the page of another one. */
   staysHere: boolean;
-  /** What it said when somebody last had it made, for whoever never heard whether it was. */
-  sent?: Values;
+  sent?: Sent;
   /** What they wrote in one before and never made, for as long as they have not taken it. */
   left?: Left;
 };
@@ -57,7 +62,7 @@ export const useKeepForm = () => {
       const values = typedIn(store, form);
       const left: Left | undefined =
         Object.keys(values).length > 0
-          ? { id: form.id, values, made: form.made, sent: form.sent }
+          ? { values, made: form.made, sent: form.sent }
           : form.left;
       unsentIn(store).write(about(form.kind), left ? JSON.stringify(left) : '');
     },
@@ -74,9 +79,14 @@ export const useTakeLeft = () => {
 
   return useCallback(
     (page: string, { left, ...form }: Form) => {
-      const { id = form.id, values } = left ?? {};
+      const id = v4();
       see(store, form.kind, [
-        { ...seen(store, form.id), ...values, ...typedIn(store, form), id },
+        {
+          ...seen(store, form.id),
+          ...left?.values,
+          ...typedIn(store, form),
+          id,
+        },
       ]);
       store.set(formState.atomFamily({ instanceId: page }), {
         ...form,
@@ -104,13 +114,14 @@ export const useNewDraft = () => {
   const store = useStore();
 
   return useCallback(
-    (page: string, form: Omit<Form, 'id' | 'made'>) => {
+    (page: string, form: Omit<Form, 'id' | 'made' | 'sent'>) => {
       const id = v4();
       see(store, form.kind, [{ id, ...form.values }]);
       store.set(formState.atomFamily({ instanceId: page }), {
         ...form,
         id,
         made: [],
+        sent: undefined,
       });
     },
     [store],

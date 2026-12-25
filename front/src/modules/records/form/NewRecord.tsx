@@ -25,6 +25,7 @@ import {
 } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
+import { v4 } from 'uuid';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { BoxedCell } from '@/records/Cell';
@@ -48,7 +49,7 @@ import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
 import { seen, useRows } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
-import { useMake } from '@/records/useMake';
+import { isUnanswered, useMake } from '@/records/useMake';
 import { DraftContext, same, written } from '@/records/useSave';
 import { isEmpty, type Row, type Values } from '@/records/values';
 import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
@@ -142,17 +143,18 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const Icon = getIcon(kind.icon ?? undefined);
 
   // It may have been made, and only the answer was lost. Whoever took it back then would write the next record over it.
+  const { sent, values: wrote = {} } = form.left ?? {};
   const { rows: before } = useRows(
     kind.name,
-    form.left && { fields: [], where: { field: 'id', is: form.left.id } },
+    sent && { fields: [], where: { field: 'id', is: sent.id } },
   );
-  const wasMade = before?.[0];
+  const wasMade = sent && before?.[0];
   // What they wrote after that was not sent, so it can still be had, for another one.
-  const { sent, values: wrote = {} } = form.left ?? {};
   const isMore =
     wasMade !== undefined &&
-    sent !== undefined &&
-    Object.entries(wrote).some(([name, value]) => !same(value, sent[name]));
+    Object.entries(wrote).some(
+      ([name, value]) => !same(value, sent?.values[name]),
+    );
   const isDone = wasMade && !isMore;
   const keepForm = useCallback(() => {
     if (!isMade.current) keep(isDone ? { ...form, left: undefined } : form);
@@ -176,17 +178,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
 
       return;
     }
-    const { id, __typename, ...typed } = seen(store, form.id) ?? row;
-    // When it was made and only the answer was lost, a list may have put more in the row, such as a name that is worked out.
+    const { id: _, __typename, ...typed } = seen(store, form.id) ?? row;
     const values: Values = Object.fromEntries(
-      Object.entries(typed).filter(
-        ([name, value]) =>
-          value != null &&
-          (name in form.values || fieldOf(kind, name)?.sets !== false),
-      ),
+      Object.entries(typed).filter(([, value]) => value != null),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
-    form.sent = written(values);
+    const { id } = (form.sent ??= { id: v4(), values: written(values) });
     keepForm();
     isMade.current = await make(
       // Those that were made for a link that leads elsewhere by now are not needed.
@@ -194,7 +191,11 @@ const Fields = ({ form, kind, page }: FormProps) => {
       { kind: kind.name, id, values },
     );
     setIsBusy(false);
-    if (!isMade.current) return;
+    if (!isMade.current) {
+      if (!isUnanswered(id)) form.sent = undefined;
+
+      return;
+    }
     forget(kind.name);
 
     if (another) {
@@ -276,7 +277,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
           onFocusCapture={({ target }) => stands(target)}
           onClickCapture={({ target }) => stands(target as Element)}
         >
-          {form.left && before && (
+          {form.left && (before || !sent) && (
             <StyledLeft>
               {wasMade
                 ? t`What you wrote here before has been created, though no answer came.`
@@ -296,15 +297,15 @@ const Fields = ({ form, kind, page }: FormProps) => {
                   onClick={() =>
                     takeLeft(
                       page,
-                      wasMade && form.left && sent
+                      wasMade && form.left
                         ? {
                             ...form,
                             left: {
-                              id: form.id,
                               values: wrote,
                               // What went along with it is there already.
                               made: form.left.made.filter(
-                                ({ id }) => !Object.values(sent).includes(id),
+                                ({ id }) =>
+                                  !Object.values(sent?.values ?? {}).includes(id),
                               ),
                             },
                           }

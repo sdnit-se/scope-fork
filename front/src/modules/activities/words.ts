@@ -177,7 +177,21 @@ export const forget = (id: Id) => {
   }
   if (words.about !== undefined && boxes.get(words.about) === words.id)
     boxes.delete(words.about);
+  // A note that was begun in a box and emptied again would stand there with nothing in it, for everybody. The server says no when somebody
+  // else has put something in it.
+  if (words.about !== undefined && words.made && words.body.trim() === '')
+    change([
+      {
+        kind: words.kind,
+        id: words.id,
+        trash: true,
+        from: { ...words.from, heading: null },
+      },
+    ]).catch(() => undefined);
   leave(words.id);
+  // Whoever goes back to the note that these did not get into writes in that one again.
+  for (const from of moved.keys())
+    if (now(from) === words.id) moved.delete(from);
   for (const listener of listeners) listener();
 };
 
@@ -261,6 +275,22 @@ const likeIt = async ({ kind, id, about }: Text, to: Id, trashed: boolean) => {
   };
 };
 
+/**
+ * What stands in a note, for words that the old program left without what they were begun from. They go into it when they go on from that,
+ * and else into a new one beside it.
+ */
+const begunFrom = async (
+  kind: Words['kind'],
+  id: Id,
+  body: string | null,
+): Promise<Plain> => {
+  const where = { field: 'id', is: id };
+  const { rows } = await scope.find(kind, { fields: ['body'], where });
+  const there = plainOf(rows[0]?.body);
+
+  return body?.startsWith(there.body?.trim() ?? '') ? there : { body: null };
+};
+
 /** Has the server take what is on its way, and says which note it is in. */
 const taken = async (
   words: Text,
@@ -285,7 +315,10 @@ const taken = async (
     }
   }
   try {
-    await change([{ kind, id, set, from }], made ? call : undefined);
+    await change(
+      [{ kind, id, set, from: from ?? (await begunFrom(kind, id, set.body)) }],
+      made && from ? call : undefined,
+    );
 
     return id;
   } catch (error) {
@@ -416,7 +449,8 @@ const ofOld = (key: string, text: string): Text | undefined => {
   if (member !== whose || about === undefined || more !== undefined)
     return undefined;
   const old = JSON.parse(text) as Partial<Record<string, unknown>>;
-  if (typeof old.text !== 'string' || old.isSynced === true) return undefined;
+  if (typeof old.text !== 'string' || old.text.trim() === '') return undefined;
+  if (old.isSynced === true) return undefined;
   const known = typeof old.noteId === 'string' && old.noteId !== '';
   const sort = String(old.noteType).toLowerCase() as Sort;
 

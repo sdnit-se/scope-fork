@@ -147,6 +147,8 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       flush();
     };
   }, [keep]);
+  // Whoever opens it again begins from what stands there then, which may be somebody else's.
+  useEffect(() => () => forget(id), [id]);
 
   const isTitleOpen = () =>
     store.get(
@@ -159,9 +161,18 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       }),
     );
 
-  const upload = async (file: File) => ({
-    url: fileAddress(await sendFile(file, id)),
-  });
+  const shown = useRef<Editor | null>(null);
+  const upload = async (file: File) => {
+    const into = shown.current;
+    const url = fileAddress(await sendFile(file, id));
+    if (into?.isDestroyed)
+      enqueueToast({
+        status: 'warning',
+        children: t`${file.name} was still on its way when the text was closed. It is among the files, but not in the text.`,
+      });
+
+    return { url };
+  };
   const uploadFailed = ({ error }: { error?: unknown }) =>
     enqueueToast({ status: 'error', children: sentence(error) });
 
@@ -200,6 +211,10 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     },
     [id, isReadOnly, others],
   );
+
+  useEffect(() => {
+    shown.current = editor;
+  }, [editor]);
 
   useHotkeysOnFocusedElement({
     keys: Key.Escape,

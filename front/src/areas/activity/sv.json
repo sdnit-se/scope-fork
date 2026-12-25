@@ -32,6 +32,7 @@
   "What the task is about": "Vad uppgiften handlar om",
   "HubSpot history ({0})": "HubSpot-historik ({0})",
   "Somebody threw this away or changed it while you were writing. What you wrote is in a new one.": "Någon slängde eller ändrade den här medan du skrev. Det du skrev finns i en ny.",
+  "{0} was still on its way when the text was closed. It is among the files, but not in the text.": "{0} var fortfarande på väg när texten stängdes. Filen finns bland filerna, men inte i texten.",
   "Finished at": "Klar sedan",
   "Status": "Status",
   "The first line of the text until somebody writes a title.": "Textens första rad tills någon skriver en titel.",

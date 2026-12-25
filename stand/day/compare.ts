@@ -67,8 +67,16 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp, instead?: (found:
   [/^- - text: .* Summa för Viktat belopp \S+m$/, "The weighted amount is a number in whole kronor, and its sum stands on the button below it", /at \/objects\/opportunities/, () => 'button "Summa '],
   [/^\+ - text: Kerstin Kollega Vunnen SEK 1\.2m /, "An amount in a cell is rounded, and not cut off", /viewId=aa082b2e/, () => "SEK 1.1m"],
   [/^\+ - text: "?(oracle .*)?Submitted on /, "The whole text of a note or a task stands in its cell, and the old program broke off", /at \/objects\/(notes|tasks)/],
+  [/^The row of "Follow up .* says something else: - {2}\+ company /, "The whole text of a note or a task stands in its cell, and the old program broke off", /at \/objects\/tasks/],
+  [/^The row of .* says something else: - summa för viktat belopp \S+m \+ $/, "The weighted amount is a number in whole kronor, and its sum stands on the button below it", /at \/objects\/opportunities/, () => 'button "Summa '],
   [/^[-+] - link|another order/, "The notes were all made in the same moment, so they stand in any order", /viewId=d873cd10/],
   [/^- - text: Reply \/ confirmation email$/, "Automatic replies, reminders and mail about events were never used by a form that is active", /viewId=1f352d91/],
+
+  [/^\+ - text: (SEK 240k|48k)$/, "The deal made a minute before is on the board at once", /on the board$/],
+  [/^- - (region "Aviseringar"|status: Draggable item)/, "What the old program had read aloud when a card was moved", /on the board$/],
+
+  [/^- - (button "Skapa kampanj": Skapa|text: Add your first Kampanj )/, "Mail to many is written under Designa mejl, and the list shows what has been sent", /messageCampaigns/],
+  [/^\+ - (text: Utskick|button "(Välj|Lägg till utskick)")$/, "Mail to many is written under Designa mejl, and the list shows what has been sent", /messageCampaigns/],
 
   // Whoever has a deal is called its seller, which only a colleague's role was before.
   [/^- - '?(button|text:) "?Ägare(: Jag|: Tomt)?"?'?$/, "Whoever has a deal is called its seller", undefined, ([, , whom = ""]) => `Säljare${whom}`],
@@ -77,8 +85,7 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp, instead?: (found:
 
   // The page of a record.
   [/^\+ - (button|text:) "?Verksamhet"?( \[expanded\])?$/, "The fields of a customer stand in groups"],
-  [/^- - text: Relationer$/, "The fields of a customer stand in groups", /writes a note/, () => 'button "Verksamhet"'],
-  [/^- - button "Redigera fält"$/, "A field is edited where it stands"],
+  [/^- - text: Relationer$/, "The fields of a customer stand in groups", /writes a note/],
   [/^\+ - (button|text:) "?(Ta bort|Ta tillbaka|Koppla från|Visa fält|Fler \(\d+\))"?$/, "What can be done stands on the page and not behind a menu"],
   [/^\+ - (row|cell) ".*Koppla från/, "What can be done stands on the page and not behind a menu"],
   [/^- - button "(Fler alternativ|Expandera relation|Redigera relation)"$/, "What can be done stands on the page and not behind a menu", undefined, () => 'button "Ta bort"'],
@@ -131,6 +138,7 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp, instead?: (found:
   [/^- - text: "?(Legal hold( reason Legal hold reason)?|Sealed notes Sealed notes|Stage history( Stage history)?|Retention explanation.*)$/, "It stands in the panels of the application, for those who may see it", /applicant|at \/objects?\/jobApplications?/],
   [/^- - \/url: \/object\/applicationStageChange\/|^- - link "Intervju \d → /, "The changes of stage stand on a page of their own, and in the timeline", /applicant/],
   [/^- - (link|text:) .*(Affärer|affärer|Konsulter|Förfallet|Obetalt|Fakturerat|Senaste aktivitet)/, "Of what somebody may not see it is not said that it is there: deals, notes and what follows from them", /^recruiter at \/objects?\/(company|person|people)/],
+  [/^- - text: Hur länge den sparas Slutdatum saknas$/, "Here no change of stage can have been missed, so what is not known is only for how long", /says no to an applicant$/, () => "Avslutat: ingen har sagt hur länge"],
   [/^\+ - text: Din roll låter dig inte se allt/, "Whoever does not see all that waits for them is told so", /^recruiter at \/inbox$/],
 
   // Mail and mailing lists.
@@ -159,12 +167,13 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp, instead?: (found:
   [/^[-+] - time: denna minut · |^- - button "Skapa affär" \[disabled\]$|^\+ - (text: Öppna affärer · 1 |link "Öppna (affär|kontakt)"|\/url: \/object\/(deal|person)\/id$)/, "In the old program the deal was still on its way when that was recorded", /just written on the website$/],
   [/^- - (text|cell).* \$240k/, "An amount is in kronor unless somebody says otherwise", /makes a deal of it$/, () => "SEK 240k"],
   [/^\+ - (text:|cell).*SEK 240k/, "An amount is in kronor unless somebody says otherwise", /makes a deal of it$/, () => "$240k"],
-  [/^[-+] - (text: nu (Not|Anteckning|Förlorad)|link "(Molnflytt Björkudden|Björkudden Livs AB|Nätverksdrift Åsblick)")/, "Of the deals that came over in the same moment any may be among the ten that changed last", /reads the overview$/],
+  [/^[-+] - (text: nu (Not|Anteckning|Förlorad)|link "(Molnflytt Björkudden|Björkudden Livs AB|Nätverksdrift Åsblick|Åsblick Teknik AB)")/, "Of the deals that came over in the same moment any may be among the ten that changed last", /reads the overview$/],
   [/^- - button "(Navigera till (nästa|föregående) Instrumentpanel|Kommandomeny|Lägg till i favoriter)"$/, "What can be done with a dashboard stands in one menu, and it has no star", /reads the overview$/, () => 'button "Fler alternativ"'],
   [/^\+ - (button "Fler alternativ"|navigation "Brödsmula"|\/url: \/objects\/dashboards)$/, "What can be done with a dashboard stands in one menu, and it has no star", /reads the overview$/],
   [/^\+ - button "Kommandomeny"$/, "What can be done stands behind one button on every page", /as a file$/],
-  [/^\+ - (separator "Ändra storlek på sidopanelen"|\/placeholder: Skriv något|text: (Disa Inläst|Resultat)|heading "Disa Inläst"|link "disa@|\/url: mailto:disa@|tooltip "Disa Inläst|button "(Filtrera efter typ|Stäng sidopanelen|(Disa|Egil) Inläst ·Person)")/, "Here the search beside the list is still open", /brings people in from a file$/],
-  [/^- - button "Navigera till (nästa|föregående) Företag"$/, "Less fits on a phone, and the list that one came from leads to the next", / on a phone/],
+  [/^- - (separator "Ändra storlek på sidopanelen"|button "(Öppna på helsida|Stäng sidopanelen|Lägg till i favoriter|Duplicera lista)"|text: (Fält|E-post|Företag|Beskrivning Beskrivning|Source People view ID .*)|button "(Audience source|List members and sender)".*|button "Lägg till relation": Lägg till)$/, "In the old program the new list is still open beside the others", /starts a list$/],
+  [/another order/, "What is new stands first", /starts a list$/],
+  [/^- - button "Navigera till (nästa|föregående) Företag"$/, "Less fits on a phone, and there are no arrows to the next customer there", / on a phone/],
   [/^\+ - button "(Lägg till i favoriter|Hem)"$/, "Other buttons stand there on a phone", / on a phone/],
 
   // The panel that stops mail to somebody.
@@ -182,7 +191,8 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp, instead?: (found:
   [/^application ".*" confirmed_at: - as it was \+ "nu"$/, "Here no change of stage can have been missed"],
   [/^note ".*" happened: - as it was \+ "nu"$/, "What a visitor wrote stands in the timeline at when it was written"],
   [/^\+ address ".*" made: /, "Whom somebody has written to stood in another program's database"],
-  [/^\+ (report|letter) ".*" made: /, "The mail to the colleague who is to answer, and what became of it, stood in another program's database", /just written on the website$|^recruiter (signs in|opens every folder)|day has come$/],
+  [/^\+ letter ".*" made: /, "The mail to the colleague who is to answer stood in another program's database", /just written on the website$/],
+  [/^\+ report ".*" made: /, "What became of a mail stood in another program's database, and it is told whenever that is known"],
 
   // Settings: what the pages of the old program had that is gone, each with why. What is new there is no loss.
   [/^\+ - /, "What is new in Settings is no loss", /at \/(settings\/|shebang\/access)|works here$|who may do what$|adds a field/],
@@ -221,6 +231,7 @@ export const UNKNOWN: [page: RegExp, why: string][] = [
   [/at \/objects\/jobApplications\?viewId=(4f688195|a9a0175f)/, "The old program works out how long an application is kept by a job that was off where the record was made"],
   [/makes a key for a program$/, "A key is made on another page, and the step sees for itself that it is there"],
   [/^recruiter at \/object\/company\/\S*100$/, "The old page had not drawn its table when that was recorded, and the same is held for company 3"],
+  [/brings people in from a file$/, "The last press fell beside the line in the old program when that was recorded, and the step sees for itself that the person opens. What was stored is compared"],
   [/finds a person by name$/, "The last press fell beside the line in the old program when that was recorded, and the step sees for itself that the person opens"],
   [/^(seller|recruiter) at \/(shebang\/access|settings\/objects\/\w+)$/, "Whoever may not see that page comes to the one about themselves, in both"],
   [/at \/page\/[-0-9a-f]{36}$/, "The two pages that somebody had laid out lead to the shared inbox and to the switch for mail to many. In the invented company they have other ids"],
@@ -253,11 +264,11 @@ const RENAMED: [old: string | RegExp, now: string][] = [
   ["Betalar i snitt, dagar", "Betalar efter dagar"], ["Senaste 3 mån", "Fakturerat på tre månader"], ["Kleer-kund-id", "Kundnummer i Kleer"], ["Kund enligt Kleer", "Vad Kleer senast sa om kunden"], ["Fakturering per månad", "Fakturerat per månad"],
   ["Skills (konsult)", "Kompetenser"], ["Kompetensområden (konsult)", "Kompetensområden"], ["Roll (klassificering)", "Roll i köpet"], ["Telefoner", "Telefon"], ["Beställde senast", "Senaste beställning"],
   ["Hur kom kandidaten in? (rekrytering)", "Hur de kom in"], ["Kandidatstatus", "Kandidat"], ["Talent pool consent expires", "I talangpoolen till"], ["Talent pool consent given", "Samtyckte till talangpoolen"], ["Talent pool consent evidence", "Var det står"],
-  [/\bUtskick blockerade ?: Inga automatiska utskick\b/g, "Inga utskick sedan: Ifyllt"], ["Utskick blockerade", "Inga utskick sedan"], ["Utskick: anledning", "Varför utskick blockerades eller tilläts"], ["Declined email tracking", "Vill inte bli mätt"],
+  [/\b(Automatiska utskick|Utskick blockerade) ?: Inga automatiska utskick\b/g, "Inga utskick sedan: Ifyllt"], ["Utskick blockerade", "Inga utskick sedan"], ["Utskick: anledning", "Varför utskick blockerades eller tilläts"], ["Declined email tracking", "Vill inte bli mätt"],
   ["Applications", "Jobbansökningar"], ["Application", "Jobbansökan"], ["Jobs", "Tjänster"], ["Job", "Tjänst"], ["Next review", "Nästa granskning"], ["Follow-up task ID", "Uppgift för uppföljningen"], ["Case closed on (from source)", "Avslutad, innan den kom hit"],
   ["Stage history confirmed", "Faserna bekräftade"], ["Case closed", "Ärendet avslutat"], ["Evidence kept until", "Sparas till"],
   ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Done", "Klar"], ["Klart", "Klar"], ["To do", "Att göra"], ["Draft", "Utkast"],
-  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email direction", "Riktning"], ["Email from", "Från"], ["Email", "E-post"], ["Swedish", "Svenska"], ["M ndags", "Måndag"], ["Sales clean-up", "Att städa"], ["Setup", "Inställningar"], ["Expandera post", "Öppna på helsida"], ["Denna vecka", "Den här veckan"], ["Översikt · Instrumentpanel", "Översikt"], ["Talent pool", "Talangpool"], [/\bRetention\b(?! explanation)/g, "Hur länge den sparas"], ["Active case", "Pågående ärende"], [/Closed: period not configured/g, "Avslutat: ingen har sagt hur länge"], [/\bUnderkonsult ?: true\b/g, "Underkonsult: Ja"], ["Call", "Samtal"], ["Note", "Anteckning"], [/\bOther$/gm, "Annat"], ["Retired", "Avslutat"], ["Sant", "Ja"], ["Falskt", "Nej"], [/: Tom(?="|$)/gm, ": Tomt"],
+  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email direction", "Riktning"], ["Email from", "Från"], ["Email", "E-post"], ["Swedish", "Svenska"], ["M ndags", "Måndag"], ["Sales clean-up", "Att städa"], ["Setup", "Inställningar"], ["Expandera post", "Öppna på helsida"], ["Denna vecka", "Den här veckan"], ["Översikt · Instrumentpanel", "Översikt"], ["Talent pool", "Talangpool"], [/\bRetention\b(?! explanation)/g, "Hur länge den sparas"], ["Active case", "Pågående ärende"], [/Closed: period not configured/g, "Avslutat: ingen har sagt hur länge"], [/\bUnderkonsult ?: true\b/g, "Underkonsult: Ja"], ["In pool", "I talangpoolen"], ["Consent expired", "Samtycket har gått ut"], ["Purpose review", "Ändamålet behöver ses över"], ["Call", "Samtal"], ["Note", "Anteckning"], [/\bOther$/gm, "Annat"], ["Retired", "Avslutat"], ["Sant", "Ja"], ["Falskt", "Nej"], [/: Tom(?="|$)/gm, ": Tomt"],
   ["Open", "Öppna"], ["Closed", "Stängd"], [/\bActive\b(?! case)/g, "Aktiv"], [/: Icke tom(?="|$)/gm, ": Ifyllt"], ["Contact request", "Kontaktförfrågan"], ["Newsletter signup", "Nyhetsbrevsanmälan"], ["Event registration", "Eventanmälan"],
   ["Source form ID", "Vad webben kallar det"], ["Definition source", "Gjort i"], ["Follow-up owner", "Ansvarig"], ["Follow-up due (days)", "Dagar att svara"], ["Recruitment", "Rekrytering"], ["nu vunnen", "nu den vanns"], ["Mejl och webb", "Formulär på webben"], ["Förfluten", "har varit"], ["In progress", "Pågående"], ["Automatiska utskick", "Inga utskick sedan"], ["Website forms", "Webbformulär"], [/\bWebsite form\b(?!:)/g, "Webbformulär"], ["Newsletter consent field", "Rutan som är ett ja till nyhetsbrevet"], ["Consent statement", "Orden bredvid rutan"],
 ]
@@ -269,10 +280,12 @@ const short = (all: string) => { const n = Number(all.replace(/\s/g, "")); retur
 const plain = (line: string) => line.trim().replace(/\b(\d{1,2}) (\p{L}{3,4}\.?) (\d{4})\b/gu, "$3 $2 $1").replace(/(?<![\d:.]|\d[ \u00a0])\d{1,3}(?:[ \u00a0]\d{3})+(?!\d|[ \u00a0]\d\d(?!\d))/g, short).replace(/(\d),(\d+[kKmM])\b/g, "$1.$2").replace(/(\d[kKmM])\b/g, (one) => one.toLowerCase()).replace(/(\d{4} \S+ \d+) 10:00\b/g, "$1").replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
 export const renamed = (screen: string) => WORDS.reduce((all, [old, now]) => all.replace(old, now), screen)
 
+/** Where a row leads. The menu leads to a dashboard, above every list. */
+const ROW = /^- \/url: \/object\/(?!dashboard)\w+\/id$/
+
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
 function as_long(all: string[][]) {
-  const row = /^- \/url: \/object\/(?!dashboard)\w+\/id$/ // The menu leads to a dashboard, above every list.
-  const rows = all.map((lines) => { const first = lines.find((one) => row.test(one)); return lines.flatMap((one, i) => (one === first ? [i] : [])) })
+  const rows = all.map((lines) => { const first = lines.find((one) => ROW.test(one)); return lines.flatMap((one, i) => (one === first ? [i] : [])) })
   const least = Math.min(...rows.map((one) => one.length))
   return least > 5 ? all.map((lines, i) => (rows[i].length > least ? lines.slice(0, rows[i][least] - 1) : lines)) : all
 }
@@ -280,6 +293,18 @@ function as_long(all: string[][]) {
 /** What a line says to whoever reads it, without what sort of thing it is, and in which small words. */
 const said = (line: string) => line.replace(/^- (\/url: )?/, (_, url) => url ?? "").replace(/^'?(button|link|text|heading|textbox|searchbox|checkbox|radio|switch|tab|tablist|tabpanel|option|combobox|dialog|alert|status|time|code|main|navigation|listitem|list|row|rowgroup|cell|gridcell|columnheader|grid|table|region|complementary|group|radiogroup|contentinfo|article|figure|banner|iframe|separator|document|img|strong|emphasis|paragraph)\b/, "").replace(/\[[a-z]+(=\w+)?\]/g, " ")
 const words = (line: string) => (line.startsWith("- /url") ? [said(line).trim()] : said(line).toLowerCase().split(/[\s"':·,;()|→]+|\/(?=\s)/).filter((one) => /[\p{L}\d]/u.test(one)))
+
+/** What each row of a list says, by the name that stands first in it. A name that several have says nothing about which is which. */
+function told(lines: string[]) {
+  const first = lines.find((one) => ROW.test(one)), all = new Map<string, Set<string> | undefined>()
+  let row: Set<string> | undefined
+  lines.forEach((line, i) => {
+    if (/^- (button "?(Lägg till|Ladda mer|Beräkna|Summa)|text: Lägg till|separator|complementary|region)/.test(line)) row = undefined
+    if (lines[i + 1] === first) { const name = said(line).trim(); row = all.has(name) ? undefined : new Set(); all.set(name, row) }
+    else for (const one of words(line)) row?.add(one)
+  })
+  return all
+}
 
 /** Only the menu of a page, where that is what somebody looks at. */
 const menu_of = (screen: string) => { const lines = screen.split("\n"); return lines.slice(0, lines.findIndex((line) => line.includes(MENU_ENDS))).join("\n") }
@@ -292,7 +317,9 @@ export function screens(a: string, b: string, menu = false, step = ""): string[]
   if (/folder of the menu$/.test(step)) [a, b] = [menu_of(a), menu_of(b)]
   // Behind these stands an example that says nothing.
   for (const [said, why] of [["Det finns ingen sida här", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
-  const [x, y] = as_long((menu ? [renamed(a), b] : without_menu([renamed(a), b])).map((one) => one.split("\n").map(plain).filter(Boolean)))
+  const lines = (menu ? [renamed(a), b] : without_menu([renamed(a), b])).map((one) => one.split("\n").map(plain).filter(Boolean))
+  // A board has been opened to its last card.
+  const [x, y] = BOARD.test(step) ? lines : as_long(lines)
   const only = (some: string[], others: string[], mark: string) => {
     const there = new Set(others.flatMap(words))
     return [...new Set(some)].filter((line) => words(line).some((one) => !there.has(one))).map((line) => `${mark} ${line}`)
@@ -300,7 +327,10 @@ export function screens(a: string, b: string, menu = false, step = ""): string[]
   const rows = (lines: string[]) => [...new Set(lines.flatMap((line, i) => (/^- \/url: \/object\//.test(line) ? [said(lines[i - 1] ?? "").trim()] : [])))]
   // The order counts in a list, but for a few that are alike in what it is sorted by. On a page the blocks stand elsewhere, and a board says its cards row by row or column by column.
   const [p, q] = [a, b].every((one) => one.includes('button "Sortera"')) && !/button "Kvalificering/.test(b) ? [rows(x), rows(y)] : [[], []], both = [p.filter((one) => q.includes(one)), q.filter((one) => p.includes(one))], elsewhere = both[0].filter((one, i) => one !== both[1][i]).length
-  return [...only(x, y, "-"), ...only(y, x, "+"), ...(elsewhere * 10 <= both[0].length ? [] : ["The same records in another order."])].filter((line) => counts(step, (line.startsWith("+") ? x : y).join("\n"))(line))
+  // A word that a row lacks may stand in the one below, and a person has another's address then.
+  const [here, there] = [p.length, q.length].every(Boolean) && !BOARD.test(step) ? [told(x), told(y)] : [new Map(), new Map()]
+  const unlike = [...here].flatMap(([name, row]) => { const other = there.get(name); return row && other && [...row, ...other].some((one) => !row.has(one) || !other.has(one)) ? [`The row of ${name} says something else: - ${[...row].filter((one) => !other.has(one)).join(" ")} + ${[...other].filter((one) => !row.has(one)).join(" ")}`] : [] })
+  return [...unlike, ...only(x, y, "-"), ...only(y, x, "+"), ...(elsewhere * 10 <= both[0].length ? [] : ["The same records in another order."])].filter((line) => counts(step, (line.startsWith("+") ? x : y).join("\n"))(line))
 }
 
 /** Every record of a database: kind, id, and its fields. */
@@ -319,8 +349,8 @@ export function changes(before: Rows, after: Rows): Change[] {
 }
 
 /** Who wrote a record last and when follows from the rest, and each side has its own idea of how. The old program did not keep who set something
- * aside in their inbox, nor as what, nor by which window a mail was saved last. */
-const ASIDE = new Set(["id", "saved", "dismissed_as", "made_via", "changed_via", "changed_at", "changed_by"])
+ * aside in their inbox, nor as what, nor by which window a mail was saved last, and it had no logos of its own. */
+const ASIDE = new Set(["id", "saved", "logo_of", "dismissed_as", "made_via", "changed_via", "changed_at", "changed_by"])
 
 /** Nothing is nothing, however it is written, and what stands beside each other in a value has no order. */
 function tidy(value: unknown): unknown {

@@ -132,7 +132,7 @@ export const steps: Step[] = [
     await click(page, page.getByRole("button", { name: "Sök", exact: true }).first())
     await type(page, "Nora Nykund")
     await click(page, page.getByText("Nora Nykund").last())
-    if (!old) await says(page, "Inköpschef")
+    if (!old) await says(page, "Fält")
   }],
   ["seller", "keeps a customer as a favourite", "menu", async ({ page }) => {
     await open(page, "company", COMPANY, 6)
@@ -177,6 +177,7 @@ export const steps: Step[] = [
     await click(page, page.getByRole("button", { name: "Sök", exact: true }).first())
     await type(page, "Disa Inläst")
     await click(page, page.getByText("Disa Inläst").last())
+    if (!old) await says(page, "Fält")
   }],
   ["seller", "makes one of two people who are the same", "many", async ({ page, old }) => {
     await go(page, "/objects/people")

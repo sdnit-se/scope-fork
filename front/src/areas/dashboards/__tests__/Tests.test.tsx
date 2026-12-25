@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { type Where } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
-import { Tests } from '~/areas/dashboards/Tests';
+import { Tests, wholeTest } from '~/areas/dashboards/Tests';
 
 const deal = kind('deal', [
   field('name'),
@@ -48,4 +48,21 @@ it('reads an amount as people write one, and says when it cannot', async () => {
   expect(asked).toEqual({ all: [{ field: 'amount', from: 1250000 }] });
   await userEvent.type(box, ' st');
   expect(screen.getByText(/^Talet kunde inte läsas/)).toBeVisible();
+});
+
+it('keeps an upper limit that came from the old program, and says what it is', async () => {
+  const limit = { field: 'amount', to: 100000 };
+  expect(wholeTest({ all: [limit] })).toEqual({ all: [limit] });
+  expect(wholeTest({ words: 'Volvo' })).toEqual({ words: 'Volvo' });
+  const { was, asked } = await typed(limit, '250 000');
+  expect(screen.getByText('högst')).toBeVisible();
+  expect(was).toBe('100000');
+  expect(asked).toEqual({ all: [{ field: 'amount', to: 250000 }] });
+});
+
+it('reads from and to the same number as exactly that', async () => {
+  const { was, asked } = await typed({ field: 'amount', from: 5, to: 5 }, '7');
+  expect(screen.getByText('är')).toBeVisible();
+  expect(was).toBe('5');
+  expect(asked).toEqual({ all: [{ field: 'amount', is: 7 }] });
 });

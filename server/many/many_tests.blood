@@ -41,6 +41,20 @@ test "a seller takes back their own merge, also where it led elsewhere what they
     }
 }
 
+test "an address that went over in a merge goes back, however many people there are" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, stays, goes) = (hired("Sven", ["seller"])?, new_id()?, new_id()?)
+            // So many that PostgreSQL goes through them in the order that they lie in.
+            let _ = as_scope([Change.make("person", new_id()?, [to("given", "P"), to("email", "p$n@example.test")]) for n in 0..3000])?
+            let _ = tried(sven, "change", these([Change.make("person", stays, [to("given", "Eva")]), Change.make("person", goes, [to("given", "Eva"), to("email", "eva@example.test")])]))?
+            Db.say("ANALYZE person")?
+            let call = at(called(sven, "merge", scope.many.Merge { kind: "person", into: stays, from: [goes] })?, "id")
+            assert refusal(sven, "undo", Undo { call: uuid(call)? }) == "done" && Db.ask(sql"SELECT id FROM person WHERE email = 'eva@example.test'")? == "$goes"
+        }
+    }
+}
+
 /// A value that a field may hold, with `n` in it.
 priv fn such(holds: Holds, n: str) -> std.json.Value fails { Refusal } {
     decoded(match holds { .Email => "\"n$n@example.test\"", .Phone => "\"+4670123456$n\"", .Phones => "[\"+4670765432$n\"]", .Web => "\"n$n.example.test\"", .Emails => "[\"m$n@example.test\"]", .Flag => if n == "1" { "true" } else { "false" }, .Data => "{\"n\":$n}", .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?
@@ -63,8 +77,10 @@ test "a seller merges companies whatever is closed to them, and what the one tha
             let (one, other) = (new_id()?, new_id()?)
             let _ = as_scope([Change.make("company", one, stays), Change.make("company", other, goes), Change.make("company", bare, [to("name", "C")])])?
             assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT string_agg((revenue).amount::text || kleer_numbers::text, ' ' ORDER BY name) FROM company WHERE name <> 'C'")? == "1{1,2} 2{2}"
-            // Where the first one has nothing it goes along unseen.
-            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: bare, from: [one] }) == "done" && Db.ask(sql"SELECT (revenue).amount FROM company WHERE id = $bare")? == "1"
+            // Where the first one has nothing it goes along unseen, and back when the merge is taken back.
+            let before = whole("company")?
+            let call = at(called(sven, "merge", scope.many.Merge { kind: "company", into: bare, from: [one] })?, "id")
+            assert Db.ask(sql"SELECT (revenue).amount FROM company WHERE id = $bare")? == "1" && refusal(sven, "undo", Undo { call: uuid(call)? }) == "done" && whole("company")? == before
         }
     }
 }

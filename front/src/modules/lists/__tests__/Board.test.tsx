@@ -81,6 +81,22 @@ it('keeps the hour of what is dragged to another day', async () => {
   expect(changed.mock.calls[0][0]).toEqual([{ kind: 'task', id: 'a', set: { due: '2026-10-26T12:00:00Z' }, from: { due: '2026-10-24T12:00:00+00:00' } }]);
 });
 
+it.each([
+  ['open', 'won', 'after', ['won', 'open']],
+  ['won', 'open', 'before', ['won', 'open']],
+])('puts the column %s on the side of %s where the line stands', async (carried, on, side, after) => {
+  await start();
+  const lane = (key: string) => document.querySelector(`[data-lane="${key}"]`)!;
+  const dataTransfer = {};
+  fireEvent.dragStart(lane(carried).querySelector('header')!, { dataTransfer });
+  fireEvent.dragOver(lane(carried), { dataTransfer });
+  expect(lane(carried)).not.toHaveAttribute('data-over');
+  fireEvent.dragOver(lane(on), { dataTransfer });
+  expect(lane(on)).toHaveAttribute('data-over', side);
+  fireEvent.drop(lane(on), { dataTransfer });
+  expect([...document.querySelectorAll<HTMLElement>('[data-lane]')].map(({ dataset }) => dataset.lane).slice(0, 2)).toEqual(after);
+});
+
 /** The list of a board on which somebody has chosen which columns show. */
 const listOf = (shown?: (string | null)[]) => {
   const { store, World } = around([deal]);

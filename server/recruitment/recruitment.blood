@@ -53,8 +53,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("came_from", "How they came in", .Choice)
     b.field("pool_consent", "Agreed to be in the talent pool", .Date)
     b.field("pool_evidence", "Where that is written", .Text)
-    b.field("pool_until", "In the talent pool until", .Date, formula: "CASE WHEN t.pool_consent <= ${scope.TODAY} THEN (t.pool_consent + interval '1 year')::date END", reads: "pool_consent")
-    b.field("pool", "Talent pool", .Choice, choices: "in=In the talent pool, expired=The year is over: ask again or erase, review=No reason to keep it: ask or erase", formula: POOL, reads: "pool_consent candidate came_from known_as application.person application.stage application.closed_on application.confirmed_at hold.held")
+    b.field("pool_until", "In the talent pool until", .Date, formula: "CASE WHEN t.pool_consent <= ${scope.TODAY} THEN (t.pool_consent + interval '1 year')::date END", reads: "pool_consent setting.* clock.*")
+    b.field("pool", "Talent pool", .Choice, choices: "in=In the talent pool, expired=The year is over: ask again or erase, review=No reason to keep it: ask or erase", formula: POOL, reads: "pool_consent candidate came_from known_as application.person application.stage application.closed_on application.confirmed_at hold.held setting.* clock.*")
     b.goes_by("person.known_as", "recruitment", "It is what makes somebody a candidate, whom no mailing is sold to.")
     b.goes_by("application.stage", "hired lost", "A case that is hired or lost is closed, and its time begins to run.")
     b.once("candidate", CANDIDATE)
@@ -91,7 +91,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
 /// The stages of a case that is open. The one that is on hold is too.
 pub const OPEN_STAGES: str = "application=Application, interview=Interview 1, second_interview=Interview 2, technical_interview=Technical interview, reference=References, offer=Offer, on_hold=On hold"
 priv const KEEPING: str = "open=Kept while it is open, held=On legal hold, check=Somebody has to look at it, unset=Kept: nobody has said for how long, kept=Kept as evidence, over=Its time is over: erase it"
-priv const KEPT: str = "stage closed_on confirmed_at hold.held"
+priv const KEPT: str = "stage closed_on confirmed_at hold.held setting.* clock.*"
 
 /// When a case was closed, and what that means for how long it is kept. The day is when its history last goes from an open stage to a
 /// closed one. When it does not say, it is the day that somebody has written. Without a day, without a period, during a hold and before a

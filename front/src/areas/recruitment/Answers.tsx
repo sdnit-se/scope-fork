@@ -5,7 +5,6 @@ import { type Id, scope, useAnswer } from 'scope';
 
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import { Panel } from '~/areas/Panel';
-import { word } from '~/areas/word';
 
 /** What an applicant wrote on the website. */
 export default function Answers() {
@@ -28,7 +27,7 @@ export default function Answers() {
   return (
     <Panel>
       <p className="muted">{t`Only those who were given confidential recruitment by name read this. It stands in no note, task or search.`}</p>
-      {sorry && <p role="alert">{word(sorry)}</p>}
+      {sorry && <p role="alert">{sorry}</p>}
       {answer && !answers && (
         <p className="notice">{t`This application did not come from the website, so there is nothing to show.`}</p>
       )}

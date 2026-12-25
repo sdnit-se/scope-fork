@@ -185,6 +185,9 @@ export const footClass = css`
     color: ${themeCssVariables.font.color.primary};
     flex-shrink: 0;
     font-weight: ${themeCssVariables.font.weight.medium};
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   & > i {

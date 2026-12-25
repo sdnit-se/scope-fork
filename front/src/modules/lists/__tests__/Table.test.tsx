@@ -2,11 +2,11 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
-import { type Change, type Find, scope } from 'scope';
+import { type Change, type Find, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, type Picks, picksIn, triedIn, useListOf } from '@/lists/useList';
+import { ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { PageFocusId } from '@/types/PageFocusId';
@@ -94,6 +94,35 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
 });
 
+it('goes on below the first hundred when a figure stands below a column that is closed to whoever looks', async () => {
+  serve(names(350));
+  const answers = jest.mocked(scope.act).getMockImplementation()!;
+  // The server refuses the whole question for one field that is not theirs, so no answer comes.
+  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Total) => {
+    if ([...(ask.sum ?? []), ...(ask.figures ?? []).map(({ field }) => field)].includes('secret_sum')) return new Promise(() => {});
+    return answers(does as never, ask as never);
+  }) as unknown as typeof scope.act);
+  const { goTo } = await start(viewOf({ ...all, id: 'closed', columns: [{ field: 'name', total: 'filled' }, { field: 'secret_sum', total: 'sum' }, { field: 'secret_sum', total: 'empty' }] }));
+  await goTo(120);
+  expect(await screen.findByText('deal 125')).toBeVisible();
+});
+
+it('goes from groups by a word to groups by a day', async () => {
+  serve(names(3), { stage: 'won', closes: '2026-10-24' });
+  const answers = jest.mocked(scope.act).getMockImplementation()!;
+  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Total) =>
+    does === 'total' && ask.by ? { answer: { groups: [{ key: ask.by === 'stage' ? 'won' : '2026-10-01', count: 3 }] } } : answers(does as never, ask as never)) as unknown as typeof scope.act);
+  const Turn = () => {
+    const { set } = useList();
+    return <button onClick={() => set({ groups: { by: 'closes', per: 'month' } })}>Turn</button>;
+  };
+  const dated = kind('deal', [field('name'), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] }), field('closes', { type: 'date' })]);
+  await start(viewOf({ ...all, id: 'turned', groups: { by: 'stage' } }), dated, <Turn />);
+  await userEvent.click(screen.getByText('Turn'));
+  expect(await screen.findByText('oktober 2026')).toBeVisible();
+  expect(screen.getByText('deal 000')).toBeVisible();
+});
+
 it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {
   const { asked } = serve(names(3));
   await start();
@@ -107,8 +136,8 @@ it('looks for what somebody types under the name of a column, and turns the orde
 });
 
 describe('the keyboard on a cell', () => {
-  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] })];
-  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
+  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }), field('tags', { type: 'choices', choices: [{ is: 'customer', words: 'Kund' }, { is: 'broker', words: 'Mäklare' }] })];
+  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage', 'tags'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode, page?: PageFocusId) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
     const { box, goTo } = await start(some, kind('deal', FIELDS), beside, page);
@@ -212,6 +241,25 @@ describe('the keyboard on a cell', () => {
     expect(at()).toBeUndefined();
   });
 
+  it.each(['the page', 'the empty part below the rows'])('leaves the cell with the box when somebody presses %s once', async (where) => {
+    const { changed } = await begin('stage', <p>beside</p>);
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('searchbox');
+    await userEvent.click(where === 'the page' ? screen.getByText('beside') : document.querySelector('[data-row]')!.parentElement!);
+    await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
+    await userEvent.keyboard('{Delete}');
+    expect(document.querySelector('[data-spot]')).toBeNull();
+    expect(changed()).toEqual([]);
+  });
+
+  it('stays on the cell when somebody picks with the mouse what is to stand there', async () => {
+    const { changed } = await begin('stage');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByText('Förlorad'));
+    await waitFor(() => expect(changed().flat()).toMatchObject([{ id: 'id-deal 002', set: { stage: 'lost' } }]));
+    expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
+  });
+
   it('goes on in the cell that is pressed next, and saves the one before', async () => {
     const { changed } = await begin('name');
     await userEvent.keyboard('New');
@@ -271,6 +319,15 @@ describe('the keyboard on a cell', () => {
     await waitFor(() => expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 003'));
     await userEvent.keyboard('För{Enter}');
     await waitFor(() => expect(changed().flat()).toMatchObject(['id-deal 002', 'id-deal 003'].map((id) => ({ id, set: { stage: 'lost' } }))));
+  });
+
+  it('stays on the cell when a list of several is left with Escape after Enter has ticked something', async () => {
+    const { changed } = await begin('tags');
+    await userEvent.keyboard('Kun');
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('Kun'));
+    await userEvent.keyboard('{Enter}{Escape}');
+    await waitFor(() => expect(changed().flat()).toMatchObject([{ id: 'id-deal 002', set: { tags: ['customer'] } }]));
+    expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
   });
 
   it('copies what stands there, and opens with what is pasted', async () => {

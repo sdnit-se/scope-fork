@@ -129,7 +129,9 @@ priv const CLIENT: str = """
     export interface How { id?: Id; part_of?: Id; through?: string; preview?: boolean; expect?: string | null }
 
     export class Refused extends Error {
-      constructor(readonly refusal: Refusal) { super(refusal.sentence) }
+      /** How an English sentence is said to whoever reads. A screen in another language sets it once, and then every `message` is in that one. */
+      static says = (english: string) => english
+      constructor(readonly refusal: Refusal) { super(Refused.says(refusal.sentence)) }
     }
     /** The last calls that came to nothing, for whoever says that something is wrong. The server's log has each of them under its id. */
     export const lost: { at: string; call: Id; does: string; code: string }[] = []
@@ -207,7 +209,7 @@ priv const CLIENT: str = """
         if (hearing) return
         hearing = true
         // Until when all that is open is known to be true. The server says what was touched since.
-        let heard = Date.now(), day = new Date().toDateString()
+        let heard = Date.now(), day = new Date().toDateString(), minute = Math.floor(heard / 60_000)
         while (open.size) {
           const stop = new AbortController()
           // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
@@ -221,8 +223,11 @@ priv const CLIENT: str = """
               const today = new Date().toDateString()
               // What is late or due today has changed, and nobody did it. A computer that slept over night hears so on a new line.
               if (day !== today) tell(["*"])
+              // So has what goes by the time alone, such as what was set aside until nine, and that is asked for again each minute.
+              else if (minute !== Math.floor(Date.now() / 60_000)) tell(["clock"])
               day = today
               heard = Date.now()
+              minute = Math.floor(heard / 60_000)
               clearTimeout(silence)
               silence = setTimeout(() => stop.abort(), 45_000)
               const lines = (rest + part.value).split("\\n")
@@ -253,6 +258,8 @@ priv const CLIENT: str = """
               if (open.has(entry) && text !== last) { last = text; show(answer) }
             } catch (e) {
               sorry(e)
+              // The next answer is shown also when it is the same, or what was just said would go on standing there.
+              last = ""
               // What is shown may be old by now, and no other change may come to tell of it.
               if (!(e instanceof Refused) || e.refusal.code === "busy") setTimeout(() => open.has(entry) && void entry.ask(), 5_000)
             }

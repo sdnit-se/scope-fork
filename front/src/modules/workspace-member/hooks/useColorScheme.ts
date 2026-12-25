@@ -17,7 +17,6 @@ import {
   IconSunMoon,
 } from 'twenty-ui/icon';
 import { type ColorScheme } from '@/ui/theme/types/ColorScheme';
-import { word } from '~/areas/word';
 
 export const useColorScheme = () => {
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
@@ -69,7 +68,7 @@ export const useColorScheme = () => {
           );
         }
 
-        enqueueToast({ status: 'error', children: word(sentence(error)) });
+        enqueueToast({ status: 'error', children: sentence(error) });
       }
     },
     [store, enqueueToast],

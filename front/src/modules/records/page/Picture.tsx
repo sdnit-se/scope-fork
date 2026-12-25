@@ -7,7 +7,6 @@ import { setPicture, usePicture } from '@/file/pictures';
 import { fieldOf } from '@/records/kinds';
 import { hasPicture, nameOf, type Row, shapeOf } from '@/records/values';
 import { getAvatarButtonRender } from '@/ui/field/display/utils/getAvatarButtonRender';
-import { word } from '~/areas/word';
 
 /** The picture of a record. Pressing it gives the record another one, unless it is a company's, which is its website's own. */
 export const Picture = ({ kind, row }: { kind: Kind; row: Row }) => {
@@ -47,7 +46,7 @@ export const Picture = ({ kind, row }: { kind: Kind; row: Row }) => {
             setPicture(row.id, file).catch((error) =>
               enqueueToast({
                 status: 'error',
-                children: word(sentence(error)),
+                children: sentence(error),
               }),
             );
           }}

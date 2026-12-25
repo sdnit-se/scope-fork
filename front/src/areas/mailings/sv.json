@@ -93,6 +93,7 @@
   "The first copies have gone, so its time cannot be changed. It can still be stopped.": "De första mejlen har gått iväg, så tiden kan inte ändras. Utskicket kan fortfarande stoppas.",
   "The mail has no way out in it, so it does not go.": "Mejlet saknar avregistreringslänk, så det skickas inte.",
   "This mail waits to go or has gone. Stop it first, or make a copy.": "Mejlet väntar på att skickas eller är skickat. Stoppa det först, eller gör en kopia.",
+  "This waits to go or is on its way. Stop it first.": "Det väntar på att skickas eller är på väg. Stoppa utskicket först.",
   "There is no such mailing.": "Det finns inget sådant utskick.",
   "What that mailing said was not kept.": "Utskickets innehåll sparades inte.",
   "A mailing is sent by a colleague, and you are not one here.": "Utskick skickas av en kollega, och du är inte inlagd som kollega här.",

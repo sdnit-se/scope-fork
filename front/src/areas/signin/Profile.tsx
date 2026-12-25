@@ -16,7 +16,6 @@ import { device } from '~/areas/signin/device';
 import { signOut } from '~/areas/signin/doors';
 import { NewSecond } from '~/areas/signin/NewSecond';
 import { type Myself } from '~/areas/signin/standing';
-import { word } from '~/areas/word';
 
 type Me = { me: Myself };
 
@@ -280,7 +279,7 @@ export const Profile = () => {
       links={[{ children: t`User` }, { children: t`Profile` }]}
     >
       <SettingsPageContainer>
-        {sorry && word(sorry)}
+        {sorry}
         {me && (
           <>
             <Section.Root>

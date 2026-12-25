@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { useEffect, useReducer } from 'react';
 import { type Id } from 'scope';
 import { Tag } from 'twenty-ui/primitives';
 
@@ -37,6 +38,12 @@ export const ReceivedTime = ({
   value: string;
   exact?: boolean;
 }) => {
+  // What is due in half an hour is due in twenty minutes ten minutes later, on a page where nothing else happens.
+  const [, drawAgain] = useReducer((turn: number) => turn + 1, 0);
+  useEffect(() => {
+    const timer = setInterval(drawAgain, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   // A day without a time is that day where the reader is.
   const date = parseISO(value);
   const minutes = (date.getTime() - Date.now()) / 60000;

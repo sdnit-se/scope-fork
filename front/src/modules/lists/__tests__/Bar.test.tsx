@@ -8,6 +8,7 @@ import { Bar } from '@/lists/Bar';
 import { ListContext, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
+import { WorkspaceSurfaceContext } from '@/ui/layout/contexts/WorkspaceSurfaceContext';
 
 let isPhone = false;
 jest.mock('twenty-ui/utilities', () => ({ ...jest.requireActual<object>('twenty-ui/utilities'), useIsMobile: () => isPhone }));
@@ -21,7 +22,7 @@ const deal = kind('deal', [
 ]);
 
 /** The buttons above a list, with what the list asks for. */
-const start = (where: object, order?: string[]) => {
+const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'main') => {
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
   const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null });
@@ -31,10 +32,12 @@ const start = (where: object, order?: string[]) => {
     return null;
   };
   const Above = () => (
-    <ListContext.Provider value={useListOf('place', deal, [view], view)}>
-      <Bar />
-      <Said />
-    </ListContext.Provider>
+    <WorkspaceSurfaceContext.Provider value={{ type, instanceId: type, ownsRouteLocation: true }}>
+      <ListContext.Provider value={useListOf('place', deal, [view], view)}>
+        <Bar />
+        <Said />
+      </ListContext.Provider>
+    </WorkspaceSurfaceContext.Provider>
   );
   const { store, World } = around([deal, kind('company', [field('name')])]);
   store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({ ...was, numberFormat: NumberFormat.SPACES_AND_COMMA }));
@@ -56,6 +59,11 @@ it.each([
   await userEvent.type(box, typed);
   expect(asked.where).toEqual({ field: name, from: value });
   expect(screen.getByText(`≥ ${then}`)).toBeVisible();
+});
+
+it.each([['main', true], ['side-panel', false]] as const)('has the search beside the buttons where there is room, in the %s', (type, isBeside) => {
+  start({}, [], type);
+  expect(screen.getByText('Filtrera').closest('button')!.parentElement!.contains(screen.getByPlaceholderText('Sök'))).toBe(isBeside);
 });
 
 it('asks for nothing, and says so, when a number could be two', async () => {

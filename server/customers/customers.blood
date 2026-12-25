@@ -152,7 +152,7 @@ pub const LATEST_KEPT: str = r#"
       END LOOP; END $$;
     SELECT keep_latest('{}', array(SELECT DISTINCT target FROM about))
     "#
-priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
+priv const LATEST_READS: str = "clock.* note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
 
 /// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
 priv const ACCOUNT: str = """

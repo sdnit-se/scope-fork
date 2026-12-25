@@ -14,6 +14,7 @@ import { fieldOf } from '@/records/kinds';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
+import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
@@ -65,7 +66,7 @@ const SearchBox = styled.div`
   width: 220px;
 `;
 
-/** On a phone the search has a row of its own, or the buttons beside it would stand outside the screen. */
+/** On a phone, and in the panel beside a page, the search has a row of its own, or it would stand over the name of the view. */
 const SearchRow = styled.div`
   padding: 0 ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[1]};
 
@@ -216,6 +217,7 @@ export const Bar = ({ count }: { count?: number }) => {
   const { place, kind, view, kept, words, trashed, isTried, tryOut, keep, reset } = list;
   const picks = usePicks(place);
   const isMobile = useIsMobile();
+  const isNarrow = useWorkspaceSurface().type === 'side-panel' || isMobile;
   const [isNew, setIsNew] = useState(false);
   const openViews = useMenuOpen(`${place}-views`);
   const openFilter = useMenuOpen(`${place}-filter`);
@@ -233,7 +235,7 @@ export const Bar = ({ count }: { count?: number }) => {
       leftComponent={<Views count={count} isNew={isNew} onNew={setIsNew} />}
       rightComponent={
         <>
-          {!isMobile && <Search key={kept.id} />}
+          {!isNarrow && <Search key={kept.id} />}
           <FilterButton list={list} />
           <SortButton list={list} />
           {!isMobile && (view.looks === 'table' || view.looks === 'list') && (
@@ -243,7 +245,7 @@ export const Bar = ({ count }: { count?: number }) => {
         </>
       }
       middleComponent={
-        isMobile && (
+        isNarrow && (
           <SearchRow>
             <Search key={kept.id} />
           </SearchRow>

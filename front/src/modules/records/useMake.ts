@@ -17,6 +17,8 @@ const isMade = (error: unknown) =>
  */
 const unanswered = new Map<string, Set<string>>();
 
+export const isUnanswered = (id: string) => unanswered.has(id);
+
 /** What was typed since is written on what the first try made, and what was emptied is emptied there. What it did not have yet is made. */
 const madeBefore = ({ kind, id, values = {} }: Made) => {
   const sent = unanswered.get(id);

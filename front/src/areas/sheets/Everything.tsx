@@ -37,6 +37,7 @@ export default function Everything() {
         word: (text: string) => text,
         amount: 'Amount',
         currency: 'Currency',
+        radix: '.',
       };
       const manifest: object[] = [];
       const files: { id: string; name: string }[] = [];
@@ -124,7 +125,7 @@ export default function Everything() {
       setSaid(
         signal.aborted
           ? t`It was stopped, and the file is not whole.`
-          : word(sentence(error)),
+          : sentence(error),
       );
     } finally {
       setNow(undefined);

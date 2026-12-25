@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("said", "What the mail server said", .Text, program: true)
     b.field("known_as", "Id in the mail server's reports and in answers", .Text, program: true)
     b.field("held", "Why it did not leave", .Text, program: true)
-    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: STATE, reads: "sent_at held")
+    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: STATE, reads: "sent_at held job.*")
     b.once("letter.found", "CREATE INDEX letter_job ON call ((steps -> 0 -> 'with' ->> 'letter')) WHERE steps IS NOT NULL; CREATE INDEX letter_left ON letter (greatest(handed_at, sent_at))")
 
     b.rule("written-letter-goes", ["letter"], ["recipient"], letters_go)?
@@ -182,6 +182,9 @@ priv fn pictures_fit(pictures: Vec<Picture>) needs { scope.Records } fails { sco
 
 /// Whether it can stand in a header as one word: short enough, plain, and with none of `but`.
 priv fn is_word(text: str, but: str) -> bool { text.len() <= LONGEST_WORD && std.bytes.of_str(text).all({ c => c > ' ' && c < 127 && !std.bytes.of_str(but).contains(c) }) }
+
+/// Whether a letter can go to an address at all. One that cannot stops all that are written together with it, so whoever writes to many asks first.
+pub fn reaches(address: str) -> bool { (try postal("recipient", address)).is_ok() }
 
 /// The address as mail servers know it: a domain with other letters than a to z has another name for them.
 priv fn postal(field: str, address: str) -> str fails { scope.Refusal } {

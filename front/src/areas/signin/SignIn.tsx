@@ -33,7 +33,7 @@ const StyledForm = styled.form`
 export const SignIn = () => {
   const { t } = useLingui();
   const [{ step, sorry: reason }] = useState(told);
-  const [sorry, say] = useState(reason);
+  const [sorry, say] = useState(reason && word(reason));
   const [lost, lose] = useState(false);
   const [code, write] = useState('');
   const [busy, work] = useState(false);
@@ -59,7 +59,7 @@ export const SignIn = () => {
     }
   };
 
-  const shown = sorry && <StyledSorry role="alert">{word(sorry)}</StyledSorry>;
+  const shown = sorry && <StyledSorry role="alert">{sorry}</StyledSorry>;
 
   if (step !== 'second' && step !== 'enrol')
     return (

@@ -591,11 +591,11 @@ it.each(['the button', 'the keyboard'])(
 
 it('makes one record when the page was loaded anew before the answer came', async () => {
   const world = around([deal]);
-  const first = serve(422, { code: 'needed', sentence: 'Wait.' });
+  const first = serve(503, { code: 'busy', sentence: 'Wait.' });
   await begin(world);
   await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
   await make();
-  await screen.findByText('Wait.');
+  await screen.findByText('Wait.', undefined, { timeout: 5_000 });
   cleanup();
 
   const second = serve();
@@ -605,7 +605,7 @@ it('makes one record when the page was loaded anew before the answer came', asyn
   await make();
   await waitFor(() => expect(second).toHaveLength(1));
   expect(second).toMatchObject([[{ set: { name: 'Åkeriet', place: 'Umeå' } }]]);
-  expect(second).toEqual(first);
+  expect(second[0]).toEqual(first[0]);
 });
 
 it('does not have the next record written over one that was made while no answer came', async () => {
@@ -618,7 +618,9 @@ it('does not have the next record written over one that was made while no answer
   cleanup();
 
   const [{ id }] = first[0];
-  const second = serve(200, undefined, [{ id }]);
+  // The server may keep it in another form, as it does a time or an address.
+  const made = { id, name: 'ÅKERIET' };
+  const second = serve(200, undefined, [made]);
   await begin(world);
   expect(await screen.findByText(/fast inget svar kom/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
@@ -630,7 +632,7 @@ it('does not have the next record written over one that was made while no answer
   expect(second[0][0].id).not.toBe(id);
 });
 
-it('can be saved at the next press when a list has meanwhile shown what is worked out of it', async () => {
+it('has what was corrected since the first press, whatever a list has shown of the record meanwhile', async () => {
   const world = around([deal]);
   const first = serve(503, { code: 'busy', sentence: 'No answer.' });
   await begin(world);
@@ -639,13 +641,15 @@ it('can be saved at the next press when a list has meanwhile shown what is worke
   await screen.findByText('No answer.', undefined, { timeout: 5_000 });
 
   const [{ id }] = first[0];
-  act(() => see(world.store, 'deal', [{ id, worked_out: 'Åkeriet i Umeå' }]));
+  await userEvent.click(screen.getByLabelText('name'));
+  await userEvent.type(await screen.findByRole('textbox'), ' Nord{Enter}');
+  const shown = { id, name: 'Åkeriet', worked_out: 'Åkeriet i Umeå' };
+  act(() => see(world.store, 'deal', [shown]));
   const second = serve();
   await make();
   await waitFor(() => expect(second).toHaveLength(1));
-  expect(second[0]).toEqual([
-    { kind: 'deal', id, make: true, set: { name: 'Åkeriet', place: 'Umeå' } },
-  ]);
+  const set = { name: 'Åkeriet Nord', place: 'Umeå' };
+  expect(second[0]).toEqual([{ kind: 'deal', id, make: true, set }]);
 });
 
 it('has what was emptied since the first try emptied on the record that it made', async () => {
@@ -675,10 +679,10 @@ it('makes what was added since the first try, and not once more what that one ma
   const [{ id }] = first[0];
   // As when they write a company that is not there yet in the form.
   const values = { name: 'Varvet' };
-  store
-    .get(formState.atomFamily({ instanceId: page }))
-    ?.made.push({ kind: 'company', id: 'c1', values });
-  act(() => see(store, 'deal', [{ id, company: { id: 'c1', name: 'Varvet' } }]));
+  const form = store.get(formState.atomFamily({ instanceId: page }));
+  form?.made.push({ kind: 'company', id: 'c1', values });
+  const company = { id: 'c1', name: 'Varvet' };
+  act(() => see(store, 'deal', [{ id: form?.id ?? '', company }]));
 
   const changed = serve(409, { code: 'taken', sentence: 'It is there.' });
   await make();
@@ -687,4 +691,40 @@ it('makes what was added since the first try, and not once more what that one ma
     { kind: 'company', id: 'c1', make: true, set: values },
     { kind: 'deal', id, set: { name: 'Åkeriet', place: 'Umeå', company: 'c1' } },
   ]);
+});
+
+it('still has what somebody wrote after the press that made the record, for another one', async () => {
+  const world = around([deal]);
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  const { page } = await begin(world, ['name', 'hours']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  await userEvent.click(screen.getByLabelText('hours'));
+  await userEvent.type(await screen.findByRole('textbox'), '40{Enter}');
+  // And a company that is not there yet, which went along with nothing.
+  const values = { name: 'Varvet' };
+  const form = world.store.get(formState.atomFamily({ instanceId: page }));
+  form?.made.push({ kind: 'company', id: 'c1', values });
+  const company = { id: 'c1', name: 'Varvet' };
+  act(() => see(world.store, 'deal', [{ id: form?.id ?? '', company }]));
+  // That does not get through either.
+  await make();
+  await waitFor(() => expect(first).toHaveLength(6));
+  cleanup();
+
+  const [{ id }] = first[0];
+  const made = { id, name: 'Åkeriet' };
+  const second = serve(200, undefined, [made]);
+  await begin(world, ['name', 'hours']);
+  expect(await screen.findByText(/efter det är inte sparat/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Öppna' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second[0]).toMatchObject([
+    { kind: 'company', id: 'c1', make: true, set: values },
+    { make: true, set: { name: 'Åkeriet', hours: 40, company: 'c1' } },
+  ]);
+  expect(second[0][1].id).not.toBe(id);
 });

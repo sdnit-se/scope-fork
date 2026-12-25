@@ -2,7 +2,6 @@ import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
 import { scope, sentence } from 'scope';
 
-import { word } from '~/areas/word';
 import { defaults, descriptions } from './getExampleReview';
 import { fromRule, senderKey, withRule } from './mailSortingCopy';
 import {
@@ -117,7 +116,7 @@ export const useDecisions = (
         return one ? [{ ...flat(one, mail.sorted), byHand: mail.byHand }] : [];
       });
     } catch (problem) {
-      if (!control.signal.aborted) setError(word(sentence(problem)));
+      if (!control.signal.aborted) setError(sentence(problem));
 
       return undefined;
     } finally {

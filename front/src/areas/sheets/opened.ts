@@ -60,8 +60,11 @@ export const opened = async (
     ? read(bytes, how)
     : read(textOf(bytes), { ...how, type: 'string', raw: true });
   const date1904 = book.Workbook?.WBProps?.date1904 === true;
-  const said = ({ t, v, w, z }: CellObject): string => {
-    const format = String(z ?? '');
+  const said = ({ t, v, w: written, z }: CellObject): string => {
+    // A language alone, as in [$-41D]#,##0, is no currency. The library writes a dollar for it, which Excel does not show.
+    const format = String(z ?? '').replace(/\[\$-[^\]]*\]/g, '');
+    const w: string | undefined =
+      t === 'n' && format !== String(z ?? '') ? SSF.format(format, v) : written;
     // Without what it only shows, such as a sign for per cent that means nothing.
     const bare = format.replace(/"[^"]*"|\\./g, ' ');
     if (t === 'e') return '';

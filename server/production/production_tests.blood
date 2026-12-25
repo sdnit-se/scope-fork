@@ -46,7 +46,7 @@ test "settings are filled in from files, and what holds already is left as it is
     }
 }
 
-test "the news come from a file, each of them once, and one that was thrown away stays away" {
+test "the news come from a file, each of them once, and one that was thrown away or deleted for good stays away" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let place = std.r#test.TempDir.with_prefix("fill")?
@@ -63,6 +63,8 @@ test "the news come from a file, each of them once, and one that was thrown away
             std.sys.write_text("$folder/news.json", "[$later, $first]")?
             assert filled(folder)? == "0 settings were filled in. 1 news were added."
             assert Db.ask(sql"SELECT string_agg(title, ' ') FROM news WHERE trashed_at IS NULL")? == "Kalender"
+            let _ = tried(olga()?, "erase", Erase { id: uuid(Db.ask(sql"SELECT id FROM news WHERE trashed_at IS NOT NULL")?)? })?
+            assert filled(folder)? == "0 settings were filled in." && Db.ask(sql"SELECT count(*) FROM news")? == "1"
             std.sys.write_text("$folder/news.json", "{}")?
             assert (try filled(folder)) is .Err(e) && e.sentence == "news.json has to be a list of news, each with a date, a title and a text."
         }
@@ -90,6 +92,26 @@ test "after a backup is put back, who was erased since is erased again and nothi
             // Somebody has seen that it never went.
             let _ = tried(olga()?, "job.again", ThisJob { job: id_of("letter:$letter") })?
             assert worked_off()? == 1 && fate(letter)? == "done sent"
+        }
+    }
+}
+
+test "a mailing that may have gone since the backup was made waits for somebody to look, and one for later goes on" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, _) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
+            let (begun, later) = (pressed(olga, mail_to(olga, list, "business")?), pressed(olga, mail_to(olga, list, "business")?, .Some("2126-01-01T08:00:00Z")))
+            // The backup was made while it was being drawn or written down, whichever went first.
+            assert due_one(our_book()?, false)? && later.len() == 36
+            let _ = restored("")?
+            let _ = all_done()?
+            assert mails_sent() == 0 && Db.ask(sql"SELECT string_agg(DISTINCT does || ' ' || to_char(due, 'YYYY'), ', ') FROM job WHERE state = 'waiting' AND does LIKE 'mailing.%'")? == "mailing.draw 2126"
+            // Somebody has seen that it never went.
+            for job in Db.ask(sql"SELECT string_agg(id::text, ' ') FROM job WHERE state = 'stopped'")?.split(" ") { let _ = tried(olga, "job.again", ThisJob { job: uuid(job)? })? }
+            while all_done()? > 0 {}
+            assert mails_sent() == 203 && begun.len() == 36
         }
     }
 }

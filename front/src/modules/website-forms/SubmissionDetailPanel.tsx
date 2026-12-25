@@ -246,7 +246,7 @@ export const SubmissionDetailPanel = ({
     setBusy(true);
     setSorry('');
     void work()
-      .then(onDone, (error: unknown) => setSorry(word(sentence(error))))
+      .then(onDone, (error: unknown) => setSorry(sentence(error)))
       .finally(() => setBusy(false));
   };
   /** Back to new it is made sense of once more, or only opened when that has been done. */

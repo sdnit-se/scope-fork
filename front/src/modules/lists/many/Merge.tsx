@@ -53,7 +53,7 @@ const MergeOf = ({ kind, ids }: { kind: Kind; ids: string[] }) => {
     scope
       .call([{ do: 'merge', with: with_ }, { do: 'find', with: { kind: kind.name, fields: names, where: { field: 'id', is: stays } } }], { preview: true })
       .then(({ answers }) => !isOver && setAfter({ row: answers[1].rows[0] }))
-      .catch((error) => !isOver && setAfter({ why: word(sentence(error)) }));
+      .catch((error) => !isOver && setAfter({ why: sentence(error) }));
     return () => {
       isOver = true;
     };

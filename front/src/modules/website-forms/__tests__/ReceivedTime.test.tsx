@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 
@@ -20,4 +20,12 @@ it.each([
   ['2027-01-05T08:00', '2027-01-03T23:00', '2 days ago'],
 ])('at %s it says of %s: %s', (now, value, words) => {
   expect(said(now, value)).toBe(words);
+});
+
+it('goes on counting on a page that stays open', () => {
+  jest.useFakeTimers({ now: new Date('2026-12-30T13:30') });
+  const { container } = render(<ReceivedTime value="2026-12-30T14:00" />);
+  expect(container.textContent).toBe('in 30 minutes');
+  act(() => void jest.advanceTimersByTime(25 * 60_000));
+  expect(container.textContent).toBe('in 5 minutes');
 });

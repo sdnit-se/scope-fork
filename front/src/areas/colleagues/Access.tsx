@@ -168,7 +168,7 @@ export const Access = () => {
   if (!people || !holdings || !answer)
     return (
       <PageCardLayout header={header}>
-        <StyledPeople>{sorry && word(sorry)}</StyledPeople>
+        <StyledPeople>{sorry}</StyledPeople>
       </PageCardLayout>
     );
 
@@ -192,7 +192,7 @@ export const Access = () => {
     say(
       await scope.change(changes).then(
         () => ({ good: true, text: done }),
-        (error) => ({ good: false, text: word(sentence(error)) }),
+        (error) => ({ good: false, text: sentence(error) }),
       ),
     );
     choose(undefined);

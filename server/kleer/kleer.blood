@@ -22,7 +22,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     // As in what a company buys. Empty for costs that were passed on.
     b.field("area", "Business area", .Choice, program: true)
     b.field("amount", "Invoiced", .Money, closed: true, program: true)
-    b.field("recent", "In the last twelve months", .Flag, formula: "t.month > date_trunc('month', ${scope.TODAY}) - interval '12 months'", reads: "month")
+    b.field("recent", "In the last twelve months", .Flag, formula: "t.month > date_trunc('month', ${scope.TODAY}) - interval '12 months'", reads: "month setting.* clock.*")
 
     // How much it was is closed, and stands open only where the company has opened it.
     b.right("seller", "month", "see")

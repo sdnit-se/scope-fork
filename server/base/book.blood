@@ -171,6 +171,7 @@ priv fn fault_in(book: Book) -> Option<str> {
             let reads: Vec<str> = std.json.decode(std.json.encode(one.set.value("reads"))) ?? []
             if reads.is_empty() { return .Some("the figure ${one.path} says nothing of what it reads") }
             for read in reads {
+                if (try read.strip_suffix(".*")).ok() is .Some(of) && (of is "job" | "clock" || there.contains("kind $of")) { continue }
                 let whole = if read.contains(".") { read.clone() } else { "$kind.$read" }
                 if !is_field(there, whole) || there.contains("figure $whole") { return .Some("the figure ${one.path} reads $read, which is no stored field") }
             }
@@ -270,7 +271,9 @@ pub struct AField {
     pub choices: str = "",
     /// SQL over a row called `t`. The value is worked out as it is read, so it is never stale.
     pub formula: str = "",
-    /// Every stored field that the formula uses, those of other kinds as `company.owner`. A figure is hidden with what it comes from.
+    /// Every stored field that the formula uses, those of other kinds as `company.owner`. A figure is hidden with what it comes from. One that
+    /// is there also for those who may not see all of that names the kind alone, as `letter.*`. What stands on a screen is asked for again when
+    /// one of these changes, so it also names `job.*` when it goes by work that is left to be done, and `clock.*` when it goes by what time it is.
     pub reads: str = "",
     /// Seen by nobody until a role opens it.
     pub closed: bool = false,

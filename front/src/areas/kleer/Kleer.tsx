@@ -135,7 +135,7 @@ const Pairing = ({ one }: { one: Unpaired }) => {
         },
       );
     } catch (error) {
-      enqueueToast({ status: 'error', children: word(sentence(error)) });
+      enqueueToast({ status: 'error', children: sentence(error) });
     }
   };
   if (!kind?.fields.some(({ name, sets }) => name === 'kleer_numbers' && sets))
@@ -292,7 +292,7 @@ export default function Kleer() {
       await work();
       enqueueToast({ status: 'success', children: then });
     } catch (error) {
-      enqueueToast({ status: 'error', children: word(sentence(error)) });
+      enqueueToast({ status: 'error', children: sentence(error) });
     } finally {
       setBusy(undefined);
     }
@@ -305,7 +305,7 @@ export default function Kleer() {
     >
       <SettingsPageContainer>
         <p>{t`Every night the bookkeeping in Kleer is read, and what each customer has been invoiced is brought here. Nothing is ever written in Kleer.`}</p>
-        {sorry && <p role="alert">{word(sorry)}</p>}
+        {sorry && <p role="alert">{sorry}</p>}
         {kinds.length > 0 && !kindOf(kinds, 'night') && (
           <p>{t`This is closed to you.`}</p>
         )}

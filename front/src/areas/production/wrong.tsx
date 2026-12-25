@@ -4,7 +4,6 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { IconAlertTriangle } from 'twenty-ui/icon';
 
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
-import { word } from '~/areas/word';
 
 /** The release that answers, and the file that this window runs, which can be from before it. */
 const version = async () => {
@@ -35,7 +34,7 @@ export const useTellWrong = () => {
         children: t`Thank you. Whoever runs Scope sees it now, with the page that you are on.`,
       });
     } catch (error) {
-      enqueueToast({ status: 'error', children: word(sentence(error)) });
+      enqueueToast({ status: 'error', children: sentence(error) });
     }
   };
 };

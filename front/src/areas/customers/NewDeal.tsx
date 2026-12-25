@@ -16,7 +16,6 @@ import { TextInput } from '@/ui/input/components/TextInput';
 import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { amountFrom } from '~/areas/customers/amount';
 import { useDraft } from '~/areas/unsent';
-import { word } from '~/areas/word';
 import { useNavigateApp } from '~/hooks/useNavigateApp';
 
 const StyledPanel = styled.section`
@@ -138,7 +137,7 @@ export default function NewDeal() {
         id,
       );
     } catch (error) {
-      setFailed(word(sentence(error)));
+      setFailed(sentence(error));
       setIsBusy(false);
 
       return;

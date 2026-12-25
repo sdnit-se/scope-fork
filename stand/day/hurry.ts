@@ -61,11 +61,12 @@ async function hurries(who: string, answer: number, beside: boolean) {
     lost++; console.log(`${who}, ${answer} ms, ${beside ? "beside" : "on a page"}: ${what}\n   stored ${JSON.stringify(is)}\n   meant  ${JSON.stringify(meant)}`)
   }
   const plain = (value: any) => value?.name ?? value?.amount ?? value ?? null
+  const stored = (row: Meant, meant: Meant) => Object.fromEntries(Object.keys(meant).map((field) => [field, plain(row[field])]))
   /** What they made last has to be this. */
   const made = async (kind: string, meant: Meant) => {
     await settled()
     const { rows: [row = {}] } = await act("find", { kind, fields: Object.keys(meant), where: { field: "made_by", is: "me" }, order: ["-made_at"], limit: 1 })
-    holds(`a new ${kind}`, Object.fromEntries(Object.keys(meant).map((field) => [field, plain(row[field])])), meant)
+    holds(`a new ${kind}`, stored(row, meant), meant)
   }
   // Closing the panel takes steps back in the browser, and nobody types another address within the tenth of a second that they take.
   const tries = async (what: string, does: () => Promise<void>) => { try { await does() } catch (error) { lost++; console.log(`${who}, ${answer} ms: ${what} stopped: ${(error as Error).message.slice(0, 400)}`) } await keys("Escape", "Escape"); await wait(500) }
@@ -94,6 +95,28 @@ async function hurries(who: string, answer: number, beside: boolean) {
     await settled()
     const { rows } = await act("find", { kind: "deal", fields: ["company"], where: { field: "id", is: ids } })
     holds("a column of companies", ids.map((id) => plain(rows.find((one: Meant) => one.id === id)?.company)), ["Lövberga Bygg AB", "Stenvik Bygg AB", "Tallmo Bygg AB"])
+  })
+  await tries("an amount changed in its middle", async () => {
+    const ids = [0, 1].map(() => crypto.randomUUID())
+    await act("change", { changes: ids.map((id, at) => ({ kind: "deal", id, make: true, set: { name: `Hurry with ${at}`, amount: { amount: [100_000, 500_000][at], currency: "SEK" } } })) })
+    for (const [at, to, digits] of [[0, ["Home"], "12"], [1, ["End", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"], "99"]] as const) {
+      await page.goto(`/object/deal/${ids[at]}`); await page.locator("[data-field=amount]").first().click(); await wait(300)
+      await keys(...to); await type(digits); await keys("Enter")
+      await settled()
+    }
+    const { rows } = await act("find", { kind: "deal", fields: ["amount"], where: { field: "id", is: ids } })
+    holds("an amount changed in its middle", ids.map((id) => plain(rows.find((one: Meant) => one.id === id)?.amount)), [12_100_000, 50_099_000])
+  })
+  // An address or a number that is there opens as a list, without a box to write in.
+  await tries("a contact with more to it", async () => {
+    const id = crypto.randomUUID(), first = { email: `m${n}@holm.example.test`, phone: `+46703${n}` }
+    await act("change", { changes: [{ kind: "person", id, make: true, set: { given: "Mona", ...first } }] })
+    await page.goto(`/object/person/${id}`); await page.locator("[data-field=email]").first().click({ position: { x: 1, y: 1 } }); await wait(300)
+    await keys("Tab"); await type(`0702${n}`); await keys("Enter", "Tab"); await type("tallmo b"); await keys("Tab"); await type("VD"); await keys("Enter")
+    await settled()
+    const meant: Meant = { ...first, more_phones: [`+46702${n}`], company: "Tallmo Bygg AB", title: "VD" }
+    const { rows: [row = {}] } = await act("find", { kind: "person", fields: Object.keys(meant), where: { field: "id", is: id } })
+    holds("a contact with more to it", stored(row, meant), meant)
   })
   await tries("a search", async () => { await go("/objects/tasks"); await keys("/"); await type("norrsken data"); await keys("Enter"); await settled(); holds("a search", /object(\/|%2F)company/.test(page.url()), true) })
   await tries("a filter", async () => { await go("/objects/companies"); await page.getByText("Filtrera", { exact: true }).click(); await wait(200); await type("kontoin"); await keys("Enter"); await wait(200); await type("kerst"); await keys("Enter"); await settled(); holds("a filter", await page.getByText(/Kontoinnehavare: Kerstin Kollega/).count() > 0, true) })

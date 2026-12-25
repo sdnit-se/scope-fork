@@ -11,6 +11,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { whileOnItsWay } from '@/file/files';
 import { kindOf, kindsState } from '@/records/kinds';
+import { useNumbers } from '@/records/useNumbers';
 import { nameOf } from '@/records/values';
 import { Select } from '@/ui/input/components/Select';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
@@ -42,7 +43,7 @@ import {
   plain,
   severalIn,
 } from '~/areas/sheets/read';
-import { cell } from '~/areas/sheets/written';
+import { line } from '~/areas/sheets/written';
 import { word } from '~/areas/word';
 
 /** As many rows as one file may have. */
@@ -208,6 +209,7 @@ type ImportProps = { kind: Kind; onClose: () => void };
 const Steps = ({ kind, onClose }: ImportProps) => {
   const { t } = useLingui();
   const kinds = useAtomValue(kindsState);
+  const { radix } = useNumbers().marks;
   const [step, setStep] = useState<Step>('file');
   const [over, setOver] = useState(false);
   const [sorry, setSorry] = useState<string>();
@@ -256,7 +258,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     try {
       await work();
     } catch (error) {
-      setSorry(word(sentence(error)));
+      setSorry(sentence(error));
     } finally {
       setBusy(false);
     }
@@ -371,16 +373,11 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         // Whoever leaves in the middle has half of it.
         setKept(
           await whileOnItsWay(() =>
-            save(
-              changes,
-              whole,
-              (now) => {
-                setKept(now);
+            save(changes, whole, (now) => {
+              setKept(now);
 
-                return !stopped.current;
-              },
-              (refusal) => word(refusal.sentence),
-            ),
+              return !stopped.current;
+            }),
           ),
         );
       } finally {
@@ -437,9 +434,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             size="sm"
             variant="ghost"
             onClick={() =>
-              download(`${kind.name}.csv`, [
-                `﻿${all.map((place) => cell(called(place))).join(',')}\n`,
-              ])
+              download(`${kind.name}.csv`, [`﻿${line(all.map(called), radix)}`])
             }
           >{t`Download an empty file with every heading`}</Button>
         </div>
@@ -753,7 +748,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
                   const { why } = await takeBack(kept.parts, remain);
                   setSorry(
                     why
-                      ? `${word(why.sentence)} ${t`The rows that were saved together with it stay.`}`
+                      ? `${why} ${t`The rows that were saved together with it stay.`}`
                       : t`All of it is taken back.`,
                   );
                 })
@@ -774,10 +769,17 @@ const Steps = ({ kind, onClose }: ImportProps) => {
               size="sm"
               onClick={() =>
                 download(`${kind.name}-not-saved.csv`, [
-                  `﻿${[...data.headings, t`Why not`].map(cell).join(',')}\n`,
-                  ...notSaved.map(
-                    ({ nr, why }) =>
-                      `${[...data.headings.map((_, at) => data.rows[nr][at] ?? ''), why].map(cell).join(',')}\n`,
+                  `﻿${line([...data.headings, t`Why not`], radix)}`,
+                  ...notSaved.map(({ nr, why }) =>
+                    line(
+                      [
+                        ...data.headings.map(
+                          (_, at) => data.rows[nr][at] ?? '',
+                        ),
+                        why,
+                      ],
+                      radix,
+                    ),
                   ),
                 ])
               }

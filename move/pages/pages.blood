@@ -29,13 +29,14 @@ priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\
 /// What was one sentence there, such as how much is overdue, on how many invoices and since when, and is several fields here.
 priv const SENTENCES: str = "WHEN 'unpaid' THEN '{unpaid,unpaid_count}'::text[] WHEN 'overdue' THEN '{overdue,overdue_count,overdue_since}'::text[]"
 
+/// The tab with mail comes along where it was switched off too: nothing ever stood in it there, and here all mail with a customer does.
 /// What only a program reads is under More: ids of messages and of what was imported.
 /// `known` is what each old field is called here, with an address whole and not by its city as in a list. `named` is every field of every
 /// view that a block shows, by its name here and once each.
 priv const LAYOUT: str = """
     (WITH known AS MATERIALIZED (SELECT jsonb_object_agg(k, CASE v ->> 'type' WHEN 'ADDRESS' THEN v || '{"field": "address"}' ELSE v END) AS f FROM jsonb_each(${moving.views.FIELDS}) e (k, v)),
       w AS MATERIALIZED (SELECT w.*, (${moving.as_changed("w", "configuration")})::jsonb AS c, ${moving.as_changed("w", "title")} AS called, b.id AS tab, coalesce(((${moving.as_changed("w", "position")})::jsonb ->> 'index')::int, (w."gridPosition" ->> 'row')::int, 0) AS nr
-        FROM core."pageLayoutTab" b JOIN core."pageLayoutWidget" w ON w."pageLayoutTabId" = b.id WHERE b."pageLayoutId" = t.id AND b."deletedAt" IS NULL AND ${moving.as_changed("b", "isActive")} = 'true' AND w."deletedAt" IS NULL AND ${moving.as_changed("w", "isActive")} = 'true'),
+        FROM core."pageLayoutTab" b JOIN core."pageLayoutWidget" w ON w."pageLayoutTabId" = b.id WHERE b."pageLayoutId" = t.id AND b."deletedAt" IS NULL AND (${moving.as_changed("b", "isActive")} = 'true' OR w.type::text = 'EMAILS') AND w."deletedAt" IS NULL AND ${moving.as_changed("w", "isActive")} = 'true'),
       named AS MATERIALIZED (SELECT DISTINCT ON (view, name) * FROM (
         SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${moving.as_changed("x", "isVisible")} = 'true' AND coalesce(${moving.as_changed("g", "isVisible")}, 'true') = 'true' AS seen, (${moving.as_changed("x", "position")})::numeric + nr / 100.0 AS place, (${moving.as_changed("x", "size")})::numeric AS size, one AS name
         FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL (SELECT f -> x."fieldMetadataId"::text ->> 'field' AS first) e

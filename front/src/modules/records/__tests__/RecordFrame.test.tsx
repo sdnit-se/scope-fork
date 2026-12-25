@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type Find } from 'scope';
+import { type Find, type Linked } from 'scope';
 
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { around, field, kind } from '@/records/__tests__/cell';
@@ -64,7 +64,7 @@ const page: Page = {
 
 type Asked = { do: string; with: Find & { changes?: unknown[] } };
 
-/** A server that has these rows, by kind. A test on the id is the only one it knows. What it gives back is all it was asked. */
+/** A server that has these rows, by kind. A test on the id and one on a link are all it knows. What it gives back is all it was asked. */
 const serve = (rows: Record<string, Record<string, unknown>[]>) => {
   const asked: Asked[] = [];
   globalThis.fetch = jest.fn((address: string, { body }: { body?: string }) => {
@@ -80,7 +80,12 @@ const serve = (rows: Record<string, Record<string, unknown>[]>) => {
               (row) =>
                 Boolean(row.trashed_at) === Boolean(ask.trashed) &&
                 (ask.where?.field !== 'id' ||
-                  [ask.where.is].flat().includes(row.id)),
+                  [ask.where.is].flat().includes(row.id)) &&
+                // A row that says nothing of its links stands in every list.
+                (!ask.where?.field ||
+                  !(ask.where.field in row) ||
+                  ask.where.field === 'id' ||
+                  (row[ask.where.field] as Linked | null)?.id === ask.where.is),
             ),
           },
     );
@@ -296,6 +301,45 @@ it('lists people who stand on a mailing list, puts one more there and takes one 
       ],
     }),
   );
+});
+
+it('asks before it takes somebody away from another company, and names it', async () => {
+  const asked = serve({
+    person: [
+      kim,
+      { id: 'p2', name: 'Åsa Öberg', company: { id: 'c2', name: 'Sydkraft' } },
+      { id: 'p3', name: 'Bo Ek', company: null },
+    ],
+  });
+  const { store, World } = around([company, person]);
+  store.set(pagesState, [page]);
+  render(
+    <World>
+      <RecordPage kind={company} row={{ id: 'c1', name: 'Nordkraft' }} />
+    </World>,
+  );
+  const changes = () =>
+    asked.filter(({ do: what }) => what === 'change').map((one) => one.with);
+  const linked = (id: string, from: string | null) => ({
+    changes: [{ kind: 'person', id, set: { company: 'c1' }, from: { company: from } }],
+  });
+  const pick = async (name: string) => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Lägg till relation' }));
+    await userEvent.click(await screen.findByRole('option', { name }));
+  };
+
+  await pick('Åsa Öberg');
+  expect(await screen.findByText('Åsa Öberg är kopplad till Sydkraft')).toBeVisible();
+  expect(changes()).toEqual([]);
+  await userEvent.click(screen.getByRole('button', { name: 'Avbryt' }));
+  expect(changes()).toEqual([]);
+
+  await pick('Åsa Öberg');
+  await userEvent.click(await screen.findByRole('button', { name: 'Koppla till Nordkraft' }));
+  await waitFor(() => expect(changes()).toEqual([linked('p2', 'c2')]));
+
+  await pick('Bo Ek');
+  await waitFor(() => expect(changes()).toEqual([linked('p2', 'c2'), linked('p3', null)]));
 });
 
 it('is arranged where it stands: a new tab with a block on it, and nothing saved before Save', async () => {

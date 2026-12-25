@@ -247,7 +247,7 @@ export const SidePanelTopBar = ({
       <StyledRightControlsContainer>
         <StyledHeaderActionsPortal ref={setHeaderActionsPortal} />
         {sidePanelPage !== SidePanelPages.RoutedPage && (
-          <SidePanelTopBarRightCornerIcon />
+          <SidePanelTopBarRightCornerIcon inputRef={inputRef} />
         )}
         <SidePanelExpandButton />
         {shouldHideCloseButton ? null : <SidePanelCloseButton />}

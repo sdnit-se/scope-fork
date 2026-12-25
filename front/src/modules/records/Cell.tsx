@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,7 @@ import { RecordInlineCellButton } from '@/object-record/record-inline-cell/compo
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
+import { hold } from 'scope';
 import { Input } from '@/records/Input';
 import { useNow } from '@/records/seen';
 import { Shown } from '@/records/Shown';
@@ -215,6 +217,15 @@ const useCell = (
 
     return () => closeFieldInput(cell);
   }, [isOpen, cell, openFieldInput, closeFieldInput]);
+
+  // In a list beside a record it would go with its row.
+  useLayoutEffect(
+    () =>
+      isOpen && document.getElementById(id)?.closest('[data-row]')
+        ? hold()
+        : undefined,
+    [isOpen, id],
+  );
 
   const press = () => {
     if (!may) return;

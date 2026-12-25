@@ -3,9 +3,14 @@ import { sidePanelPageInfoSelector } from '@/side-panel/states/sidePanelPageInfo
 import { sidePanelSearchObjectFilterState } from '@/side-panel/states/sidePanelSearchObjectFilterState';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { type RefObject } from 'react';
 import { SidePanelPages } from 'twenty-shared/types';
 
-export const SidePanelTopBarRightCornerIcon = () => {
+export const SidePanelTopBarRightCornerIcon = ({
+  inputRef,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+}) => {
   const sidePanelPage = useAtomStateValue(sidePanelPageInfoSelector).page;
   const [sidePanelSearchObjectFilter, setSidePanelSearchObjectFilter] =
     useAtomState(sidePanelSearchObjectFilterState);
@@ -18,6 +23,7 @@ export const SidePanelTopBarRightCornerIcon = () => {
     <SidePanelObjectFilterDropdown
       selectedObjectNameSingular={sidePanelSearchObjectFilter}
       onSelectObject={setSidePanelSearchObjectFilter}
+      inputRef={inputRef}
     />
   );
 };

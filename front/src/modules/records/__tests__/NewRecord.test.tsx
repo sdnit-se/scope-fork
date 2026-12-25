@@ -5,6 +5,7 @@ import { type Kind, scope } from 'scope';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { formState, useOpenForm } from '@/records/form/form';
 import { NewRecord } from '@/records/form/NewRecord';
+import { keepTyped } from '@/records/keepTyped';
 import { pagesState } from '@/records/page/pages';
 import { see } from '@/records/seen';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
@@ -62,11 +63,12 @@ const Begin = ({ of }: { of: Kind }) => {
   const openForm = useOpenForm();
   const values = of === deal ? { place: 'Umeå' } : {};
 
-  return (
-    <button onClick={() => openForm(of, values, true)}>
-      begin
-    </button>
-  );
+  const press = () => {
+    keepTyped();
+    openForm(of, values, true);
+  };
+
+  return <button onClick={press}>begin</button>;
 };
 
 const begin = async (
@@ -145,6 +147,17 @@ it('asks for what the company chose, and makes the record with what was typed an
       ],
     ]),
   );
+});
+
+it('leaves the keys to the page when every field is filled in from the start', async () => {
+  serve();
+  const heard = jest.fn();
+  await begin(undefined, ['place']);
+  expect(await screen.findByText('Umeå')).toBeVisible();
+  document.addEventListener('keydown', heard);
+  await userEvent.keyboard('g');
+  document.removeEventListener('keydown', heard);
+  expect(heard).toHaveBeenCalledTimes(1);
 });
 
 it('has all of what is typed right after a Tab in the next field', async () => {

@@ -103,8 +103,8 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
         entries.push(Entry { at: line.at.clone(), did, kind, id, name: .None, sort: .None, who: line.who.clone(), via: line.via.clone(), rule: line.rule.clone(), calls: if line.call is .Some(call) { [call] } else { [] }, fields })
     }
     entries.retain { one => !(one.did is .Changed) || !one.fields.is_empty() }
-    entries.append_move(mails(ask, if told.len() == 1_000 { .Some(told[0].n) } else { .None })?)
-    for one in measured(ask, if told.len() == 1_000 { .Some(told[0].n) } else { .None })? {
+    entries.append_move(mails(ask, if told.len() == 1_000 { .Some(told[told.len() - 1].n) } else { .None })?)
+    for one in measured(ask, if told.len() == 1_000 { .Some(told[told.len() - 1].n) } else { .None })? {
         if one.at is .Some(at) { entries.push(Entry { at: at.clone(), did: .Clicked, kind: one.kind.clone(), id: one.mail, name: .None, sort: .None, who: one.who.clone(), via: .None, rule: .None, calls: [], fields: [Field { name: "link", was: .Null, now: .Str { value: link.clone() } } for link in one.links] }) }
         else { for entry in mut entries { if entry.id == one.mail && entry.did is .Linked { entry.opened = one.opened.clone() } } }
     }

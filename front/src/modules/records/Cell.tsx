@@ -25,12 +25,14 @@ import { useOpenFieldInputEditMode } from '@/object-record/record-field/ui/hooks
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { RecordInlineCellButton } from '@/object-record/record-inline-cell/components/RecordInlineCellEditButton';
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
+import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
 import { Input } from '@/records/Input';
 import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
+import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { word } from '~/areas/word';
 
 const StyledCell = styled.div`
@@ -168,11 +170,15 @@ const useCell = (
   {
     kind,
     field,
-    row,
+    row: given,
     place,
   }: Pick<CellProps, 'kind' | 'field' | 'row' | 'place'>,
   isOpenAtFirst = false,
 ) => {
+  // What somebody has just typed stands there before the server has answered. The row that the page was given is without it, and whoever opened
+  // that to look and left it would save the old value over the new one.
+  const now = useAtomFamilyStateValue(recordStoreFamilyState, given.id);
+  const row = useMemo<Row>(() => ({ ...given, ...now }), [given, now]);
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);
@@ -223,6 +229,7 @@ const useCell = (
 
   return {
     id,
+    row,
     words,
     may,
     isOpen,
@@ -248,10 +255,10 @@ const useCell = (
 
 /** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
 export const Cell = (props: CellProps) => {
-  const { kind, field, row, isNamed, isBlank, isHead, lines } = props;
+  const { kind, field, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
   const { getIcon } = useIcons();
-  const { around, close, id, isHovered, isOpen, may, press, ...cell } =
+  const { around, close, id, isHovered, isOpen, may, press, row, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
   const shown = useRef<HTMLDivElement>(null);
@@ -329,8 +336,8 @@ export const Cell = (props: CellProps) => {
 
 /** A field in a form: its words over a box, which opens where it stands when it is clicked or reached with the keyboard. */
 export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
-  const { kind, field, row } = props;
-  const { around, close, id, isOpen, press, words } = useCell(
+  const { kind, field } = props;
+  const { around, close, id, isOpen, press, row, words } = useCell(
     props,
     isOpenAtFirst,
   );

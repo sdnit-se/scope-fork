@@ -6,7 +6,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in ["company", "person", "deal"] { b.right("seller", kind, "see make change trash erase") }
     b.right("recruiter", "company", "see")
     b.right("recruiter", "person", "see make change")
-    b.once("account", ACCOUNT)
 
     b.kind("company", "Companies", single: "Company", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
@@ -19,12 +18,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("country", "Country", .Text)
     b.field("address", "Address", .Text, formula: ADDRESS, reads: "street street2 postcode city region country", shown: "as=parts")
     b.field("linkedin", "LinkedIn", .Text, shown: "as=web")
-    b.field("owner", "Account owner", .Link, to: "member")
+    b.field("owner", "Account owner", .Link, to: "member", given: "me")
     b.field("sort", "Type of company", .Choice, choices: "public=Public sector, private=Private, telecom=Telecom")
     b.field("customer", "Type of customer", .Choice, choices: "desired=Desired customer, current=Current customer, former=Former customer")
     b.goes_by("company.customer", "current", "A company that somebody wins a deal with becomes one.")
     b.field("parent", "Master account", .Link, to: "company")
-    b.field("revenue", "Annual revenue", .Money, closed: true)
+    b.field("revenue", "Annual revenue", .Money, closed: true, beside: "money")
     // What a company sells is its own, so these three have no choices until somebody gives them some.
     b.field("technologies", "Technologies", .Choices)
     b.field("interests", "Areas of interest", .Choices)
@@ -39,7 +38,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name or=email")
+    b.field("name", "Name", .Text, formula: scope.CALLED, reads: "given family", shown: "as=name or=email")
+    b.called("person", "given family")
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)
@@ -67,7 +67,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("company", "Company", .Link, to: "company")
     b.field("account", "Account", .Link, to: "company", formula: ITS_ACCOUNT, reads: "company company.parent", says: "The company at the top of the group.")
     b.field("contact", "Contact person", .Link, to: "person")
-    b.field("owner", "Seller", .Link, to: "member")
+    b.field("owner", "Seller", .Link, to: "member", given: "me")
     b.field("sort", "Engagement type", .Choice, choices: "*consulting=Consulting, recruitment=Recruitment, other=Other")
     b.field("stage", "Sales stage", .Choice, choices: "*qualification=Qualification, meeting=Meeting, proposal=Proposal, negotiation=Negotiation, won=Won, lost=Lost")
     b.goes_by("deal.stage", "won", "A deal that is won makes its company a customer.")
@@ -77,113 +77,107 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("chance", "Win probability", .Number, shown: "as=percent", says: "Your own estimate. Empty means what is usual for the stage.")
     b.field("closes", "Closes", .Date)
     // Where it stands in its column on a board.
-    b.field("place", "Place", .Number)
+    b.field("place", "Place", .Number, given: "first")
     b.field("weighted", "Weighted amount (SEK)", .Number, shown: "as=short", formula: WEIGHTED, reads: "amount stage chance", says: "The amount times the chance, or times what is usual for the stage. Only for kronor.")
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
     b.field("origin_owner", "HubSpot owner", .Text, program: true)
     b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?
     b.rule("a-deal-is-with-the-company-of-its-contact", ["deal"], ["contact"], with_company)?
-    b.stands_first("deal")
-    b.once("whoever makes it has it", "ALTER TABLE company ALTER owner SET DEFAULT in_person(); ALTER TABLE deal ALTER owner SET DEFAULT in_person()")
+    b.works_out("latest", "at TEXT, again TEXT, candidate INTEGER NOT NULL", "The latest that has happened with each contact, company and deal")
+    b.rule("the-latest-is-kept", ["about", "note", "task", "person", "deal", "application"], ["item", "target", "trashed_at", "happened", "went", "state", "finished_at", "candidate", "known_as", "sort", "person"], latest_kept, checks: true)?
 }
 
-/// The seller's own chance, or the stage's. Won counts in full and lost as nothing, and other currencies are never converted.
 /// An address on one line, as somebody would say it.
 priv const ADDRESS: str = "nullif(concat_ws(', ', t.street, t.street2, nullif(concat_ws(' ', t.postcode, t.city), ''), t.region, t.country), '')"
 
+/// The seller's own chance, or the stage's. Won counts in full and lost as nothing, and other currencies are never converted.
 priv const WEIGHTED: str = """
-    CASE WHEN (t.amount).currency = 'SEK' THEN (t.amount).amount * CASE t.stage WHEN 'won' THEN 1 WHEN 'lost' THEN 0 ELSE
+    CASE WHEN t.amount_in = 'SEK' THEN round(t.amount * CASE t.stage WHEN 'won' THEN 1 WHEN 'lost' THEN 0 ELSE
       CASE WHEN t.chance IS NULL THEN CASE t.stage WHEN 'qualification' THEN 0.2 WHEN 'meeting' THEN 0.35 WHEN 'proposal' THEN 0.65 WHEN 'negotiation' THEN 0.8 END
-        WHEN t.chance BETWEEN 0 AND 1 THEN t.chance END END END
+        WHEN t.chance BETWEEN 0 AND 1 THEN t.chance END END) / 100.0 END
     """
+
+/// The top of the companies above one, at most five up, in SQL. A loop or a longer chain is a company of its own.
+pub fn account(one: str) -> str {
+    "(WITH RECURSIVE up (id, parent, n) AS (SELECT id, parent, 0 FROM company_all WHERE id = $one UNION ALL SELECT c.id, c.parent, n + 1 FROM up JOIN company_all c ON c.id = up.parent WHERE n < 5) SELECT coalesce((SELECT id FROM up WHERE parent IS NULL), $one))"
+}
 /// The top of the companies that its own belongs to.
-priv const ITS_ACCOUNT: str = "(SELECT CASE WHEN c.parent IS NULL THEN c.id ELSE account(c.id) END FROM company c WHERE c.id = t.company)"
+priv const ITS_ACCOUNT: str = "(SELECT CASE WHEN c.parent IS NULL THEN c.id ELSE ${account("c.id")} END FROM company_all c WHERE c.id = t.company)"
 /// Whoever was picked, or else the owner of the account.
-priv const RESPONSIBLE: str = "coalesce(t.picked, (SELECT CASE WHEN c.parent IS NULL THEN c.owner ELSE (SELECT a.owner FROM company a WHERE a.id = account(c.id)) END FROM company c WHERE c.id = t.company))"
+priv const RESPONSIBLE: str = "coalesce(t.picked, (SELECT CASE WHEN c.parent IS NULL THEN c.owner ELSE (SELECT a.owner FROM company_all a WHERE a.id = ${account("c.id")}) END FROM company_all c WHERE c.id = t.company))"
 /// Every deal of an account, with those of the companies below it, whatever became of them. A company that belongs to another has none.
 priv const DEALS: str = """
-    CASE WHEN t.parent IS NULL AND NOT EXISTS (SELECT FROM company c WHERE c.parent = t.id) THEN (SELECT count(*) FROM deal d WHERE d.trashed_at IS NULL AND d.company = t.id)
-      WHEN t.parent IS NULL OR account(t.id) = t.id THEN (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one WHERE n < 5)
-        SELECT count(*) FROM deal d WHERE d.trashed_at IS NULL AND d.company IN (SELECT one FROM below) AND account(d.company) = t.id) END
+    CASE WHEN t.parent IS NULL AND NOT EXISTS (SELECT 1 FROM company_all c WHERE c.parent = t.id) THEN (SELECT count(*) FROM deal d WHERE d.company = t.id)
+      WHEN t.parent IS NULL OR ${account("t.id")} = t.id THEN (WITH RECURSIVE below (one, n) AS (SELECT t.id, 0 UNION SELECT c.id, n + 1 FROM below JOIN company_all c ON c.parent = one WHERE n < 5)
+        SELECT count(*) FROM deal d WHERE d.company IN (SELECT one FROM below) AND ${account("d.company")} = t.id) END
     """
-/// The latest that has happened with somebody, by when it happened, so a meeting next week counts when it has been. What concerns
-/// recruitment dates only the candidates and the recruitment deals it is about, or a colleague could tell from a customer that it is there.
-priv const LATEST: str = "(SELECT l.at FROM lately l WHERE l.id = t.id)"
+
+/// The latest that has happened with somebody until now, by when it happened. What concerns recruitment dates only the candidates and the recruitment deals it is about, or a
+/// colleague could tell from a customer that it is there.
+priv fn latest_with(one: str) -> str {
+    "(SELECT max(d.at) FROM dated d WHERE d.target = $one AND d.at <= :now AND (d.item NOT IN (SELECT item FROM apart) OR $one IN (SELECT id FROM candidate) OR $one IN (SELECT id FROM deal_all WHERE sort = 'recruitment')))"
+}
+/// A list is sorted by it every morning, so it is kept in `latest`. `again` is when the next thing that is planned happens, and from then on it is worked out as it is read, until
+/// somebody writes about it.
+priv const LATEST: str = "(SELECT CASE WHEN l.again <= :now THEN ${latest_with("l.id")} ELSE l.at END FROM latest l WHERE l.id = t.id)"
 /// A company's is also that of its people, but for candidates, and of the companies below it. A deal does not date the company it is with.
 priv const LATEST_WITHIN: str = """
-    (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one AND c.trashed_at IS NULL WHERE n < 5)
-      SELECT max(greatest((SELECT l.at FROM lately l WHERE l.id = one), (SELECT max((SELECT l.at FROM lately l WHERE l.id = p.id AND NOT l.candidate)) FROM person p WHERE p.company = one AND p.trashed_at IS NULL))) FROM below)
+    (WITH RECURSIVE below (one, n) AS (SELECT t.id, 0 UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one WHERE n < 5)
+      SELECT max(CASE WHEN l.again <= :now THEN ${latest_with("l.id")} ELSE l.at END) FROM latest l
+        WHERE l.id IN (SELECT one FROM below) OR NOT l.candidate AND l.id IN (SELECT p.id FROM person p WHERE p.company IN (SELECT one FROM below)))
     """
-/// A list is sorted by it every morning, so it is kept for each record that something is linked to, and PostgreSQL sees to that whoever
-/// writes: a note, a task or a link that changes dates all that it is about anew, and so does somebody who becomes a candidate. `again` is
-/// when the next thing that is planned happens, and from then on it is worked out as it is read until somebody writes about it.
-/// PostgreSQL goes on doing it as it did first, when there may have been next to nothing, so it is told not to read whole tables for it. With
-/// `NOT EXISTS` it would find out all that is apart before it looks at one.
-/// It stands here and is done by `recruitment`, since that says who is a candidate.
-pub const LATEST_KEPT: str = r#"
-    CREATE TABLE latest (id uuid PRIMARY KEY REFERENCES record ON DELETE CASCADE, at timestamptz, again timestamptz, candidate boolean NOT NULL);
-    CREATE FUNCTION latest_with(one uuid, until timestamptz) RETURNS timestamptz LANGUAGE sql STABLE SET enable_seqscan = off AS $$
-      SELECT at FROM (SELECT * FROM dated WHERE target = one ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= until
-        AND ((SELECT true FROM apart a WHERE a.item = d.item LIMIT 1) IS NULL OR is_candidate(one) OR EXISTS (SELECT FROM deal WHERE id = one AND sort = 'recruitment')) LIMIT 1 $$;
-    CREATE VIEW lately AS SELECT id, CASE WHEN again <= now() THEN latest_with(id, now()) ELSE at END AS at, candidate FROM latest;
-    CREATE FUNCTION keep_latest(items uuid[], targets uuid[]) RETURNS void LANGUAGE sql SET enable_seqscan = off AS $$
-      -- What is written now is made a moment after its transaction began, so `now()` would take it for something planned.
-      MERGE INTO latest l USING (SELECT r.id, latest_with(r.id, c.now) AS at, (SELECT min(d.at) FROM dated d WHERE d.target = r.id AND d.at > c.now) AS again, is_candidate(r.id) AS candidate
-          FROM record r CROSS JOIN (SELECT clock_timestamp() AS now OFFSET 0) c WHERE r.kind IN ('person', 'company', 'deal') AND r.id IN (SELECT target FROM about WHERE item = ANY (items) UNION SELECT unnest(targets))) n ON l.id = n.id
-        WHEN MATCHED AND n.at IS NULL AND n.again IS NULL THEN DELETE WHEN MATCHED THEN UPDATE SET at = n.at, again = n.again, candidate = n.candidate
-        WHEN NOT MATCHED AND (n.at IS NOT NULL OR n.again IS NOT NULL) THEN INSERT VALUES (n.id, n.at, n.again, n.candidate) $$;
-    -- It is told which column leads to whom, whether that is what is told of (`item`) or whom it is about (`target`), and what has to change.
-    CREATE FUNCTION latest_follows() RETURNS trigger LANGUAGE plpgsql SET enable_seqscan = off AS $$
-      DECLARE changed text; items uuid[]; targets uuid[];
-      BEGIN
-        changed := CASE TG_OP WHEN 'INSERT' THEN 'SELECT * FROM now_' WHEN 'DELETE' THEN 'SELECT * FROM was_' ELSE (SELECT format('SELECT o.* FROM now_ n JOIN was_ w ON w.id = n.id CROSS JOIN LATERAL (SELECT n.* UNION ALL SELECT w.*) o WHERE (%s) IS DISTINCT FROM (%s)',
-          string_agg('n.' || f, ', '), string_agg('w.' || f, ', ')) FROM unnest(string_to_array(TG_ARGV[1], ' ')) f) END;
-        EXECUTE format('SELECT array_agg(DISTINCT item), array_agg(DISTINCT target) FROM (SELECT %s FROM (%s) t) x', TG_ARGV[0], changed) INTO items, targets;
-        IF TG_TABLE_NAME IN ('person', 'deal', 'application') THEN items := array(SELECT item FROM about WHERE target = ANY (targets)); END IF;
-        IF items <> '{}' THEN PERFORM keep_latest(items, targets); END IF;
-        RETURN NULL;
-      END $$;
-    DO $$ DECLARE f record; BEGIN
-      FOR f IN SELECT * FROM (VALUES ('about', 'item, target', 'item target trashed_at'), ('note', 'id AS item, NULL::uuid AS target', 'happened went trashed_at'), ('task', 'id AS item, NULL::uuid AS target', 'state finished_at trashed_at'),
-        ('person', 'NULL::uuid AS item, id AS target', 'candidate known_as'), ('deal', 'NULL::uuid AS item, id AS target', 'sort'), ('application', 'NULL::uuid AS item, person AS target', 'person')) x (kind, leads, fields) LOOP
-        EXECUTE format('CREATE TRIGGER latest_new AFTER INSERT ON %1$I REFERENCING NEW TABLE AS now_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
-          CREATE TRIGGER latest_changed AFTER UPDATE ON %1$I REFERENCING NEW TABLE AS now_ OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
-          CREATE TRIGGER latest_gone AFTER DELETE ON %1$I REFERENCING OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L)', f.kind, f.leads, f.fields);
-      END LOOP; END $$;
-    SELECT keep_latest('{}', array(SELECT DISTINCT target FROM about))
-    "#
 priv const LATEST_READS: str = "clock.* note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
 
-/// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
-priv const ACCOUNT: str = """
-    CREATE FUNCTION account(one uuid) RETURNS uuid LANGUAGE sql STABLE AS $$$$
-      WITH RECURSIVE up AS (SELECT id, parent, 0 AS n FROM company WHERE id = one UNION ALL SELECT c.id, c.parent, n + 1 FROM up JOIN company c ON c.id = up.parent WHERE n < 5)
-      SELECT coalesce((SELECT id FROM up WHERE parent IS NULL), one) $$$$
-    """
+@derive(std.Json, scope.Row)
+priv struct Latest { id: i64, at: Option<str>, again: Option<str>, candidate: bool }
 
-@derive(Copy, std.Json)
-priv struct Of { id: scope.Id }
+/// Everything that a line may have dated anew: what a link leads to, all that a note or a task is about, and for somebody who becomes a candidate or a deal that becomes a
+/// recruitment all that is written with them.
+priv fn latest_kept(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let (items, targets): (Vec<scope.Id>, Vec<scope.Id>) = ([], [])
+    for line in lines {
+        match line.kind {
+            "about" => {
+                for end in [line.value("target"), line.before("target")] { if (try scope.Id.parse(end)) is .Ok(id) { targets.push(id) } }
+                for end in [line.value("item"), line.before("item")] { if (try scope.Id.parse(end)) is .Ok(id) { items.push(id) } }
+            },
+            "note" | "task" => items.push(line.record),
+            "application" => for end in [line.value("person"), line.before("person")] { if (try scope.Id.parse(end)) is .Ok(id) { targets.push(id) } },
+            _ => targets.push(line.record),
+        }
+        if line.kind == "about" { items.push(line.record) }
+    }
+    let of = sql"""
+        SELECT id FROM record WHERE kind IN ('person', 'company', 'deal') AND id IN (SELECT id FROM ${scope.these(targets)} UNION SELECT a.target FROM about_all a WHERE a.item IN ${scope.these(items)} OR a.id IN ${scope.these(items)}
+          UNION SELECT o.target FROM about_all a JOIN about_all o ON o.item = a.item WHERE a.target IN ${scope.these(targets)})
+        """
+    let new: Vec<Latest> = scope.known(sql"""
+        SELECT o.id, ${sql.frag(latest_with("o.id"))} AS at, (SELECT min(d.at) FROM dated d WHERE d.target = o.id AND d.at > :now) AS again, o.id IN (SELECT id FROM candidate) AS candidate FROM ($of) o
+        """)?
+    scope.Records.keep("latest", ["id", "at", "again", "candidate"], [if one.at.is_none() && one.again.is_none() { [sql.int(one.id)] } else { [sql.int(one.id), said(one.at), said(one.again), sql.bool(one.candidate)] } for one in new])?
+}
+
+priv fn said(text: Option<str>) -> sql.Val { if text is .Some(one) { sql.text(one) } else { sql.null() } }
 
 /// A deal that somebody wins with their own hands makes a customer of its company and of the account above it. An import, a
 /// key or a job does not, and neither does a recruitment.
 priv fn won(deals: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     if !scope.Records.by().in_person() { return }
-    let wins: Vec<str> = [std.text.show(deal.record) for deal in deals if deal.value("stage") == "won"]
+    let wins = [deal.record for deal in deals if deal.value("stage") == "won"]
     if wins.is_empty() { return }
-    let companies: Vec<Of> = scope.known(sql"""
-        SELECT DISTINCT c.id FROM deal d JOIN company c ON c.id IN (d.company, account(d.company))
-        WHERE d.id = ANY (${scope.listed(wins)}::uuid[]) AND d.sort IS DISTINCT FROM 'recruitment' AND c.customer IS DISTINCT FROM 'current'
+    let companies: Vec<scope.One> = scope.known(sql"""
+        SELECT DISTINCT c.id FROM deal d JOIN company c ON c.id IN (d.company, ${sql.frag(account("d.company"))}) WHERE d.id IN ${scope.these(wins)} AND d.sort IS NOT 'recruitment' AND c.customer IS NOT 'current'
         """)?
     let _ = scope.Records.put([scope.Change.to("company", company.id, [scope.to("customer", "current")]) for company in companies])?
 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, scope.Row)
 priv struct With { id: scope.Id, company: scope.Id }
 
 /// Somebody who makes a deal with a contact and names no company means the contact's.
 priv fn with_company(deals: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     if !scope.Records.by().in_person() { return }
-    let new: Vec<str> = [std.text.show(deal.record) for deal in deals if deal.is_new() && deal.rule.is_none()]
-    let bare: Vec<With> = scope.known(sql"SELECT d.id, p.company FROM deal d JOIN person p ON p.id = d.contact WHERE d.id = ANY (${scope.listed(new)}::uuid[]) AND d.company IS NULL AND p.company IS NOT NULL")?
+    let new = [deal.record for deal in deals if deal.is_new() && deal.rule.is_none()]
+    let bare: Vec<With> = scope.known(sql"SELECT d.id, p.company FROM deal d JOIN person p ON p.id = d.contact WHERE d.id IN ${scope.these(new)} AND d.company IS NULL AND p.company IS NOT NULL")?
     let _ = scope.Records.put([scope.Change.to("deal", one.id, [scope.to("company", one.company)]) for one in bare])?
 }

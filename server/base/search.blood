@@ -1,0 +1,11 @@
+/// The search of everything, and the words that it finds by.
+namespace scope
+
+/// What has these words, or the beginnings of them, the best first.
+priv fn searched(_by: Actor, _ask: Search) -> Hits needs { Db } fails { Refusal } { Hits { hits: [] } }
+
+/// Writes down the words of a record that has just been written, for whoever searches.
+priv fn words_kept(_shape: Shape, _kind: str, _record: i64) needs { Db } fails { Refusal } {}
+
+/// A quicker test for a text that stands within a long field of the row `t`, if there is one.
+priv fn stands_in_long(_kind: Kind, _field: Field, _text: str) -> Option<sql.Query> { .None }

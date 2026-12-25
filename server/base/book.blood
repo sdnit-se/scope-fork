@@ -46,15 +46,15 @@ priv struct Does {
     pub area: str,
 }
 
-/// A record that comes with a release: a kind, a field, a role, a right, a setting, or anything else worth beginning with.
-priv struct Brought {
-    pub kind: str, pub path: str, pub set: Values,
-    /// Whether it is a field that an area adds to a kind of another.
-    pub added: bool = false,
-}
+/// A record that comes with a release: a setting, a list, or anything else worth beginning with.
+priv struct Brought { pub kind: str, pub path: str, pub set: Values }
 
-/// SQL that is run once in each database.
+/// SQL that is run once in each database, and what is made anew when its words are others: a view or an index.
 priv struct Once { pub name: str, pub text: str, pub breaks: bool }
+priv struct Drawn { pub what: str, pub name: str, pub text: str }
+
+/// How a kind is called whose name is made of several fields.
+pub struct Calls { kind: str, reads: Vec<str> }
 
 @derive(bind.Pack)
 priv struct Door { pub method: str, pub path: str, pub does: str }
@@ -65,7 +65,7 @@ priv struct GoesBy { pub field: str, pub value: str, pub why: str }
 priv struct Follows { pub name: str, pub kinds: Vec<str>, pub fields: Vec<str>, pub area: str = "", pub checks: bool = false }
 
 /// Whether a rule waits for what a line of history says.
-priv fn heeds(f: Follows, line: Done) -> bool { f.kinds.contains(line.kind) && (f.fields.is_empty() || f.fields.any({ field => line.touched(field) })) }
+priv fn heeds(f: Follows, line: Done) -> bool { f.kinds.contains(line.kind) && (f.fields.is_empty() || f.checks && line.touched("erased") || f.fields.any({ field => line.touched(field) })) }
 
 pub struct Book {
     priv page: Walk,
@@ -75,9 +75,8 @@ pub struct Book {
     priv input: str,
     priv taken: str,
     priv news: Vec<Done>,
-    /// The kind whose fields are being named, and whether another area has it.
+    /// The kind whose fields are being named.
     priv kind: str,
-    priv adds: bool,
     /// The area that is speaking.
     priv speaks: str,
     /// The public address of this Scope, and where it finds everything outside.
@@ -87,8 +86,11 @@ pub struct Book {
     priv word: str,
     priv answer: str,
     priv does: Vec<Does>,
+    priv shape: Shape,
     priv brings: Vec<Brought>,
     priv onces: Vec<Once>,
+    priv drawn: Vec<Drawn>,
+    priv calls: Vec<Calls>,
     priv doors: Vec<Door>,
     priv rules: Vec<Follows>,
     priv goes_by: Vec<GoesBy>,
@@ -96,10 +98,10 @@ pub struct Book {
 }
 
 pub fn Book.open(page: Walk, of: str = "", want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), of: of.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), kind: "", adds: false, speaks: "", address: "", reach: .World, word: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
+    Book { page, want: want.clone(), of: of.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), kind: "", speaks: "", address: "", reach: .World, word: "", answer: "", does: [], shape: Shape { kinds: [], fields: [], roles: [], rights: [] }, brings: [], onces: [], drawn: [], calls: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
-/// What there is to do, without what is kept and in which types: all that a call needs. A cell reads it once, when it starts.
+/// What there is and what there is to do, without the types: all that a call needs. A program reads it once, when it starts.
 priv fn working_book(address: str = "", reach: Reach = .World) -> Book needs { Db, Vault, Outside } fails { Refusal } { read_through(.Names, address, reach)? }
 
 priv fn read_through(page: Walk, address: str, reach: Reach) -> Book needs { Db, Vault, Outside } fails { Refusal } {
@@ -108,78 +110,66 @@ priv fn read_through(page: Walk, address: str, reach: Reach) -> Book needs { Db,
     book.reach = reach.clone()
     book.word = Vault.words()[0].clone()
     provide { Working.Live(reading(address, reach)), Records.Live, Outside.WhenOut } { areas(mut book)? }
+    book.tell_choices()
+    if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
+    Db.keep_book([one.clone() for one in book.shape.fields if !one.beside.is_empty() || !one.given.is_empty()], book.calls)
     book
 }
 
 /// The whole book, which takes some twenty times as long: for a database that is brought to this release, and for whoever wants to know the types.
 priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Db, Vault, Outside } fails { Refusal } {
-    let book = read_through(.List, address, reach)?
-    book.tell_choices()
-    if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
-    book
+    read_through(.List, address, reach)?
 }
 
 /// Writes on each field which of its choices the program goes by, with the reason. What stands in a figure is found here.
 priv fn Book.tell_choices(mut b: Book) {
-    let figures: Vec<WorkedOut> = []
-    for one in b.brings {
-        if one.set.value("formula") is .Str(sql) && one.set.value("words") is .Str(words) {
-            let kind = one.path.split(".")[0].clone()
-            let reads: Vec<str> = std.json.decode(std.json.encode(one.set.value("reads"))) ?? []
-            figures.push(WorkedOut { sql: sql.clone(), words: words.clone(), reads: [if read.contains(".") { read.clone() } else { "$kind.$read" } for read in reads] })
-        }
-    }
-    for one in mut b.brings {
-        if one.kind != "field" { continue }
-        let choices: Vec<Choice> = std.json.decode(std.json.encode(one.set.value("choices"))) ?? []
-        let why = std.json.object()
+    let figures: Vec<(str, str, Vec<str>)> = [("${f.formula ?? ""}", f.words.clone(), [if read.contains(".") { read.clone() } else { "${f.kind}.$read" } for read in f.sources()]) for f in b.shape.fields if f.formula.is_some()]
+    let goes_by = [GoesBy { field: one.field.clone(), value: one.value.clone(), why: one.why.clone() } for one in b.goes_by]
+    for one in mut b.shape.fields {
+        let choices = (one.choices ?? []).clone()
+        let (path, why) = ("${one.kind}.${one.name}", std.json.object())
         for choice in choices {
-            let figure = figures.find_index({ f => f.reads.contains(one.path) && f.sql.contains("'${choice.value}'") })
-            let said = b.goes_by.find_index({ g => g.field == one.path && g.value == choice.value })
-            if said is .Some(at) { why.push(choice.value, .Str { value: b.goes_by[at].why.clone() }) } else if figure is .Some(at) { why.push(choice.value, .Str { value: "${figures[at].words} is worked out from it." }) }
+            let said = goes_by.find_index({ g => g.field == path && g.value == choice.value })
+            let figure = figures.find_index({ f => f.2.contains(path) && f.0.contains("'${choice.value}'") })
+            if said is .Some(at) { why.push(choice.value, .Str { value: goes_by[at].why.clone() }) } else if figure is .Some(at) { why.push(choice.value, .Str { value: "${figures[at].1} is worked out from it." }) }
         }
-        if why.keys.len() > 0 { one.set.fields.push(("goes_by", why.finish())) }
+        if why.keys.len() > 0 { one.goes_by = .Some(why.finish()) }
     }
 }
-
-/// A figure with every field that it is worked out from, those of its own kind as `deal.stage` too.
-priv struct WorkedOut { sql: str, words: str, reads: Vec<str> }
 
 /// The names in the book are only text to the compiler. One that is written wrong, or that another area has changed, is found
 /// here: by every test, and before the program lets anybody in.
 priv fn fault_in(book: Book) -> Option<str> {
-    let there: Set<str> = Set.new()
-    for one in book.brings {
-        if !there.insert("${one.kind} ${one.path}") { return .Some("the ${one.kind} ${one.path} is in it twice") }
-        if one.kind == "field" && !(one.set.value("formula") is .Null) { let _ = there.insert("figure ${one.path}") }
+    let (there, figures): (Set<str>, Set<str>) = (Set.new(), Set.new())
+    for kind in book.shape.kinds { if !there.insert("kind ${kind.name}") { return .Some("the kind ${kind.name} is in it twice") } }
+    for f in book.shape.fields {
+        if !there.insert("field ${f.kind}.${f.name}") { return .Some("the field ${f.kind}.${f.name} is in it twice") }
+        if f.formula.is_some() { let _ = figures.insert("${f.kind}.${f.name}") }
     }
-    for one in book.brings {
-        if one.kind == "rights" {
-            let what = one.path.split_once(".") catch { NotFound => return .Some("${one.path} is no right") }
-            if what.after != "*" && !there.contains("kind ${what.after}") && book.operation(what.after).is_none() { return .Some("${one.path} is a right to nothing") }
+    for one in book.brings { if !there.insert("${one.kind} ${one.path}") { return .Some("the ${one.kind} ${one.path} is in it twice") } }
+    for one in book.shape.rights { if one.kind != "*" && !there.contains("kind ${one.kind}") && book.operation(one.kind).is_none() { return .Some("${one.role}.${one.kind} is a right to nothing") } }
+    for kind in book.shape.kinds {
+        // A record that is called by a field that is not there has no name in a link and is not found.
+        for (what, fields) in [("label", worded_list(kind.label)), ("mine", worded_list(kind.mine ?? "")), ("on", kind.on()), ("whose", if (kind.whose ?? "") is "nobody" | "about" { [] } else { worded_list(kind.whose ?? "") })] {
+            for field in fields { if !is_field(there, "${kind.name}.$field") { return .Some("the kind ${kind.name} has $field as its $what, which is no field") } }
         }
-        if one.kind == "kind" {
-            // A record that is called by a field that is not there has no name in a link and is not found.
-            for what in ["label", "mine", "on", "whose"] { if one.set.value(what) is .Str(fields) { for field in fields.split(" ") { if !(what == "whose" && field is "nobody" | "about") && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } } } }
-        }
-        if one.kind != "field" { continue }
-        let kind = one.path.split(".")[0].clone()
-        if !there.contains("kind $kind") { return .Some("${one.path} is a field of no kind") }
-        if one.set.value("links") is .Str { value } && !there.contains("kind $value") { return .Some("${one.path} leads to $value, which is no kind") }
-        if there.contains("figure ${one.path}") {
-            // It is hidden with what it reads, or people would see it who may not see that.
-            let reads: Vec<str> = std.json.decode(std.json.encode(one.set.value("reads"))) ?? []
-            if reads.is_empty() { return .Some("the figure ${one.path} says nothing of what it reads") }
-            for read in reads {
-                if (try read.strip_suffix(".*")).ok() is .Some(of) && (of is "job" | "clock" || there.contains("kind $of")) { continue }
-                let whole = if read.contains(".") { read.clone() } else { "$kind.$read" }
-                if !is_field(there, whole) || there.contains("figure $whole") { return .Some("the figure ${one.path} reads $read, which is no stored field") }
-            }
+    }
+    for f in book.shape.fields {
+        let path = "${f.kind}.${f.name}"
+        if !there.contains("kind ${f.kind}") { return .Some("$path is a field of no kind") }
+        if f.links is .Some(to_kind) && !there.contains("kind $to_kind") { return .Some("$path leads to $to_kind, which is no kind") }
+        if f.formula.is_none() { continue }
+        // It is hidden with what it reads, or people would see it who may not see that.
+        if f.sources().is_empty() { return .Some("the figure $path says nothing of what it reads") }
+        for read in f.sources() {
+            if (try read.strip_suffix(".*")).ok() is .Some(of) && (of is "job" | "clock" || there.contains("kind $of")) { continue }
+            let whole = if read.contains(".") { read.clone() } else { "${f.kind}.$read" }
+            if !is_field(there, whole) || figures.contains(whole) { return .Some("the figure $path reads $read, which is no stored field") }
         }
     }
     for one in book.goes_by {
-        let .Some(at) = book.brings.find_index({ field => field.kind == "field" && field.path == one.field }) else { return .Some("the program goes by ${one.value} of ${one.field}, which is no field") }
-        if !(std.json.decode<Vec<Choice>>(std.json.encode(book.brings[at].set.value("choices"))) ?? []).any({ choice => choice.value == one.value }) { return .Some("the program goes by ${one.value}, which is no choice of ${one.field}") }
+        let .Some(at) = book.shape.fields.find_index({ f => "${f.kind}.${f.name}" == one.field }) else { return .Some("the program goes by ${one.value} of ${one.field}, which is no field") }
+        if !(book.shape.fields[at].choices ?? []).any({ choice => choice.value == one.value }) { return .Some("the program goes by ${one.value}, which is no choice of ${one.field}") }
     }
     for rule in book.rules {
         for kind in rule.kinds { if !there.contains("kind $kind") { return .Some("the rule ${rule.name} waits for $kind, which is no kind") } }
@@ -187,7 +177,7 @@ priv fn fault_in(book: Book) -> Option<str> {
     }
     for one in book.does {
         if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") }
-        if one.trials && !one.full.contains("\"trial\":") { return .Some("the operation ${one.name} can be tried, and takes no `trial`") }
+        if one.trials && !one.full.is_empty() && !one.full.contains("\"trial\":") { return .Some("the operation ${one.name} can be tried, and takes no `trial`") }
     }
     for door in book.doors { if !there.insert("door ${door.method} ${door.path}") { return .Some("the door ${door.method} ${door.path} is in it twice") } }
     for door in book.doors { if book.operation(door.does).is_none() { return .Some("the door ${door.path} leads to ${door.does}, which is not there") } }
@@ -197,15 +187,10 @@ priv fn fault_in(book: Book) -> Option<str> {
 /// The kinds that somebody's words may stand in and that do not say whose. Whoever wants to be forgotten would not be found there.
 priv fn nobody_said_whose(book: Book) -> Vec<str> {
     let out: Vec<str> = []
-    for kind in book.brings {
-        if kind.kind != "kind" || !(kind.set.value("whose") is .Null) || kind.set.value("on") is .Str(one) && !one.contains(" ") { continue }
-        let free: Vec<str> = []
-        for one in book.brings {
-            if one.kind != "field" || !one.path.starts_with("${kind.path}.") || !(one.set.value("formula") is .Null) { continue }
-            let holds: Option<Holds> = try std.json.decode<Holds>(std.json.encode(one.set.value("type")))
-            if holds is .Some(.Text | .Prose | .Data | .Secret | .Email | .Emails | .Phone | .Phones) || one.set.value("links") is .Str(to) && to == "person" { free.push(one.path.clone()) }
-        }
-        if !free.is_empty() { out.push("${kind.path}, which keeps ${std.text.join(free, ", ")}") }
+    for kind in book.shape.kinds {
+        if kind.whose.is_some() || kind.on().len() == 1 { continue }
+        let free = ["${f.kind}.${f.name}" for f in book.shape.fields if f.kind == kind.name && f.formula.is_none() && (f.holds is .Text | .Prose | .Data | .Secret | .Email | .Emails | .Phone | .Phones || f.links == .Some("person"))]
+        if !free.is_empty() { out.push("${kind.name}, which keeps ${std.text.join(free, ", ")}") }
     }
     out
 }
@@ -251,17 +236,13 @@ pub struct AKind {
 
 /// A kind of record. It becomes a table, and the lines after it name its fields.
 pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
-    if !(b.page is .List) { return }
     b.kind = name.clone()
-    b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose), a_text("stays", more.stays), a_text("icon", more.icon), a_text("opens", more.opens)])
+    if !(b.page is .List | .Names) { return }
+    b.shape.kinds.push(AKindHere { name: name.clone(), words: words.clone(), single: some_text(more.single), icon: some_text(more.icon), description: .None, opens: some_text(more.opens), label: more.label.clone(), mine: some_text(more.mine), seen_with: some_text(more.on), whose: some_text(more.whose), stays: some_text(more.stays) })
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
-pub fn Book.more(mut b: Book, kind: str) {
-    b.kind = kind.clone()
-    b.adds = true
-}
+pub fn Book.more(mut b: Book, kind: str) { b.kind = kind.clone() }
 
 pub struct AField {
     /// The kind that a link leads to.
@@ -277,6 +258,9 @@ pub struct AField {
     pub reads: str = "",
     /// Seen by nobody until a role opens it.
     pub closed: bool = false,
+    /// `text` for one that stands in the table `KIND_text` and not in that of its kind, which has a row only where one of its fields has something: what is long,
+    /// what is confidential, and what few records have. Then no question reads past it, or comes upon it by accident.
+    pub beside: str = "",
     /// No two records share the value, those in the trash counted.
     pub one: bool = false,
     pub needed: bool = false,
@@ -285,6 +269,9 @@ pub struct AField {
     /// Filled in by Scope alone.
     pub program: bool = false,
     pub searched: bool = false,
+    /// What a new record has when nobody says: `me`, whoever makes it with their own hands, `first`, a place before all others, since what was just
+    /// made is looked for at the top of its column on a board, or `yes` or `no`.
+    pub given: str = "",
     /// What it is, for whoever points at it. A figure says here what it is worked out from.
     pub says: str = "",
     /// How a screen writes it, beside what it holds: `as=phone`, `as=web`, `as=percent decimals=1`, or `as=name` for one that is written in the
@@ -308,20 +295,18 @@ priv fn shown_as(text: str) -> std.json.Value {
 
 /// A field, which becomes a column.
 pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField = AField {}) {
-    if !(b.page is .List) { return }
-    let (path, kind) = ("${b.kind}.$name", b.kind.clone())
-    let reads: Option<Vec<str>> = if more.reads.is_empty() { .None } else { .Some(more.reads.split(" ")) }
-    let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
-    b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
-        a_text("kind", kind), a_text("name", name), a_text("words", words), a_text("description", more.says), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
-        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched), ("shown", shown_as(more.shown)),
-    ]) })
+    if !(b.page is .List | .Names) { return }
+    b.shape.fields.push(AFieldHere {
+        kind: b.kind.clone(), name: name.clone(), words: words.clone(), icon: .None, description: some_text(more.says), holds, links: some_text(more.to), choices: if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) },
+        shown: if more.shown.is_empty() { .None } else { .Some(shown_as(more.shown)) }, formula: some_text(more.formula), reads: if more.reads.is_empty() { .None } else { .Some(worded_list(more.reads)) }, goes_by: .None, one: more.one, closed: more.closed, needed: more.needed, fixed: more.fixed, program: more.program, searched: more.searched, given: more.given.clone(),
+        beside: if more.beside.is_empty() { "" } else { "${b.kind}_${more.beside}" },
+    })
 }
 
 /// Choices of a field that the program itself writes or goes by, so that nobody takes one away or retires it: `b.goes_by("deal.stage", "won",
 /// "A deal that is won makes its company a customer.")`. The reason is told to whoever tries. Those in a formula are found without this.
 pub fn Book.goes_by(mut b: Book, field: str, values: str, why: str) {
-    if b.page is .List { for value in worded_list(values) { b.goes_by.push(GoesBy { field: field.clone(), value: value.clone(), why: why.clone() }) } }
+    if b.page is .List | .Names { for value in worded_list(values) { b.goes_by.push(GoesBy { field: field.clone(), value: value.clone(), why: why.clone() }) } }
 }
 
 pub struct ARight {
@@ -331,8 +316,12 @@ pub struct ARight {
 
 /// What a role may do with a kind, any of `see make change trash erase`, or `do` for an operation given by name.
 pub fn Book.right(mut b: Book, role: str, kind: str, may: str, more: ARight = ARight {}) {
-    if !(b.page is .List) { return }
-    b.bring("rights", "$role.$kind", [to("role", role), to("kind", kind), to("may", worded_list(may)), to("opens", worded_list(more.opens))])
+    if b.page is .List | .Names { b.shape.rights.push(ARightHere { role: role.clone(), kind: kind.clone(), may: worded_list(may), opens: worded_list(more.opens), trashed: false }) }
+}
+
+/// A role. `program` is one that only Scope itself gives.
+pub fn Book.role(mut b: Book, name: str, words: str, program: bool) {
+    if b.page is .List | .Names { b.shape.roles.push(ARoleHere { name: name.clone(), words: words.clone(), program, trashed: false }) }
 }
 
 /// Something the company fills in. It has no value until then, and `setting` and `secret_of` say so by name.
@@ -341,7 +330,7 @@ pub fn Book.setting(mut b: Book, name: str, words: str, holds: Holds) { b.bring(
 /// A record that every company begins with. A release improves what nobody has touched, and leaves what somebody has.
 /// `path` is its permanent name, from which its id is made.
 pub fn Book.bring(mut b: Book, kind: str, path: str, set: Vec<(str, std.json.Value)>) {
-    if b.page is .List { b.brings.push(Brought { kind: kind.clone(), path: path.clone(), set: Values.of(set) }) }
+    if b.page is .List | .Names { b.brings.push(Brought { kind: kind.clone(), path: path.clone(), set: Values.of(set) }) }
 }
 
 /// What a line cannot say, in SQL, done once in each database in the order of the book. It is never edited afterwards and
@@ -350,10 +339,33 @@ pub fn Book.once(mut b: Book, name: str, text: str, more: AOnce = AOnce {}) {
     if b.page is .List | .Names { b.onces.push(Once { name: name.clone(), text: text.clone(), breaks: more.breaks }) }
 }
 
-/// What was just made is looked for at the top of its column on a board, and not below all others, so a new record of this kind stands there.
-pub fn Book.stands_first(mut b: Book, kind: str) {
-    b.once("a new $kind stands first", "CREATE INDEX ${kind}_place ON $kind (place); CREATE FUNCTION first_${kind}() RETURNS numeric LANGUAGE sql STABLE AS 'SELECT coalesce(min(place), 0) - 1 FROM $kind'; ALTER TABLE $kind ALTER place SET DEFAULT first_${kind}()")
+/// No two records of a kind that are not in the trash have the same in all of these fields: `b.unique("about", "item target", "That is linked already.")`. Its
+/// index is named after the sentence, which is all that SQLite then says of it: with a value beside the columns it gives the name and not the columns.
+pub fn Book.unique(mut b: Book, kind: str, fields: str, sentence: str) {
+    b.draws("INDEX", sentence, "CREATE UNIQUE INDEX \"$sentence\" ON \"${kind}_all\" (${quoted(fields)}, trashed, (1))")
 }
+
+/// What is walked from the other end so often that it has to be quick: `b.index("person", "company")`. A list made with `linking` has one by itself.
+pub fn Book.index(mut b: Book, kind: str, fields: str) {
+    b.draws("INDEX", "$kind.$fields", "CREATE INDEX \"$kind.$fields\" ON \"${kind}_all\" (${quoted(fields)})")
+}
+
+/// A question that has a name of its own, for others to ask. It is made anew when its words are others.
+pub fn Book.view(mut b: Book, name: str, query: str) { b.draws("VIEW", name, "CREATE VIEW \"$name\" AS $query") }
+
+/// A table for what is worked out, which no history hears of and which can be made anew at any time. `id` comes first, and leads to the record that it is about.
+/// It is written by `Records.keep`.
+pub fn Book.works_out(mut b: Book, name: str, columns: str, _words: str) {
+    b.once("works out $name", "CREATE TABLE \"$name\" (id INTEGER PRIMARY KEY REFERENCES record ON DELETE CASCADE, $columns) STRICT")
+}
+
+/// Records are called by these fields with a space between them: `b.called("person", "given family")`. The field that shows it has the formula `scope.CALLED`. A name that
+/// is made in another way is kept by a rule with `Records.name`.
+pub fn Book.called(mut b: Book, kind: str, reads: str) { if b.page is .List | .Names { b.calls.push(Calls { kind: kind.clone(), reads: worded_list(reads) }) } }
+
+priv fn Book.draws(mut b: Book, what: str, name: str, text: str) { if b.page is .List | .Names { b.drawn.push(Drawn { what: what.clone(), name: name.clone(), text: text.clone() }) } }
+
+priv fn quoted(fields: str) -> str { std.text.join(["\"$one\"" for one in worded_list(fields)], ", ") }
 
 @derive(Copy)
 pub struct AOnce {
@@ -432,7 +444,7 @@ pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work
 
 @derive(Copy)
 pub struct ARule {
-    /// It writes nothing and only says what must hold. Then it is asked after an `undo` too, which puts back by itself what followed.
+    /// It only says what must hold, or keeps what is worked out. Then it is asked after an `undo` too, which puts back by itself all else that followed.
     pub checks: bool = false,
 }
 
@@ -490,9 +502,7 @@ pub fn Values.text(s: Values) -> str {
     "{${std.text.join(parts, ",")}}"
 }
 
-priv fn a_text(field: str, text: str) -> (str, std.json.Value) { (field.clone(), if text.is_empty() { .Null } else { .Str { value: text.clone() } }) }
-
-priv fn a_flag(field: str, yes: bool) -> (str, std.json.Value) { (field.clone(), .Bool { value: yes }) }
+priv fn some_text(text: str) -> Option<str> { if text.is_empty() { .None } else { .Some(text.clone()) } }
 
 /// One field and its value.
 pub fn to<T: std.Json>(field: str, value: T) -> (str, std.json.Value) { (field.clone(), std.json.decode(std.json.encode(value)) ?? .Null) }

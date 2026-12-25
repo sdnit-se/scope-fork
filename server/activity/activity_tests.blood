@@ -2,25 +2,25 @@ namespace scope
 
 test "a new task is to be done unless somebody says otherwise, and what becomes usual later changes no record" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
-            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Said nothing")]), Change.make("task", new_id()?, [to("title", "Said none"), to("state", std.json.Value.Null)]), Change.make("task", new_id()?, [to("title", "Said done"), to("state", "done")])]))?
+            let _ = tried(sven, "change", these_changes([Change.make("task", new_id(), [to("title", "Said nothing")]), Change.make("task", new_id(), [to("title", "Said none"), to("state", std.json.Value.Null)]), Change.make("task", new_id(), [to("title", "Said done"), to("state", "done")])]))?
             let states = asking("task", r#"{"fields":["state"],"order":["title"]}"#)
             assert at(tried(sven, "find", states)?, "rows.*.state") == "done|null|todo"
-            let (before, after) = (new_id()?, new_id()?)
-            let _ = tried(sven, "change", these([Change.make("deal", before, [to("name", "Before")])]))?
+            let (before, after) = (new_id(), new_id())
+            let _ = tried(sven, "change", these_changes([Change.make("deal", before, [to("name", "Before")])]))?
             for usual in ["*", ""] {
-                let _ = tried(olga, "change", these([Change.to("field", id_of("field:deal.stage"), [to("needed", false), to("choices", chosen("qualification=First look, ${usual}meeting=On board, proposal=Proposal, negotiation=Negotiation, won=Won, lost=Lost"))])]))?
-                let _ = tried(sven, "change", these([Change.make("deal", if usual == "*" { after } else { new_id()? }, [to("name", "Later $usual")])]))?
+                let _ = tried(olga, "change", these_changes([Change.to("field", id_of("field:deal.stage"), [to("needed", false), to("choices", chosen("qualification=First look, ${usual}meeting=On board, proposal=Proposal, negotiation=Negotiation, won=Won, lost=Lost"))])]))?
+                let _ = tried(sven, "change", these_changes([Change.make("deal", if usual == "*" { after } else { new_id() }, [to("name", "Later $usual")])]))?
             }
             assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "qualification|null|meeting"
             // A retired one is given to nobody, though it is still marked.
             let retired: std.json.Value = std.json.decode(r#"[{"is":"draft","usual":true,"retired":true},{"is":"open"}]"#)?
             for (needed, said) in [(true, "invalid: Status is needed."), (false, "done")] {
-                let _ = tried(olga, "change", these([Change.to("field", id_of("field:opening.state"), [to("choices", retired), to("needed", needed)])]))?
+                let _ = tried(olga, "change", these_changes([Change.to("field", id_of("field:opening.state"), [to("choices", retired), to("needed", needed)])]))?
                 // To name it and leave it empty is no way round.
-                if needed { for empty in [std.json.Value.Null, std.json.Value.Str { value: "" }] { assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Joiner"), to("state", empty)])])) == "invalid: Status cannot be empty." } }
-                assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Carpenter")])])) == said
+                if needed { for empty in [std.json.Value.Null, std.json.Value.Str { value: "" }] { assert refusal(sven, "change", these_changes([Change.make("opening", new_id(), [to("name", "Joiner"), to("state", empty)])])) == "invalid: Status cannot be empty." } }
+                assert refusal(sven, "change", these_changes([Change.make("opening", new_id(), [to("name", "Carpenter")])])) == said
             }
             assert at(tried(sven, "find", asking("opening", r#"{"fields":["state"]}"#))?, "rows.*.state") == "null"
         }
@@ -28,7 +28,7 @@ test "a new task is to be done unless somebody says otherwise, and what becomes 
 }
 
 /// A link between a note or task and what it is about.
-priv fn about_it(item: Id, target: Id) -> Change needs { Db } fails { Refusal } { Change.make("about", new_id()?, [to("item", item), to("target", target)]) }
+priv fn about_it(item: Id, target: Id) -> Change needs { Db, Vault } fails { Refusal } { Change.make("about", new_id(), [to("item", item), to("target", target)]) }
 
 /// What a note or a task is about, by name, as somebody sees it.
 priv fn subjects(by: Actor, item: Id) -> str needs { Db, Vault, Outside } fails { Refusal } {
@@ -39,8 +39,8 @@ priv fn subjects(by: Actor, item: Id) -> str needs { Db, Vault, Outside } fails 
 priv struct Group { top: Id, low: Id, elsewhere: Id, asa: Id, deal: Id }
 
 priv fn a_group(by: Actor) -> Group needs { Db, Vault, Outside } fails { Refusal } {
-    let g = Group { top: new_id()?, low: new_id()?, elsewhere: new_id()?, asa: new_id()?, deal: new_id()? }
-    let _ = tried(by, "change", these([
+    let g = Group { top: new_id(), low: new_id(), elsewhere: new_id(), asa: new_id(), deal: new_id() }
+    let _ = tried(by, "change", these_changes([
         Change.make("company", g.top, [to("name", "Top")]), Change.make("company", g.low, [to("name", "Low"), to("parent", g.top)]), Change.make("company", g.elsewhere, [to("name", "Elsewhere")]),
         Change.make("person", g.asa, [to("given", "Åsa"), to("company", g.low)]), Change.make("deal", g.deal, [to("name", "Boats"), to("company", g.low)]),
     ]))?
@@ -49,41 +49,41 @@ priv fn a_group(by: Actor) -> Group needs { Db, Vault, Outside } fails { Refusal
 
 test "what is written about a contact, a deal or a company below stands on the account too, once, and stays there" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             let g = a_group(sven)?
-            let (note, task, below, alone) = (new_id()?, new_id()?, new_id()?, new_id()?)
-            let _ = tried(sven, "change", these([
+            let (note, task, below, alone) = (new_id(), new_id(), new_id(), new_id())
+            let _ = tried(sven, "change", these_changes([
                 Change.make("note", note, [to("body", "Met")]), about_it(note, g.asa)?, about_it(note, g.deal)?, Change.make("task", task, [to("title", "Call")]), about_it(task, g.deal)?,
                 Change.make("note", below, [to("body", "Moved")]), about_it(below, g.low)?, Change.make("person", alone, [to("given", "Bo")]),
             ]))?
             assert subjects(sven, note)? == "Åsa|Boats|Top" && subjects(sven, task)? == "Boats|Top" && subjects(sven, below)? == "Low|Top"
             // She changes employer and leaves the notes behind. What is new comes to the new one, and the old is not made again.
-            let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("company", g.elsewhere)]), Change.to("person", alone, [to("company", g.low)])]))?
+            let _ = tried(sven, "change", these_changes([Change.to("person", g.asa, [to("company", g.elsewhere)]), Change.to("person", alone, [to("company", g.low)])]))?
             assert subjects(sven, note)? == "Åsa|Boats|Top"
             // A link that somebody takes off is off for good, and the note comes back with what it had when it was thrown away.
-            let _ = tried(sven, "change", these([Change { kind: "about", trash: .Some(true), fits: .Some(Where { all: .Some([Where { field: .Some("item"), equals: .Some(to("", note).1) }, Where { field: .Some("target"), equals: .Some(to("", g.top).1) }]) }) }]))?
-            for trash in [true, false] { let _ = tried(sven, "change", these([Change { kind: "note", id: .Some(note), trash: .Some(trash) }]))? }
+            let _ = tried(sven, "change", these_changes([Change { kind: "about", trash: .Some(true), fits: .Some(Where { all: .Some([Where { field: .Some("item"), equals: .Some(to("", note).1) }, Where { field: .Some("target"), equals: .Some(to("", g.top).1) }]) }) }]))?
+            for trash in [true, false] { let _ = tried(sven, "change", these_changes([Change { kind: "note", id: .Some(note), trash: .Some(trash) }]))? }
             assert subjects(sven, note)? == "Åsa|Boats"
-            let _ = tried(sven, "change", these([about_it(note, alone)?]))?
+            let _ = tried(sven, "change", these_changes([about_it(note, alone)?]))?
             assert subjects(sven, note)? == "Åsa|Boats|Bo"
             // The program before this one makes the same id of the same two, so it knows the link too when things go back.
-            let (known, top, low) = (uuid("0a0b0c0d-0000-4000-8000-000000000001")?, uuid("0a0b0c0d-0000-4000-8000-000000000002")?, new_id()?)
-            let _ = tried(sven, "change", these([Change.make("company", top, [to("name", "Top")]), Change.make("company", low, [to("name", "Low"), to("parent", top)]), Change.make("note", known, [to("body", "Met")]), about_it(known, low)?]))?
-            assert Db.ask(sql"SELECT id FROM about WHERE item = $known AND target = $top")? == "d9096753-44ab-569c-bde0-cad1b423b757"
+            let (known, top, low) = (uuid("0a0b0c0d-0000-4000-8000-000000000001")?, uuid("0a0b0c0d-0000-4000-8000-000000000002")?, new_id())
+            let _ = tried(sven, "change", these_changes([Change.make("company", top, [to("name", "Top")]), Change.make("company", low, [to("name", "Low"), to("parent", top)]), Change.make("note", known, [to("body", "Met")]), about_it(known, low)?]))?
+            assert Db.ask(sql"SELECT r.uid FROM about a JOIN record r ON r.id = a.id WHERE a.item = $known AND a.target = $top")? == "d9096753-44ab-569c-bde0-cad1b423b757"
         }
     }
 }
 
 test "what concerns recruitment is on no account that nobody put it on, in whatever order it came to concern it" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
-            let (kim, job, recruiting) = (new_id()?, new_id()?, new_id()?)
-            let _ = tried(sven, "change", these([Change.make("person", kim, [to("given", "Kim"), to("candidate", "warm_up")]), Change.make("opening", job, [to("name", "Joiner")]), Change.make("deal", recruiting, [to("name", "Find a joiner"), to("sort", "recruitment")])]))?
+            let (kim, job, recruiting) = (new_id(), new_id(), new_id())
+            let _ = tried(sven, "change", these_changes([Change.make("person", kim, [to("given", "Kim"), to("candidate", "warm_up")]), Change.make("opening", job, [to("name", "Joiner")]), Change.make("deal", recruiting, [to("name", "Find a joiner"), to("sort", "recruitment")])]))?
             for how in ["linked", "is one", "is known as one", "applies", "an application that is thrown away", "a deal", "an opening", "all at once"] {
                 let g = a_group(sven)?
-                let (note, by_hand, application) = (new_id()?, new_id()?, new_id()?)
+                let (note, by_hand, application) = (new_id(), new_id(), new_id())
                 let writing: Vec<Change> = [Change.make("note", note, [to("body", "Met")]), about_it(note, g.asa)?, about_it(note, g.deal)?, Change.make("task", by_hand, [to("title", "Call")]), about_it(by_hand, g.asa)?, about_it(by_hand, g.top)?]
                 let then: Vec<Change> = match how {
                     "is one" => [Change.to("person", g.asa, [to("candidate", "not_ready")])],
@@ -96,11 +96,11 @@ test "what concerns recruitment is on no account that nobody put it on, in whate
                 let steps: Vec<Vec<Change>> = [writing.clone(), then.clone()]
                 if how == "all at once" { writing.append_cloned(then); steps = [writing.clone()] }
                 let last = ""
-                for changes in steps { last = at(called(sven, "change", these(changes))?, "id") }
-                if how == "an application that is thrown away" { let _ = tried(sven, "change", these([Change { kind: "application", id: .Some(application), trash: .Some(true) }]))? }
+                for changes in steps { last = at(called(sven, "change", these_changes(changes))?, "id") }
+                if how == "an application that is thrown away" { let _ = tried(sven, "change", these_changes([Change { kind: "application", id: .Some(application), trash: .Some(true) }]))? }
                 std.test.assert_msg(!subjects(sven, note)?.contains("Top") && subjects(sven, by_hand)?.contains("Top"), "$how: ${subjects(sven, note)?}, ${subjects(sven, by_hand)?}")
                 // It dates her when she is the candidate herself, and otherwise nobody at the customer.
-                let dates = Db.ask(sql"SELECT count(*) FROM about a JOIN dated d USING (item, target) WHERE a.item = $note AND a.trashed_at IS NULL")?
+                let dates = Db.ask(sql"SELECT count(d.at) FROM about a JOIN dated d ON d.item = a.item AND d.target = a.target WHERE a.item = $note")?
                 assert dates != "0"
                 let latest = at(tried(sven, "find", asking("company", "{\"fields\":[\"latest\"],\"where\":{\"field\":\"id\",\"is\":[\"${g.top}\",\"${g.low}\"]}}"))?, "rows.*.latest")
                 std.test.assert_msg(latest == "null|null", "$how: $latest")
@@ -108,11 +108,11 @@ test "what concerns recruitment is on no account that nobody put it on, in whate
                 if steps.len() == 2 && how != "an application that is thrown away" { let _ = tried(sven, "undo", Undo { call: uuid(last)? })?; assert subjects(sven, note)? == "Åsa|Boats|Top" }
                 // Nor does it come back by itself when she is no candidate any more, but it does with the next link.
                 if how == "is one" {
-                    let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("candidate", "not_ready")])]))?
-                    let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("candidate", "")])]))?
+                    let _ = tried(sven, "change", these_changes([Change.to("person", g.asa, [to("candidate", "not_ready")])]))?
+                    let _ = tried(sven, "change", these_changes([Change.to("person", g.asa, [to("candidate", "")])]))?
                     assert !subjects(sven, note)?.contains("Top")
-                    let bo = new_id()?
-                    let _ = tried(sven, "change", these([Change.make("person", bo, [to("given", "Bo"), to("company", g.low)]), about_it(note, bo)?]))?
+                    let bo = new_id()
+                    let _ = tried(sven, "change", these_changes([Change.make("person", bo, [to("given", "Bo"), to("company", g.low)]), about_it(note, bo)?]))?
                     assert subjects(sven, note)?.contains("Top")
                 }
             }
@@ -122,25 +122,25 @@ test "what concerns recruitment is on no account that nobody put it on, in whate
 
 test "a note is called by its first line until somebody names it, and what is written as text takes the place of what the editor kept" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
-            let id = new_id()?
+            let id = new_id()
             for (body, title) in [("\n\n## Called *Åsa*  \nand more", "Called *Åsa*"), ("- [ ] **Send** the \\[offer\\]", "Send the [offer]"), ("![](https://x.example/a.png)\nA boat", "A boat"), ("x".repeat(81), "${"x".repeat(79)}…"), ("å".repeat(80), "å".repeat(80)), ("", "null")] {
-                let note = new_id()?
-                let _ = tried(sven, "change", these([Change.make("note", note, [to("body", body)])]))?
+                let note = new_id()
+                let _ = tried(sven, "change", these_changes([Change.make("note", note, [to("body", body)])]))?
                 assert at(tried(sven, "find", asking("note", "{\"fields\":[\"title\"],\"where\":{\"field\":\"id\",\"is\":\"$note\"}}"))?, "rows.0.title") == title
             }
             let kept = "{\"type\":\"doc\"}"
-            let _ = tried(sven, "change", these([Change.make("note", id, [to("body", "She wants two"), to("blocks", kept), to("heading", "The boats")])]))?
+            let _ = tried(sven, "change", these_changes([Change.make("note", id, [to("body", "She wants two"), to("blocks", kept), to("heading", "The boats")])]))?
             let it = asking("note", "{\"fields\":[\"title\",\"body\",\"blocks\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}")
             assert at(tried(sven, "find", it)?, "rows.0.title") == "The boats" && at(tried(sven, "find", it)?, "rows.0.blocks") == kept
             for (heading, title) in [("Email: Ropes", "Ropes"), ("Email (not sent): Ropes", "Inte skickat: Ropes"), ("Email: ", "She wants two"), ("The boats", "The boats")] {
-                let _ = tried(sven, "change", these([Change.to("note", id, [to("heading", heading)])]))?
+                let _ = tried(sven, "change", these_changes([Change.to("note", id, [to("heading", heading)])]))?
                 assert at(tried(sven, "find", it)?, "rows.0.title") == title
             }
-            let _ = tried(sven, "change", these([Change.to("note", id, [to("body", "She wants three"), to("blocks", "{\"type\":\"doc\",\"content\":[]}")])]))?
+            let _ = tried(sven, "change", these_changes([Change.to("note", id, [to("body", "She wants three"), to("blocks", "{\"type\":\"doc\",\"content\":[]}")])]))?
             assert at(tried(sven, "find", it)?, "rows.0.blocks").contains("content")
-            let text = at(called(sven, "change", these([Change.to("note", id, [to("body", "She wants four")])]))?, "id")
+            let text = at(called(sven, "change", these_changes([Change.to("note", id, [to("body", "She wants four")])]))?, "id")
             assert at(tried(sven, "find", it)?, "rows.0.blocks") == "null" && at(tried(sven, "find", it)?, "rows.0.body") == "She wants four"
             let _ = tried(sven, "undo", Undo { call: uuid(text)? })?
             assert at(tried(sven, "find", it)?, "rows.0.blocks").contains("content") && at(tried(sven, "find", it)?, "rows.0.body") == "She wants three"
@@ -150,25 +150,25 @@ test "a note is called by its first line until somebody names it, and what is wr
 
 test "a task is for whoever makes it and finished when it was ticked, and nobody writes on a customer they may not change" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let (sven, tove, rut) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, hired("Rut", ["recruiter"])?)
-            let (mine, hers, agents, acme) = (new_id()?, new_id()?, new_id()?, new_id()?)
-            let _ = tried(sven, "change", these([Change.make("task", mine, [to("title", "1")]), Change.make("task", hers, [to("title", "2"), to("owner", tove.member), to("state", "done")])]))?
-            let _ = tried(Actor { via: .Some("Claude"), ..sven.clone() }, "change", these([Change.make("task", agents, [to("title", "3")])]))?
+            let (mine, hers, agents, acme) = (new_id(), new_id(), new_id(), new_id())
+            let _ = tried(sven, "change", these_changes([Change.make("task", mine, [to("title", "1")]), Change.make("task", hers, [to("title", "2"), to("owner", tove.member), to("state", "done")])]))?
+            let _ = tried(Actor { via: .Some("Claude"), ..sven.clone() }, "change", these_changes([Change.make("task", agents, [to("title", "3")])]))?
             let tasks = asking("task", r#"{"fields":["owner","finished_at"],"order":["title"]}"#)
             assert at(tried(sven, "find", tasks)?, "rows.*.owner") == "{\"id\":\"${sven.member ?? mine}\",\"name\":\"Sven\"}|{\"id\":\"${tove.member ?? mine}\",\"name\":\"Tove\"}|null"
             let when = at(tried(sven, "find", tasks)?, "rows.1.finished_at")
             assert when.starts_with("20") && at(tried(sven, "find", tasks)?, "rows.0.finished_at") == "null"
-            let _ = tried(sven, "change", these([Change.to("task", hers, [to("title", "2, corrected"), to("state", "done")]), Change.to("task", mine, [to("state", "doing")])]))?
+            let _ = tried(sven, "change", these_changes([Change.to("task", hers, [to("title", "2, corrected"), to("state", "done")]), Change.to("task", mine, [to("state", "doing")])]))?
             assert at(tried(sven, "find", tasks)?, "rows.*.finished_at") == "null|$when|null"
-            let _ = tried(sven, "change", these([Change.to("task", hers, [to("state", "todo")])]))?
+            let _ = tried(sven, "change", these_changes([Change.to("task", hers, [to("state", "todo")])]))?
             assert at(tried(sven, "find", tasks)?, "rows.*.finished_at") == "null|null|null"
-            let _ = tried(sven, "change", these([Change.make("company", acme, [to("name", "Acme")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("company", acme)])]))?
-            assert refusal(rut, "change", these([Change.make("task", new_id()?, [to("title", "4")]), about_it(mine, acme)?])) == "forbidden: Your role may not change Companies."
+            let _ = tried(sven, "change", these_changes([Change.make("company", acme, [to("name", "Acme")]), Change.make("person", new_id(), [to("given", "Åsa"), to("company", acme)])]))?
+            assert refusal(rut, "change", these_changes([Change.make("task", new_id(), [to("title", "4")]), about_it(mine, acme)?])) == "forbidden: Your role may not change Companies."
             // The account is not theirs to change either, and all the same it hears of what they do with its people.
-            let task = new_id()?
-            let person = uuid(Db.ask(sql"SELECT id FROM person WHERE given = 'Åsa'")?)?
-            let _ = tried(rut, "change", these([Change.make("task", task, [to("title", "5")]), about_it(task, person)?]))?
+            let task = new_id()
+            let person = uuid(Db.ask(sql"SELECT r.uid FROM person p JOIN record r ON r.id = p.id WHERE p.given = 'Åsa'")?)?
+            let _ = tried(rut, "change", these_changes([Change.make("task", task, [to("title", "5")]), about_it(task, person)?]))?
             assert subjects(rut, task)? == "Åsa|Acme"
         }
     }
@@ -187,14 +187,14 @@ priv fn told_of(by: Actor, record: Id) -> str needs { Db, Vault, Outside } fails
 
 test "the timeline tells who did what, joins what belongs together, names what is linked and is silent of what the reader may not see" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let (sven, tove, rut, olga) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, hired("Rut", ["recruiter"])?, olga()?)
             let g = a_group(sven)?
-            for name in ["Åsa Ek", "Åsa Öst"] { let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("family", name.split(" ")[1])])]))? }
-            let _ = tried(tove, "change", these([Change.to("person", g.asa, [to("company", g.elsewhere), to("title", "Mate")])]))?
-            let _ = tried(tove, "change", these([Change.to("person", g.asa, [to("title", "")])]))?
-            let note = new_id()?
-            let _ = tried(sven, "change", these([Change.make("note", note, [to("body", "Met"), to("sort", "call"), to("happened", "2026-03-05T10:00:00Z")]), about_it(note, g.asa)?]))?
+            for name in ["Åsa Ek", "Åsa Öst"] { let _ = tried(sven, "change", these_changes([Change.to("person", g.asa, [to("family", name.split(" ")[1])])]))? }
+            let _ = tried(tove, "change", these_changes([Change.to("person", g.asa, [to("company", g.elsewhere), to("title", "Mate")])]))?
+            let _ = tried(tove, "change", these_changes([Change.to("person", g.asa, [to("title", "")])]))?
+            let note = new_id()
+            let _ = tried(sven, "change", these_changes([Change.make("note", note, [to("body", "Met"), to("sort", "call"), to("happened", "2026-03-05T10:00:00Z")]), about_it(note, g.asa)?]))?
             assert told_of(sven, g.asa)? == "Tove changed Åsa Öst: company\nSven changed Åsa Öst: family\nSven made Åsa Öst\nSven linked Met"
             let first = value_at(tried(sven, "timeline", scope.activity.Timeline { record: g.asa })?, "entries.0")
             assert at(first, "fields.0.was.name") == "Low" && at(first, "fields.0.now.name") == "Elsewhere" && at(first, "calls").split(",").len() == 2
@@ -205,17 +205,17 @@ test "the timeline tells who did what, joins what belongs together, names what i
             assert Db.ask(sql"SELECT concat_ws(' ', title, (SELECT name FROM company c WHERE c.id = p.company)) FROM person p WHERE id = ${g.asa}")? == "Low"
             // Whoever sees no notes hears of none, nor of a customer's figure that is closed to them.
             assert told_of(rut, g.asa)? == "Tove changed Åsa Öst: company\nSven changed Åsa Öst: family\nSven made Åsa Öst" || !told_of(rut, g.asa)?.contains("Met")
-            let _ = tried(olga, "change", these([Change.to("company", g.elsewhere, [to("revenue", Money { amount: std.json.decode<std.json.Number>("5")?, currency: "SEK" })])]))?
+            let _ = tried(olga, "change", these_changes([Change.to("company", g.elsewhere, [to("revenue", Money { amount: std.json.decode<std.json.Number>("5")?, currency: "SEK" })])]))?
             assert told_of(olga, g.elsewhere)?.contains("revenue") && !told_of(sven, g.elsewhere)?.contains("revenue")
             // What a night with the books has worked out is on the page, and only what it means for the customer is told.
             let _ = as_scope([Change.to("company", g.elsewhere, [to("last_invoice", "2026-03-04"), to("customer", "current")])])?
             let night = told_of(olga, g.elsewhere)?
             assert night.contains("customer") && !night.contains("last_invoice")
             // What came to concern recruitment is not told at the customer that it was taken off.
-            let talk = new_id()?
-            let _ = tried(sven, "change", these([Change.make("note", talk, [to("body", "She wants to leave")]), about_it(talk, g.deal)?]))?
+            let talk = new_id()
+            let _ = tried(sven, "change", these_changes([Change.make("note", talk, [to("body", "She wants to leave")]), about_it(talk, g.deal)?]))?
             assert told_of(sven, g.top)?.contains("She wants to leave")
-            let _ = tried(sven, "change", these([Change.to("deal", g.deal, [to("sort", "recruitment")])]))?
+            let _ = tried(sven, "change", these_changes([Change.to("deal", g.deal, [to("sort", "recruitment")])]))?
             assert !told_of(sven, g.top)?.contains("leave") && told_of(sven, g.deal)?.contains("She wants to leave")
         }
     }

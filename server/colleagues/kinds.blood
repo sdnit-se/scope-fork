@@ -1,0 +1,16 @@
+/// The roles and what they may do. It is a part of the area, which is still to come over to the new ground.
+namespace scope.colleagues
+
+pub fn kinds(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.role("owner", "Owner", false)
+    b.role("admin", "Administrator", false)
+    b.role("seller", "Seller", false)
+    b.role("recruiter", "Recruiter", false)
+    // Whoever has just come in, until somebody has given them a role that sees something.
+    b.role("newcomer", "Newcomer", false)
+    // Given to people by name, beside their other role. The star of `owner` and `admin` covers operations too, so one that is for this
+    // role alone asks whether the caller holds it.
+    b.role("confidential", "Confidential recruitment", false)
+    for role in ["owner", "admin"] { b.right(role, "*", "see make change trash erase do", opens: "*") }
+    for role in ["seller", "recruiter"] { b.right(role, "member", "see") }
+}

@@ -3,13 +3,6 @@
 namespace scope
 
 priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
-    // The areas whose work the old program still does, and when `move` last went through what it copies of theirs. In a company that never had
-    // an old program nothing stands here.
-    b.once("resting", "CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
-    b.once("naming", "CREATE TABLE naming (key text NOT NULL)")
-    b.once("naming.word", "ALTER TABLE naming ADD word text")
-    b.once("call.tried", "CREATE INDEX call_tried ON call (id) WHERE steps IS NOT NULL AND tries > 0")
-
     b.kind("kind", "Kinds", single: "Kind", whose: "nobody")
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
@@ -24,10 +17,8 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("stays", "Why it stays when they are erased", .Text, program: true)
 
     // Where a person stands in what is kept.
-    b.once("personal", PERSONAL)
+    b.view("personal", PERSONAL)
 
-    // An older program cannot read a field of a type that it does not know, so it steps aside. Each release that has new types says so here.
-    b.once("types phone phones web", "", breaks: true)
     b.kind("field", "Fields", single: "Field", whose: "nobody")
     b.field("kind", "Kind", .Text, needed: true, fixed: true)
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
@@ -42,17 +33,17 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("shown", "How it is shown", .Data)
     b.field("formula", "Worked out from", .Text, program: true)
     b.field("reads", "Fields it reads", .Choices, program: true)
-    b.field("one", "No two alike", .Flag)
-    b.field("closed", "Hidden until opened", .Flag)
-    b.field("needed", "Never empty", .Flag)
-    b.field("fixed", "Never rewritten", .Flag)
-    b.field("program", "Filled in by Scope", .Flag, program: true)
-    b.field("searched", "Found by search", .Flag)
+    b.field("one", "No two alike", .Flag, given: "no")
+    b.field("closed", "Hidden until opened", .Flag, given: "yes")
+    b.field("needed", "Never empty", .Flag, given: "no")
+    b.field("fixed", "Never rewritten", .Flag, given: "no")
+    b.field("program", "Filled in by Scope", .Flag, program: true, given: "no")
+    b.field("searched", "Found by search", .Flag, given: "no")
 
     b.kind("role", "Roles", single: "Role", label: "words", whose: "nobody")
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
-    b.field("program", "Only for Scope", .Flag, program: true)
+    b.field("program", "Only for Scope", .Flag, program: true, given: "no")
 
     b.kind("rights", "Rights", single: "Right", label: "kind", whose: "nobody")
     b.field("role", "Role", .Text, needed: true, fixed: true)
@@ -64,18 +55,19 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.kind("member", "Colleagues", single: "Colleague", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family", shown: "as=name")
+    b.field("name", "Name", .Text, formula: CALLED, reads: "given family", shown: "as=name")
+    b.called("member", "given family")
     b.field("email", "E-mail", .Email, one: true, needed: true, searched: true)
     b.field("zone", "Time zone", .Text)
     b.field("left_at", "Left", .Time)
-    b.rule("a-zone-that-exists", ["member", "setting"], ["zone", "value"], zones_exist, checks: true)?
-    b.rule("a-country-that-exists", ["setting"], ["value"], country_exists, checks: true)?
+    b.rule("a-zone-that-exists", ["member", "setting"], ["zone", "value"], zone_is_one, checks: true)?
+    b.rule("a-country-that-exists", ["setting"], ["value"], country_is_one, checks: true)?
     b.rule("a-setting-of-its-type", ["setting"], ["value"], setting_fits, checks: true)?
 
     b.kind("holds", "Roles held", single: "Role held", label: "role", whose: "member")
     b.field("member", "Colleague", .Link, to: "member", needed: true, fixed: true)
     b.field("role", "Role", .Text, needed: true, fixed: true)
-    b.once("holds.once", "ALTER TABLE holds ADD FOREIGN KEY (role) REFERENCES role (name); CREATE UNIQUE INDEX \"holds.once\" ON holds (member, role) WHERE trashed_at IS NULL; COMMENT ON INDEX \"holds.once\" IS 'They have that role already.'")
+    b.unique("holds", "member role", "They have that role already.")
 
     // A session, a key or an agent that was let in. Only the hash is kept. With a member it acts for them, and a role then narrows it.
     b.kind("pass", "Ways in", single: "Way in", mine: "member", whose: "member")
@@ -84,9 +76,10 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("member", "Colleague", .Link, to: "member", fixed: true, program: true)
     b.field("role", "Role", .Text, program: true)
     b.field("ends_at", "Ends", .Time)
-    // One of a colleague that has not been used for a month opens nothing any more, and an agent's after two.
-    b.field("used_at", "Last used", .Time, program: true)
-    b.once("pass.member", "ALTER TABLE pass DROP CONSTRAINT pass_member_fkey, ADD FOREIGN KEY (member) REFERENCES member ON DELETE CASCADE, ADD FOREIGN KEY (role) REFERENCES role (name)")
+    b.index("pass", "member")
+    // One of a colleague that has not been used for a month opens nothing any more, and an agent's after two. When something was last used is no change of it.
+    b.works_out("pass_used", "at TEXT NOT NULL", "When a way in was last used")
+    b.field("used_at", "Last used", .Time, formula: "SELECT u.at FROM pass_used u WHERE u.id = t.id", reads: "ends_at")
 
     // Everything that a company fills in and that belongs to no record of its own. A secret one is sealed. One that comes with a
     // release says what it holds.
@@ -96,6 +89,8 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("type", "Holds", .Text, fixed: true, program: true)
     b.field("value", "Value", .Data)
     b.field("secret", "Secret value", .Secret)
+    b.role("scope", "Scope itself", true)
+    b.right("scope", "*", "see make change trash erase do", opens: "*")
     b.bring("setting", "zone", [to("name", "zone"), to("words", "Where the company is, which decides when a night begins"), to("type", Holds.Text), to("value", "UTC")])
     b.setting("country", "Which country the company is in, as two letters such as SE. A phone number without a country is read as one of its own", .Text)
     b.setting("company", "What the company is called", .Text)
@@ -105,13 +100,14 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.kind("about", "What it is about", single: "Link", label: "id", on: "target item")
     b.field("item", "Item", .Any, needed: true)
     b.field("target", "Is about", .Any, needed: true)
-    b.once("about.once", "CREATE UNIQUE INDEX \"about.once\" ON about (item, target) WHERE trashed_at IS NULL; COMMENT ON INDEX \"about.once\" IS 'That is linked already.'")
+    b.unique("about", "item target", "That is linked already.")
+    b.index("about", "target item")
 
-    // The database itself will not let go of a record that is held.
+    // A record that is held cannot be erased by anybody.
     b.kind("hold", "Legal holds", single: "Legal hold", label: "why", on: "held", whose: "held", stays: "It holds until somebody lifts it, and nothing that it holds can be erased.")
     b.field("held", "Record", .Any, needed: true, fixed: true)
     b.field("why", "Why", .Text, needed: true)
-    b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")
+    b.index("hold", "held")
 
     b.reads("find", "Rows of one kind that fit a test, in an order.", find)?
     b.reads("beside", "Where a record stands in a list: how many there are, and which ones come before and after it.", beside)?
@@ -136,16 +132,16 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
 /// The fields that hold somebody's address, those that lead to a person and those that hold words, theirs or about them, in every kind that is
 /// not nobody's. One that a company adds to such a kind is here as well.
 priv const PERSONAL: str = """
-    CREATE VIEW personal AS SELECT k.name AS kind, k.whose, k."on", f.name AS field, f.type, CASE WHEN f.type IN ('email', 'emails', 'phone', 'phones') THEN 'address' WHEN f.type = 'link' THEN 'link' ELSE 'words' END AS holds
-      FROM kind k JOIN field f ON f.kind = k.name
-      WHERE k.whose IS DISTINCT FROM 'nobody' AND f.formula IS NULL AND (f.type IN ('email', 'emails', 'phone', 'phones', 'text', 'prose', 'data', 'secret') OR f.type = 'link' AND f.links = 'person')
+    SELECT k.name AS kind, k.whose, k."on", f.name AS field, f.type, CASE WHEN f.type IN ('email', 'emails', 'phone', 'phones') THEN 'address' WHEN f.type = 'link' THEN 'link' ELSE 'words' END AS holds
+      FROM kind_all k JOIN field_all f ON f.kind = k.name
+      WHERE k.whose IS NOT 'nobody' AND f.formula IS NULL AND (f.type IN ('email', 'emails', 'phone', 'phones', 'text', 'prose', 'data', 'secret') OR f.type = 'link' AND f.links = 'person')
     """
 
-/// The day that it is where the company is, for a formula. `current_date` is the day in Greenwich, an hour or two behind.
-pub const TODAY: str = "(now() AT TIME ZONE coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC'))::date"
+/// The formula of a field that shows what its record is called, where that is made of others. `Book.called` says how.
+pub const CALLED: str = "r.name"
 
-/// The whole name of somebody whose record has a first and a last one, either of which may be missing.
-pub const FULL_NAME: str = "nullif(concat_ws(' ', t.given, t.family), '')"
+/// A value that is text, or nothing.
+pub fn text_of(value: std.json.Value) -> str { if value is .Str(text) { text.clone() } else { "" } }
 
 @derive(std.Json, Ts)
 @std.Json(deny_unknown_fields)
@@ -200,7 +196,7 @@ priv fn undo(ask: Undo) -> Touched needs { Records } fails { Refusal } {
 priv fn kinds(_ask: Nothing) -> Shapes needs { Records } fails { Refusal } {
     let shown: Vec<Kind> = []
     for kind in Records.kinds()? {
-        let fields = [Field { named: .None, formula: .None, ..field.clone() } for field in kind.fields]
+        let fields = [Field { called: "", open: "", formula: .None, ..field.clone() } for field in kind.fields]
         shown.push(Kind { guarded: "", fields, ..kind.clone() })
     }
     // What a way in may do ends with it.
@@ -222,51 +218,64 @@ priv fn me(_ask: Nothing) -> Me needs { Records } {
 /// Somebody must be able to change the rights and what they are about, or nobody ever can again. It is asked the way that every
 /// call is, by what each colleague sees and may do, and each key that was made on the server itself.
 priv fn still_run(_lines: Vec<Done>) needs { Records } fails { Refusal } {
-    let one: Vec<std.json.Value> = known(sql"""
-        WITH somebody AS (SELECT array(SELECT role FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL) AS roles FROM member m WHERE m.left_at IS NULL AND m.trashed_at IS NULL
-          UNION SELECT ARRAY[role] FROM pass WHERE member IS NULL AND made_via = 'by hand' AND trashed_at IS NULL AND coalesce(ends_at > now(), true))
-        SELECT 1 FROM somebody WHERE NOT EXISTS (SELECT FROM unnest('{kind,field,role,rights,holds}'::text[]) k LEFT JOIN sight(roles, NULL) s ON s.kind = k WHERE s.may @> '{see,make,change}' IS NOT TRUE
-          OR EXISTS (SELECT FROM field f WHERE f.kind = k AND f.formula IS NULL AND NOT f.program AND f.name NOT LIKE 'c\\_%' AND f.name <> ALL (s.sets))) LIMIT 1
-        """)?
+    let somebody: Vec<Roles> = known(sql"SELECT (SELECT json_group_array(role) FROM holds h WHERE h.member = m.id) AS roles FROM member m WHERE m.left_at IS NULL")?
+    somebody.append_move(known(sql"SELECT json_array(p.role) AS roles FROM pass p JOIN record r ON r.id = p.id JOIN act a ON a.id = r.made WHERE p.member IS NULL AND a.why = 'by hand' AND (p.ends_at IS NULL OR p.ends_at > :now)")?)
     // Before the first one comes, nobody can be locked out.
-    let anybody: Vec<std.json.Value> = known(sql"SELECT 1 FROM member UNION ALL SELECT 1 FROM pass WHERE member IS NULL LIMIT 1")?
-    if one.is_empty() && !anybody.is_empty() { fail Refusal.new(.Forbidden, "After this nobody could change the rights any more.") }
+    if somebody.is_empty() || somebody.any({ one => Records.runs(one.roles) }) { return }
+    fail Refusal.new(.Forbidden, "After this nobody could change the rights any more.")
 }
 
-@derive(std.Json)
+@derive(std.Json, Row)
+priv struct Roles { roles: Vec<str> }
+
+/// Whether these roles may still change all that says who may do what.
+priv fn runs_all(roles: Vec<str>) -> bool needs { Db } fails { Refusal } {
+    let by = Actor { roles: roles.clone(), ..Actor.nobody("") }
+    for name in ["kind", "field", "role", "rights", "holds"] {
+        let seen = shapes(by, name)?
+        if seen.is_empty() || !["see", "make", "change"].all({ one => seen[0].may.contains(one) }) { return false }
+        for field in whole_shape()?.fields { if field.kind == name && field.formula.is_none() && !field.program && !field.name.starts_with("c_") && !seen[0].fields.any({ one => one.name == field.name && one.sets }) { return false } }
+    }
+    true
+}
+
+@derive(std.Json, Row)
 priv struct Typed { type: Holds, value: std.json.Value }
 
 /// What was written is what the setting holds, or it would only be found out where it is used.
 priv fn setting_fits(lines: Vec<Done>) needs { Records } fails { Refusal } {
     for line in lines {
-        let found: Option<Typed> = known_one(sql"SELECT type, value FROM setting WHERE id = ${line.record} AND type IS NOT NULL AND value IS NOT NULL")?
+        let found: Option<Typed> = known_one(sql"SELECT type, value FROM setting_all WHERE id = ${line.record} AND type IS NOT NULL AND value IS NOT NULL")?
         if found is .Some(one) { let _ = clean(Records.by(), Field.plain("value", "The value", one.type), one.value)? }
     }
 }
 
-@derive(std.Json)
-priv struct ZoneSet { zone: str }
-
-priv fn zones_exist(lines: Vec<Done>) needs { Records } fails { Refusal } {
-    let set: Vec<ZoneSet> = known(sql"SELECT zone FROM member WHERE zone IS NOT NULL UNION SELECT value #>> '{}' FROM setting WHERE name = 'zone' AND value IS NOT NULL")?
-    if set.any({ one => !zone_exists(one.zone) }) { fail Refusal.on(if lines[0].kind == "member" { "zone" } else { "value" }, "There is no such time zone. One is Europe/Stockholm.") }
+priv fn zone_is_one(lines: Vec<Done>) needs { Records } fails { Refusal } {
+    for line in lines {
+        let zone = if line.kind == "member" { line.value("zone") } else if named_setting(line)? == "zone" { line.value("value") } else { "" }
+        if !zone.is_empty() && !zone_exists(zone) { fail Refusal.on(if line.kind == "member" { "zone" } else { "value" }, "There is no such time zone. One is Europe/Stockholm.") }
+    }
 }
 
-priv fn country_exists(_lines: Vec<Done>) needs { Records } fails { Refusal } {
-    let own: Option<Own> = known_one(sql"SELECT own_country() AS country")?
-    if own is .Some(one) && one.country is .Some(letters) && country_of(letters).is_none() { fail Refusal.on("value", "There is no country $letters. Sweden is SE.") }
+priv fn country_is_one(lines: Vec<Done>) needs { Records } fails { Refusal } {
+    for line in lines { if named_setting(line)? == "country" && !line.value("value").is_empty() && country_of(line.value("value")).is_none() { fail Refusal.on("value", "There is no country ${line.value("value")}. Sweden is SE.") } }
 }
+
+@derive(std.Json, Row)
+priv struct Name { name: str }
+
+priv fn named_setting(line: Done) -> str needs { Records } fails { Refusal } { (known_one<Name>(sql"SELECT name FROM setting_all WHERE id = ${line.record}")? ?? Name { name: "" }).name }
 
 /// What a company has filled in, or a refusal that says what is missing.
 pub fn setting<T: std.Json>(name: str) -> T needs { Records } fails { Refusal } {
-    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name AND trashed_at IS NULL")?
+    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name")?
     if found is .Some(one) && one.value is .Some(value) { return decoded(std.json.encode(value))? }
     fail Refusal.new(.Unset, "This is not set up yet: $name.")
 }
 
 /// A secret that a company has filled in, still sealed.
 pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
-    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name AND trashed_at IS NULL")?
+    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name")?
     if found is .Some(one) && one.secret is .Some(sealed) { return Secret { sealed: sealed.clone(), at: "setting.secret:${one.id}" } }
     fail Refusal.new(.Unset, "This is not set up yet: $name.")
 }
@@ -275,13 +284,13 @@ pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
 /// started with. A browser finds it there too.
 pub fn outside(place: str) -> str needs { Records } fails { Refusal } { Records.abroad("https://$place") }
 
-@derive(std.Json)
+@derive(std.Json, Row)
 priv struct Filled { id: Id, words: Option<str>, value: Option<std.json.Value>, secret: Option<str> }
 
 @derive(std.Json, Ts)
 pub struct Jobs { pub jobs: Vec<Job>, pub rests: Vec<str> }
 
-@derive(std.Json, Ts)
+@derive(std.Json, Ts, Row)
 pub struct Job {
     pub id: Id,
     pub does: str,
@@ -294,9 +303,7 @@ pub struct Job {
 }
 
 priv fn jobs_listed(_ask: Nothing) -> Jobs needs { Records } fails { Refusal } {
-    Jobs { jobs: known(sql"""
-        SELECT id, does, state, trouble AS why, tries, due, at FROM job ORDER BY array_position('{unsure,stopped,under way,waiting}', state), at DESC LIMIT 500
-        """)?, rests: ["job"] }
+    Jobs { jobs: Records.jobs()?, rests: ["job"] }
 }
 
 @derive(Copy, std.Json, Ts)
@@ -318,26 +325,22 @@ priv fn tidy(_ask: Nothing) -> Nothing needs { Records } fails { Refusal } {
     Nothing {}
 }
 
-@derive(std.Json)
-priv struct OfType { kind: str, name: str, type: Holds, country: Option<str> }
-
-@derive(std.Json)
-priv struct Stands { id: Id, value: std.json.Value }
-
 /// What cannot be read stays as it is, and so does what another record has already.
 priv fn values_tidied(_ask: Nothing) -> Touched needs { Records } fails { Refusal } {
     Records.acting("tidied")?
     let touched: u64 = 0
-    for one in known<OfType>(sql"SELECT kind, name, type, own_country() AS country FROM field WHERE type IN ('phone', 'phones', 'web') AND formula IS NULL ORDER BY kind, name")? {
-        let (field, column) = (Field { country: one.country.clone(), ..Field.plain(one.name, one.name, one.type) }, sql.ident(one.name))
-        for there in known<Stands>(sql"SELECT id, to_jsonb($column) AS value FROM ${sql.ident(one.kind)} WHERE $column IS NOT NULL")? {
-            let kept = clean(Records.by(), field, there.value, true)? ?? continue
-            if kept == std.json.encode(there.value) { continue }
-            let went = try Records.put([Change.to(one.kind, there.id, [(one.name.clone(), std.json.decode(kept) ?? .Null)])])
-            if went is .Ok(count) { touched += count }
-            // Refused for any other reason, all of the kind would be: the old program has it still.
-            if went is .Err(e) && !(e.code is .Taken) { break }
+    for kind in Records.kinds()? {
+        for field in kind.fields {
+            if !(field.holds is .Phone | .Phones | .Web) || field.reads.is_some() { continue }
+            for there in known<Stands>(sql"SELECT id, ${if field.holds is .Phones { sql.ident(field.name) } else { sql"json_quote(${sql.ident(field.name)})" }} AS value FROM ${sql.ident(kind.name)} WHERE ${sql.ident(field.name)} IS NOT NULL")? {
+                let kept = clean(Records.by(), field, there.value, true)? ?? continue
+                if kept == std.json.encode(there.value) { continue }
+                if (try Records.put([Change.to(kind.name, there.id, [(field.name.clone(), std.json.decode(kept) ?? .Null)])])) is .Ok(count) { touched += count }
+            }
         }
     }
     Touched { touched }
 }
+
+@derive(std.Json, Row)
+priv struct Stands { id: Id, value: std.json.Value }

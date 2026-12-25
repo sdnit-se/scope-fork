@@ -134,9 +134,6 @@ priv fn part_of_number(text: str, country: str) -> Option<str> {
 
 /// The same for whoever is at work here: as the company's own country writes numbers.
 pub fn phone_here(text: str) -> Option<str> needs { Records } fails { Refusal } {
-    let found: Option<Own> = known_one(sql"SELECT own_country() AS country")?
-    phone_number(text, (found ?? fail Refusal.broken()).country ?? "")
+    phone_number(text, setting<Option<str>>("country") ?? .None ?? "")
 }
 
-@derive(std.Json)
-priv struct Own { country: Option<str> }

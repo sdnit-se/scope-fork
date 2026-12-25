@@ -15,6 +15,8 @@ pub shareable service Vault {
     fn seal(text: str, at: str) -> Secret;
     fn open(secret: Secret) -> str fails { Refusal };
     fn hmac(digest: host.Digest, key: [u8], data: [u8]) -> Vec<u8>;
+    /// SHA-256, for what only has to be known again.
+    fn hash(text: str) -> Vec<u8>;
     /// 32 bytes that stand for a text and that nobody can make without the word that Scope was started with. With another word they are others.
     fn sign(text: str) -> Vec<u8>;
     /// The same for ids, which have to stay what they are when the word becomes another. Whoever has the database can make these.
@@ -59,6 +61,7 @@ pub layer Vault.Live(words: Words): Vault needs { host.Crypto, std.sys.Random } 
         fail Refusal.new(.Broken, "${secret.at} was sealed with another key than SCOPE_SECRET.")
     }
     fn hmac(digest: host.Digest, key: [u8], data: [u8]) -> Vec<u8> { host.Crypto.hmac(digest, key, data) }
+    fn hash(text: str) -> Vec<u8> { host.Crypto.digest(.Sha256, text) }
     fn sign(text: str) -> Vec<u8> { host.Crypto.hmac(.Sha256, signs, text) }
     fn name(text: str) -> Vec<u8> { host.Crypto.hmac(.Sha256, naming, text) }
     fn words() -> Vec<str> { if words.before.is_empty() { [known_by(words.word)] } else { [known_by(words.word), known_by(words.before)] } }

@@ -15,8 +15,6 @@ pub struct Actor {
     pub zone: str,
     /// The hash of the pass they came in with.
     @std.Json(omit_empty) pub pass: Option<str> = .None,
-    /// Which five minutes of all time these are, when nobody has written down yet that it is used in them.
-    priv unsaid: Option<u64> = .None,
 }
 
 pub fn Actor.scope() -> Actor { Actor { member: .None, via: .Some("Scope"), roles: ["scope"], narrow: .None, zone: "UTC" } }
@@ -33,62 +31,47 @@ pub fn Actor.lesser(a: Actor) -> Option<str> {
     .Some(a.roles[0].clone())
 }
 
-/// Which zone a colleague is in, or else the company.
-priv const ZONE: str = "coalesce(m.zone, (SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC')"
+/// So many days before a moment.
+priv fn sooner(now: str, days: u64) -> str { start_of("UTC", now, "now", "-$days days") }
 
-/// PostgreSQL does the hashing, with a library that is checked. A session is only its hash here, so a copy of the database
-/// lets nobody in.
-priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } {
-    let by = let_in(sql"encode(sha256(convert_to($token, 'UTF8')), 'hex')")?
-    if by.unsaid is .Some(now) {
-        // This cell tries it once. Where it cannot be written, as while the session is a copy, that would else be asked of every call.
-        let key = "used $now ${by.pass ?? ""}"
-        if Db.recall(key).is_some() { return by }
-        Db.remember(key, "")
-        let _ = (try closed(try {
-            Db.say("BEGIN; SET LOCAL lock_timeout = '100ms'")?
-            stand(Work { by: Actor.scope(), call: uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?, home: "", reach: .Nowhere, rule: .Some("used") })?
-            Db.ask(sql"UPDATE pass SET used_at = now() WHERE hash = ${by.pass}")?
-        }, true)).is_err()
-    }
+/// Which zone a colleague `m` is in, or else the company.
+priv const ZONE: str = "coalesce(m.zone, (SELECT value ->> '$' FROM setting WHERE name = 'zone'), 'UTC')"
+priv const ROLES: str = "(SELECT json_group_array(role) FROM holds h WHERE h.member = m.id)"
+
+/// A session is only its hash here, so a copy of the database lets nobody in.
+priv fn hashed(token: str) -> str needs { Vault } { std.enc.hex_str(Vault.hash(token)) }
+
+priv fn admitted(token: str) -> Actor needs { Db, Vault } fails { Refusal } {
+    let by = let_in(hashed(token))?
+    // One of a colleague that has not been used for a month opens nothing any more, so that is written down, though not at each call.
+    let _ = Db.ask(sql"INSERT INTO pass_used (id, at) SELECT p.id, :now FROM pass p WHERE p.hash = ${by.pass} ON CONFLICT (id) DO UPDATE SET at = excluded.at WHERE at < ${start_of("UTC", Db.now(), "now", "-5 minutes")}")?
     by
 }
 
-priv fn let_in(hash: sql.Query) -> Actor needs { Db } fails { Refusal } {
-    let found: Option<Actor> = first(sql"""
-        SELECT p.member, p.name AS via, CASE WHEN p.member IS NULL THEN ARRAY[p.role] ELSE array(SELECT role FROM holds h WHERE h.member = p.member AND h.trashed_at IS NULL) END AS roles,
-          CASE WHEN p.member IS NOT NULL THEN p.role END AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass,
-          CASE WHEN coalesce(p.used_at < now() - interval '5 minutes', true) THEN floor(extract(epoch FROM now()) / 300)::bigint END AS unsaid
+@derive(std.Json, Row)
+priv struct LetIn { member: Option<Id>, via: Option<str>, roles: Vec<str>, narrow: Option<str>, zone: str, pass: Option<str> }
+
+priv fn Actor.from(one: LetIn) -> Actor { Actor { member: one.member, via: one.via.clone(), roles: one.roles.clone(), narrow: one.narrow.clone(), zone: one.zone.clone(), pass: one.pass.clone() } }
+
+priv fn let_in(hash: str) -> Actor needs { Db } fails { Refusal } {
+    let now = Db.now()
+    let found: Option<LetIn> = first(sql"""
+        SELECT p.member, p.name AS via, iif(p.member IS NULL, json_array(p.role), ${sql.frag(ROLES)}) AS roles, iif(p.member IS NOT NULL, p.role, NULL) AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass
         FROM pass p LEFT JOIN member m ON m.id = p.member
-        WHERE p.hash = $hash AND p.trashed_at IS NULL AND coalesce(p.ends_at > now(), true) AND (p.member IS NULL OR coalesce(p.used_at, p.made_at) > now() - make_interval(days => CASE WHEN p.name IS NULL THEN 30 ELSE 60 END)) AND m.left_at IS NULL AND m.trashed_at IS NULL
+        WHERE p.hash = $hash AND (p.ends_at IS NULL OR p.ends_at > $now) AND (p.member IS NULL OR m.id IS NOT NULL AND m.left_at IS NULL
+          AND coalesce((SELECT u.at FROM pass_used u WHERE u.id = p.id), (SELECT a.at FROM record r JOIN act a ON a.id = r.made WHERE r.id = p.id)) > iif(p.name IS NULL, ${sooner(now, 30)}, ${sooner(now, 60)}))
         """)?
-    found ?? fail Refusal.new(.SignedOut, "You are signed out. Sign in to Scope again.")
+    Actor.from(found ?? fail Refusal.new(.SignedOut, "You are signed out. Sign in to Scope again."))
 }
 
 /// The colleague a job acts for, with the rights they have now and not when they left it.
 priv fn colleague(id: Id, via: str) -> Actor needs { Db } fails { Refusal } {
-    let found: Option<Actor> = first(sql"""
-        SELECT id AS member, $via AS via, array(SELECT role FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL) AS roles, NULL AS narrow, ${sql.frag(ZONE)} AS zone
-        FROM member m WHERE id = $id AND left_at IS NULL AND trashed_at IS NULL
-        """)?
-    found ?? fail Refusal.new(.Forbidden, "The colleague who left this to be done is gone.")
+    let found: Option<LetIn> = first(sql"SELECT m.id AS member, $via AS via, ${sql.frag(ROLES)} AS roles, NULL AS narrow, ${sql.frag(ZONE)} AS zone, NULL AS pass FROM member m WHERE m.id = $id AND m.left_at IS NULL")?
+    Actor.from(found ?? fail Refusal.new(.Forbidden, "The colleague who left this to be done is gone."))
 }
 
-/// The same one as they are now. Whoever has waited for a turn to write may have been let go meanwhile.
+/// The same one as they are now. Whoever has left something to be done may have been let go meanwhile.
 priv fn still(by: Actor, job: bool) -> Actor needs { Db } fails { Refusal } {
-    if by.pass is .Some(hash) { return let_in(sql"$hash")? }
     if job && by.member is .Some(id) { return Actor { narrow: by.narrow.clone(), ..colleague(id, by.via ?? "")? } }
     by.clone()
 }
-
-/// What this caller may see and do, kind by kind, as a table to read from.
-priv fn sight(by: Actor) -> sql.Query needs { Db } fails { Refusal } {
-    let text = remembered("sight ${std.json.encode(Seer { member: .None, ..Seer.of(by) })}", sql"SELECT * FROM sight(${listed(by.roles)}, ${by.narrow})")?
-    sql"(SELECT * FROM json_to_recordset($text::json) AS x (kind text, may text[], sees text[], sets text[]))"
-}
-
-/// All of a caller that decides what they may see.
-@derive(std.Json)
-priv struct Seer { member: Option<Id>, roles: Vec<str>, narrow: Option<str> }
-
-pub fn Seer.of(by: Actor) -> Seer { Seer { member: by.member, roles: by.roles.clone(), narrow: by.narrow.clone() } }

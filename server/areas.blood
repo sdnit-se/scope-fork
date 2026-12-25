@@ -1,0 +1,14 @@
+namespace scope
+
+/// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
+/// own: it names the kinds of record it keeps, what it does, what follows by rule and the doors it answers at. A new one is a folder and a
+/// line here, in the order of the alphabet. What an area can
+/// say is in `base/book.blood`, and what its operations are given in `base/records.blood`. `customers/customers.blood` is one.
+priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
+    b.area("ground", ground)?
+    b.area("activity", scope.activity.area)?
+    b.area("colleagues", scope.colleagues.kinds)?
+    b.area("customers", scope.customers.area)?
+    b.area("mail", scope.mail.kinds)?
+    b.area("recruitment", scope.recruitment.kinds)?
+}

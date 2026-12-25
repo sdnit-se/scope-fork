@@ -1,0 +1,4 @@
+/// Taking back what a call has done.
+namespace scope
+
+priv fn taken_back(_w: Work, _ids: Vec<Id>) -> u64 needs { Db, Vault, Working } fails { Refusal } { fail Refusal.new(.Broken, "Nothing can be taken back yet.") }

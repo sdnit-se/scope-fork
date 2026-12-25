@@ -21,13 +21,16 @@ pub service Records {
     fn erase_all(ids: Vec<Id>) fails { Refusal };
     /// Puts back everything these calls changed, and what followed from it.
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal };
-    /// The bytes of a file, in parts of `PART_OF_FILE`, the last one maybe less. They have the rights of their record and go when it is erased.
-    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal };
-    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal };
 
     /// What the program needs to know, whoever asks: every row of a question, as JSON. `known` and `known_one` read it.
     /// It must not reach an answer unless the caller may see it. The test that looks for leaks calls every operation as every role.
-    fn know(query: sql.Query) -> str fails { Refusal };
+    fn know(read: str, query: sql.Query) -> str fails { Refusal };
+    /// The rows of a table that the book says is worked out, each with its record's id first: what stands there of these records is replaced, and nothing hears of it.
+    fn keep(table: str, columns: Vec<str>, rows: Vec<Vec<sql.Val>>) fails { Refusal };
+    /// What a record is called, for a kind whose name is made in a way of its own.
+    fn name(id: Id, name: str) fails { Refusal };
+    /// The moment that this call happens, as a field of a time takes it.
+    fn now() -> str;
     /// From here on the operation writes as Scope, for a reason that history keeps. Only one that is not open to everybody may.
     fn acting(why: str) fails { Refusal };
     /// From here on it writes only what follows from what it has written as Scope, such as links that lead to another record now. That goes with
@@ -47,6 +50,11 @@ pub service Records {
     fn unsay(ids: Vec<Id>, mails: Option<str>, names: Option<str>, plain: Option<str>) fails { Refusal };
 
     fn by() -> Actor;
+    /// Whether the caller was given this by name.
+    fn may(what: str) -> bool;
+    /// Whether these roles may still change all that says who may do what.
+    fn runs(roles: Vec<str>) -> bool;
+    fn jobs() -> Vec<Job> fails { Refusal };
     /// Where this Scope is, for a link in a letter.
     fn address() -> str;
     /// Where an address outside is found: there, or on the stand that this Scope was started with. `outside` asks it.
@@ -69,22 +77,48 @@ priv service Working {
     fn following(why: str);
     /// How many ids this call has made.
     fn made() -> u64;
+    /// What the call has written so far.
+    fn wrote(line: Done);
+    fn lines() -> Vec<Done>;
+    /// The next `put`: its number, and why it was refused when the call was done before.
+    fn puts() -> (u64, Option<Refusal>);
+    /// That `put` was refused after it had written something, so the call has to be done again, knowing this.
+    fn spoiled(put: u64, why: Refusal);
+    fn again() -> Option<Vec<Unput>>;
 }
+
+/// A `put` that is refused at once when the call is done again.
+@derive(Eq, std.Json)
+priv struct Unput { put: u64, why: Refusal }
 
 pub layer Working.Live(move work: Work): Working {
     let held: std.sync.Mutex<Work> = std.sync.Mutex.new(move work)
+    let done: std.sync.Mutex<Written> = std.sync.Mutex.new(Written {})
 
     fn now() -> Work { held.with({ w => w.clone() }) }
     fn turn(rule: Option<str>, free: bool) { held.with({ mut w => { w.rule = rule.clone(); w.acted = false; w.free = free } }) }
     fn acting(why: str) { held.with({ mut w => { w.acted = w.acted || w.rule.is_none(); w.rule = .Some(why.clone()) } }) }
     fn following(why: str) { held.with({ mut w => { w.acted = false; w.rule = .Some(why.clone()) } }) }
     fn made() -> u64 { held.with({ mut w => { w.made += 1; w.made } }) }
+    fn wrote(line: Done) { done.with({ mut d => d.lines.push(line.clone()) }) }
+    fn lines() -> Vec<Done> { done.with({ d => d.lines.clone() }) }
+    fn puts() -> (u64, Option<Refusal>) {
+        let nr = done.with({ mut d => { d.puts += 1; d.puts } })
+        (nr, held.with({ w => { for one in w.unput { if one.put == nr { return .Some(one.why.clone()) } }; .None } }))
+    }
+    fn spoiled(put: u64, why: Refusal) {
+        let known = held.with({ w => w.unput.clone() })
+        done.with({ mut d => { if d.unput.is_none() { d.unput = .Some(known.clone()) }; if d.unput is .Some(all) { let more = all.clone(); more.push(Unput { put, why: why.clone() }); d.unput = .Some(more) } } })
+    }
+    fn again() -> Option<Vec<Unput>> { done.with({ d => d.unput.clone() }) }
 }
 
-/// Every row the program needs to know, by the names of its columns.
-pub fn known<T: std.Json>(query: sql.Query) -> Vec<T> needs { Records } fails { Refusal } { decoded(Records.know(query)?)? }
+priv struct Written { lines: Vec<Done> = [], puts: u64 = 0, unput: Option<Vec<Unput>> = .None }
 
-pub fn known_one<T: std.Json>(query: sql.Query) -> Option<T> needs { Records } fails { Refusal } {
+/// Every row the program needs to know, by the names of its columns.
+pub fn known<T: Row + std.Json>(query: sql.Query) -> Vec<T> needs { Records } fails { Refusal } { decoded(Records.know(Row.read<T>(), query)?)? }
+
+pub fn known_one<T: Row + std.Json>(query: sql.Query) -> Option<T> needs { Records } fails { Refusal } {
     let found: Vec<T> = known(query)?
     (try found.swap_remove(0)).ok()
 }
@@ -93,13 +127,7 @@ pub fn known_one<T: std.Json>(query: sql.Query) -> Option<T> needs { Records } f
 pub fn later<I: std.Json>(does: str, input: I, why: str, at: Option<str> = .None) needs { Records } fails { Refusal } { Records.leave(does, std.json.encode(input), why, at)? }
 
 /// The moment that this call happens, as a field of a time takes it.
-pub fn moment() -> str needs { Records } fails { Refusal } {
-    let found: Option<Moment> = known_one(sql"SELECT now() AS now")?
-    (found ?? fail Refusal.broken()).now
-}
-
-@derive(std.Json)
-pub struct Moment { pub now: str }
+pub fn moment() -> str needs { Records } { Records.now() }
 
 /// In a transaction nothing outside is reached. While something is on its way out there is none, so nothing can be read or written, and no lock
 /// is held. And where the book is only read, nothing is done at all.
@@ -121,13 +149,17 @@ priv struct Work {
     free: bool = false,
     made: u64 = 0,
     side: Side = .Within,
+    /// What it is a part of, such as an import in many calls.
+    whole: Option<Id> = .None,
+    /// What was refused when this call was done before, halfway through writing.
+    unput: Vec<Unput> = [],
 }
 
 /// Whose rights count for what is written now.
 priv fn hand(w: Work) -> Actor { if w.rule.is_some() { Actor.scope() } else { w.by.clone() } }
 
-priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails { Refusal } {
-    let call = id ?? uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?
+priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Vault } {
+    let call = id ?? drawn_id()
     Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), leaves: " ${std.text.join([one.name.clone() for one in book.does if !(one.how is .Reads)], " ")} ", rule: .None }
 }
 
@@ -140,13 +172,14 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn search(ask: Search) -> Hits fails { Refusal } { searched(at_home()?.by, ask)? }
     fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(at_home()?.by, ask)? }
     fn kinds() -> Vec<Kind> fails { Refusal } { shapes(at_home()?.by)? }
-    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { let w = at_home()?; if changes.is_empty() { 0 } else { apart({ => try written(w, changes) })? } }
+    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { let w = at_home()?; if changes.is_empty() { 0 } else { apart(w, changes)? } }
     fn erase(id: Id) fails { Refusal } { erased(at_home()?, [id])? }
     fn erase_all(ids: Vec<Id>) fails { Refusal } { erased(at_home()?, ids)? }
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(at_home()?, calls)? }
-    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(at_home()?, id, part, bytes)? }
-    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(at_home()?), id, part)? }
-    fn know(query: sql.Query) -> str fails { Refusal } { let _ = at_home()?; looked_up(query)? }
+    fn know(read: str, query: sql.Query) -> str fails { Refusal } { let _ = at_home()?; Db.ask(sql"SELECT json_group_array(${sql.frag(read)}) FROM ($query) x")? }
+    fn keep(table: str, columns: Vec<str>, rows: Vec<Vec<sql.Val>>) fails { Refusal } { let _ = at_home()?; worked_out(table, columns, rows)? }
+    fn name(id: Id, name: str) fails { Refusal } { let _ = at_home()?; let _ = Db.ask(sql"UPDATE record SET name = ${if name.is_empty() { sql"NULL" } else { sql"$name" }} WHERE uid = ${"$id"}")? }
+    fn now() -> str { Db.now() }
     fn acting(why: str) fails { Refusal } {
         if !at_home()?.free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
         Working.acting(why)
@@ -159,6 +192,9 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn job(id: Id, again: bool) fails { Refusal } { let _ = at_home()?; job_turned(id, again)? }
     fn forget() fails { Refusal } { let _ = at_home()?; calls_forgotten()?; texts_joined()? }
     fn unsay(ids: Vec<Id>, mails: Option<str>, names: Option<str>, plain: Option<str>) fails { Refusal } { let _ = at_home()?; unsaid(ids, mails, names, plain)? }
+    fn runs(roles: Vec<str>) -> bool { runs_all(roles) ?? false }
+    fn jobs() -> Vec<Job> fails { Refusal } { let _ = at_home()?; jobs_listed_now()? }
+    fn may(what: str) -> bool { may(Working.now().by, what) ?? false }
     fn by() -> Actor { let w = Working.now(); if w.side is .Within { w.by } else { Actor.scope() } }
     fn address() -> str { let w = Working.now(); if w.side is .Within { w.home } else { "" } }
     fn abroad(url: str) -> str { let w = Working.now(); if w.side is .Within { w.reach.of(url) } else { "" } }
@@ -185,56 +221,46 @@ priv fn on_its_way_out() needs { Working } fails { Refusal } { if !(Working.now(
 /// Nobody's work, for reading the book.
 priv fn reading(home: str, reach: Reach) -> Work { Work { by: Actor.scope(), call: Id { uuid: std.Uuid.nil() }, home: home.clone(), reach: reach.clone(), rule: .None, side: .Reading } }
 
-/// Does something whole or not at all, so that an operation may go on after a refusal that it expected.
-priv fn apart<T>(work: () -> Result<T, Refusal> from {}, looks: bool = false) -> T needs { Db } fails { Refusal } {
-    Db.say(if looks { "SAVEPOINT apart; SET LOCAL transaction_read_only = on" } else { "SAVEPOINT apart" })?
-    let done = work()
-    Db.say(if done.is_ok() { "RELEASE apart" } else { "ROLLBACK TO apart; RELEASE apart" })?
-    match move done {
-        .Ok(value) => value,
-        .Err(e) => fail e.clone(),
+/// Writes all of it or nothing, so that an operation may go on after a refusal that it expected. There is no way to take back a part of what a call has written, so when
+/// that part has begun, the call is done again from the beginning, and then this `put` is refused at once. One thread, one clock and ids that count make the second run the
+/// same as the first.
+priv fn apart(w: Work, changes: Vec<Change>) -> u64 needs { Db, Vault, Working } fails { Refusal } {
+    let (nr, before) = Working.puts()
+    if before is .Some(why) { fail why }
+    let from = Db.writes()
+    written(w, changes) catch { e => { if Db.writes() != from { Working.spoiled(nr, e) }; fail e.clone() } }
+}
+
+/// Replaces what a table that is worked out says of these records.
+priv fn worked_out(table: str, columns: Vec<str>, rows: Vec<Vec<sql.Val>>) needs { Db } fails { Refusal } {
+    if Db.ask(sql"SELECT 1 FROM once WHERE name = ${"works out $table"}")?.is_empty() { fail Refusal.new(.Broken, "$table is no table that is worked out.") }
+    for row in rows {
+        let _ = Db.ask(sql"DELETE FROM ${sql.ident(table)} WHERE id = ${row[0]}")?
+        if row.len() > 1 { let _ = Db.ask(sql"INSERT INTO ${sql.ident(table)} (${sql.join_queries([sql.ident(one) for one in columns], ", ")}) VALUES (${sql.join_queries([sql"$one" for one in row], ", ")})")? }
     }
 }
 
-/// A look at the tables where PostgreSQL itself refuses to write, also from inside a function.
-priv fn looked_up(query: sql.Query) -> str needs { Db } fails { Refusal } {
-    apart({ => try Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x") }, true)?
-}
-
-@derive(std.Json)
-priv struct Who { call: Id, by: Option<Id>, via: Option<str>, rule: Option<str>, acted: bool }
-
-/// Tells the database who writes next.
-priv fn stand(w: Work) needs { Db } fails { Refusal } {
-    let who = std.json.encode(Who { call: w.call, by: w.by.member, via: w.by.via.clone(), rule: w.rule.clone(), acted: w.acted })
-    let _ = Db.ask(sql"SELECT set_config('scope.who', $who, true)")?
+priv fn drawn_id() -> Id needs { Vault } {
+    let hex = std.enc.hex_str(Vault.random(16))
+    Id.parse("${hex[..8]}-${hex[8..12]}-4${hex[13..16]}-8${hex[17..20]}-${hex[20..32]}") ?? Id { uuid: std.Uuid.nil() }
 }
 
 /// The kind of a record, when `by` may see that very record.
 priv fn kind_of(by: Actor, id: Id) -> Kind needs { Db } fails { Refusal } {
-    let kind = shape(by, Db.ask(sql"SELECT kind FROM record WHERE id = $id")?) catch { _ => fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
-    if Db.ask(sql"SELECT 1 FROM ${sql.ident(kind.name)} t WHERE t.id = $id AND ${kind.guard()}")?.is_empty() { fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
+    let kind = shape(by, Db.ask(sql"SELECT kind FROM record WHERE uid = ${"$id"}")?) catch { _ => fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
+    if Db.ask(sql"SELECT 1 FROM ${kind.rows()} WHERE t.id = $id AND ${kind.guard()}")?.is_empty() { fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
     kind
-}
-
-priv fn part_kept(w: Work, id: Id, part: u64, bytes: Vec<u8>) needs { Db } fails { Refusal } {
-    kind_of(hand(w), id)?.needs("change")?
-    let _ = Db.ask(sql"INSERT INTO part (record, n, bytes) VALUES ($id, $part, decode(${std.enc.base64_str(bytes, .Standard)}, 'base64')) ON CONFLICT (record, n) DO UPDATE SET bytes = excluded.bytes")?
-}
-
-priv fn part_read(by: Actor, id: Id, part: u64) -> Vec<u8> needs { Db } fails { Refusal } {
-    let _ = kind_of(by, id)?
-    let text = Db.ask(sql"SELECT translate(encode(bytes, 'base64'), E'\\n', '') FROM part WHERE record = $id AND n = $part")?
-    std.enc.base64_decode_vec(text, .Standard) catch { _ => fail Refusal.broken() }
 }
 
 /// For a kind whose rows are somebody's own when `owner` says whose, and everybody's when it is empty: only those with `do` on the kind change
 /// what everybody sees, and who sees it.
 pub fn only_ones_own(kind: str, owner: str, lines: Vec<Done>, sentence: str) needs { Records } fails { Refusal } {
-    let by = Records.by()
-    let shared: Vec<std.json.Value> = known(sql"""
-        SELECT 1 FROM ${sql.ident(kind)} WHERE id = ANY (${listed([std.text.show(one.record) for one in lines])}::uuid[]) AND (${sql.ident(owner)} IS NULL OR id = ANY (${listed([std.text.show(one.record) for one in lines if !one.is_new() && one.touched(owner)])}::uuid[]))
-          AND NOT granted(${listed(by.roles)}, ${by.narrow}, $kind) AND NOT EXISTS (SELECT FROM role WHERE name = ANY (${listed(by.roles)}) AND program) LIMIT 1
-        """)?
+    if Records.may(kind) { return }
+    let (all, given) = ([one.record for one in lines], [one.record for one in lines if !one.is_new() && one.touched(owner)])
+    let shared: Vec<One> = known(sql"SELECT id FROM ${sql.ident("${kind}_all")} WHERE id IN ${these(all)} AND (${sql.ident(owner)} IS NULL OR id IN ${these(given)}) LIMIT 1")?
     if !shared.is_empty() { fail Refusal.new(.Forbidden, sentence) }
 }
+
+/// One id, for a question that asks only for that.
+@derive(Copy, std.Json, Row)
+pub struct One { pub id: Id }

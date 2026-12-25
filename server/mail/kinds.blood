@@ -1,0 +1,7 @@
+/// What a note says of the mail that it is, as far as other areas go by it. It is a part of the area, which is still to come over to the new ground.
+namespace scope.mail
+
+pub fn kinds(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.more("note")
+    b.field("went", "Send status", .Choice, choices: "sending=Sending, sent=Sent, unsure=Nobody knows, not_sent=Not sent", program: true)
+}

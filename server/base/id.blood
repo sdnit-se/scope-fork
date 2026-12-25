@@ -1,17 +1,15 @@
 namespace scope
 
-/// A UUID, checked where it is read, so SQL never sees another shape.
+/// A UUID, checked where it is read, so SQL never sees another shape. This is how a record is known outside.
 @derive(Copy, Eq)
 pub struct Id { priv uuid: std.Uuid }
 
 pub fn Id.parse(text: str) -> Id fails { std.Malformed } { Id { uuid: std.Uuid.parse(text)? } }
 
-impl sql.ToVal for Id {
-    fn to_val(x: Self) -> sql.Val fails { sql.Error } { sql.text(x.uuid.text()) }
-}
-
+/// Inside, a record is a number, which stands beside its UUID in `record` and nowhere else. In a question an id is that number, so whoever writes one joins by numbers and
+/// holds ids. One that may be none is written `${it(id)}`.
 impl sql.Param for Id {
-    fn write_sql(x: Self, mut b: sql.QueryBuilder) { b.push_to_val(x) }
+    fn write_sql(x: Self, mut b: sql.QueryBuilder) { b.push_query(sql"(SELECT id FROM record WHERE uid = ${x.uuid.text()})") }
 }
 
 impl std.Show for Id {

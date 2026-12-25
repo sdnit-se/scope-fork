@@ -20,32 +20,85 @@ pub struct Told {
     @std.Json(omit_empty) pub now: Option<std.json.Value>,
 }
 
-/// History, without the fields `by` may not see, the lines that then say nothing, and the records that are closed to them.
-/// Previews, answers and the history of a record all read it here.
-/// Only the kinds that are in it are looked at any closer, since a question about all of them takes PostgreSQL long to plan. With `EXISTS` it
-/// would find out beforehand which of all records there are somebody may see, for the thousand lines that are told.
+@derive(std.Json, Row)
+priv struct ALine { n: u64, at: str, kind: str, record: i64, id: Id, call: Option<str>, who: Option<str>, via: Option<str>, rule: Option<str>, was: Option<std.json.Value> }
+
+/// Lines of history as they stand, with who wrote them. A rule and a reason of Scope's own are acts beside that of the call.
+priv const LINES: sql.Query = sql"""
+    SELECT c.id AS n, a.at, r.kind, c.record, c.record AS id, coalesce(f.uid, a.uid) AS call, (SELECT m.name FROM record m WHERE m.id = a.by) AS who, a.via, a.why AS rule, c.was
+    FROM change c JOIN act a ON a.id = c.act LEFT JOIN act f ON f.id = a.call JOIN record r ON r.id = c.record
+    """
+
+/// History, without the fields that `by` may not see, the lines that then say nothing, and the records that are closed to them. A line says what stood there before, so what
+/// came instead is found by going back from what stands there now: the lines of each record are read from the last one.
 priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = false) -> Vec<Told> needs { Db } fails { Refusal } {
-    let names = worded_list(Db.ask(sql"SELECT string_agg(DISTINCT c.kind, ' ' ORDER BY c.kind) FROM change c WHERE $which")?)
-    let kinds: Vec<Kind> = []
-    if names.len() > 5 { kinds = shapes(by)?.filter { kind => names.contains(kind.name) } } else { for name in names { kinds.append_move(shapes(by, name)?) } }
-    if kinds.is_empty() { return [] }
-    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN (SELECT true FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in kinds if kind.guarded != "true"]
-    let seen = [Seen { kind: kind.name.clone(), sees: [field.name.clone() for field in kind.fields] } for kind in kinds]
-    for one in mut seen { one.sees.push("erased") }
-    let open = if guards.is_empty() { sql"true" } else { sql"CASE c.kind ${sql.join_queries(guards, " ")} ELSE true END" }
-    rows(sql"""
-        WITH s AS MATERIALIZED (SELECT * FROM json_to_recordset(${std.json.encode(seen)}::json) AS x (kind text, sees text[]))
-        SELECT c.n, c.at, c.kind, c.record AS id, c.call, ${sql.frag(FULL_NAME)} AS who, c.via, c.rule, c.was, c.now FROM (
-          SELECT c.n, c.at, c.kind, c.record, c.call, c.by, c.via, c.rule, c.was IS NULL AS made,
-            (SELECT jsonb_object_agg(key, value) FROM jsonb_each(c.was) WHERE key = ANY (s.sees)) AS was,
-            (SELECT jsonb_object_agg(key, value) FROM jsonb_each(c.now) WHERE key = ANY (s.sees)) AS now
-          FROM change c JOIN s ON s.kind = c.kind WHERE $which AND $open
-        ) c LEFT JOIN member t ON t.id = c.by WHERE made OR was IS NOT NULL ORDER BY n ${sql.frag(if newest { "DESC" } else { "ASC" })} LIMIT $limit
-        """)?
+    let found: Vec<ALine> = rows(sql"$LINES WHERE $which ORDER BY c.id ${sql.frag(if newest { "DESC" } else { "ASC" })} LIMIT $limit")?
+    let (records, kinds): (Vec<i64>, Vec<str>) = ([], [])
+    for one in found { if !records.contains(one.record) { records.push(one.record) }; if !kinds.contains(one.kind) { kinds.push(one.kind.clone()) } }
+    let told: Map<u64, (Option<std.json.Value>, Option<std.json.Value>)> = Map.new()
+    let first = for one in found { break std.num.min(one.n, found[found.len() - 1].n) } else { 0 }
+    for name in kinds {
+        let seen = shapes(by, name)?
+        if seen.is_empty() { continue }
+        let (kind, whole) = (seen[0].clone(), shape_of(name)?)
+        let own = [field.name.clone() for field in whole.fields if !field.common && field.reads.is_none()]
+        let these = "[${std.text.join(["${one}" for one in records], ",")}]"
+        let there: Vec<std.json.Value> = decoded(Db.ask(sql"SELECT json_group_array(json_array(t.id, json(${object_of([(name.clone(), whole.field(name)?.kept_as_json()) for name in own])}), (SELECT a.at FROM act a WHERE a.id = nullif(t.trashed, 0)))) FROM ${kind.rows()} WHERE t.id IN (SELECT value FROM json_each($these)) AND r.kind = $name AND ${kind.guard()}")?)?
+        for row in there {
+            let .List { items } = row else { continue }
+            let (record, state): (i64, Map<str, std.json.Value>) = (items.get(0).as_i64() ?? 0, Map.new())
+            for field in own { state.insert(field.clone(), items.get(1).get(field) ?? .Null) }
+            state.insert("trashed_at", items.get(2).clone())
+            for line in rows<Before>(sql"SELECT id AS n, was FROM change WHERE record = $record AND id >= $first ORDER BY id DESC")? {
+                let (was, now) = (std.json.object(), std.json.object())
+                let names = if line.was is .Some(before) { keys_of(before) } else { [one.clone() for one in state.keys_view()] }
+                for field in names {
+                    let after = state.lookup(field) ?? .Null
+                    let sees = kind.fields.any({ one => one.name == field })
+                    if line.was is .Some(before) {
+                        let held = before.get(field) ?? .Null
+                        if sees { was.push(field, held); now.push(field, after) }
+                        state.insert(field.clone(), held)
+                    } else if sees && !(after is .Null) { now.push(field, after) }
+                }
+                if line.was.is_none() || now.keys.len() > 0 { told.insert(line.n, (if line.was.is_some() { .Some(was.finish()) } else { .None }, .Some(now.finish()))) }
+            }
+        }
+    }
+    let out: Vec<Told> = []
+    for one in found {
+        let (was, now) = told.lookup(one.n) ?? continue
+        out.push(Told { n: one.n, at: one.at.clone(), kind: one.kind.clone(), id: one.id, call: if one.call is .Some(id) { .Some(uuid(id)?) } else { .None }, who: one.who.clone(), via: one.via.clone(), rule: one.rule.clone(), was, now })
+    }
+    out
 }
 
-@derive(std.Json)
-priv struct Seen { kind: str, sees: Vec<str> }
+@derive(std.Json, Row)
+priv struct Before { n: u64, was: Option<std.json.Value> }
+
+/// What this call has written, as far as `by` may see it.
+priv fn just_written(w: Work, by: Actor, all: Vec<Done>) -> Vec<Told> needs { Db } fails { Refusal } {
+    let who = if by.member is .Some(id) { Db.ask(sql"SELECT name FROM record WHERE uid = ${"$id"}")? } else { "" }
+    let (out, kinds): (Vec<Told>, Vec<Kind>) = ([], [])
+    for line in all {
+        if out.len() == 1_000 { break }
+        let at = kinds.find_index({ kind => kind.name == line.kind }) ?? { let some = shapes(by, line.kind)?; if some.is_empty() { continue }; kinds.push(some[0].clone()); kinds.len() - 1 }
+        let kind: view Kind = kinds[at]
+        if kind.guarded != "true" && !line.touched("erased") && Db.ask(sql"SELECT 1 FROM ${kind.rows()} WHERE t.id = ${line.record} AND ${kind.guard()}")?.is_empty() { continue }
+        // What an erased record was is for the rules that follow, and for nobody else.
+        let (was, now) = (if line.touched("erased") { Option<std.json.Value>.None } else { seen_of(kind, line.was) }, seen_of(kind, line.now))
+        if line.was.is_some() && now.is_none() { continue }
+        out.push(Told { n: line.n, at: Db.now(), kind: line.kind.clone(), id: line.record, call: .Some(w.call), who: some_text(who), via: by.via.clone(), rule: line.rule.clone(), was, now })
+    }
+    out
+}
+
+priv fn seen_of(kind: Kind, values: Option<std.json.Value>) -> Option<std.json.Value> {
+    let .Object { keys, values: all } = values? else { return .None }
+    let out = std.json.object()
+    for i in 0..keys.len() { if keys.get(i) == "erased" || kind.fields.any({ field => field.name == keys.get(i) }) { out.push(keys.get(i), all.get(i).clone()) } }
+    if out.keys.len() == 0 && keys.len() > 0 { .None } else { .Some(out.finish()) }
+}
 
 /// What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too, and the files
 /// on it. With `before`, the thousand lines before that one, the newest first.
@@ -54,134 +107,34 @@ priv struct Seen { kind: str, sees: Vec<str> }
 pub struct Since { @std.Json(omit_empty) pub after: Option<u64> = .None, @std.Json(omit_empty) pub before: Option<u64> = .None, @std.Json(omit_empty) pub record: Option<Id> = .None, pub around: bool = false }
 
 priv fn recalled(by: Actor, ask: Since) -> Vec<Told> needs { Db } fails { Refusal } {
-    // Of some records PostgreSQL is to begin with those. It takes any span of history for a short one, and would read all of it.
-    let at = if ask.record.is_some() { sql"c.n + 0" } else { sql"c.n" }
-    let which: Vec<sql.Query> = [sql"$at > ${ask.after ?? 0}"]
-    if ask.before is .Some(n) { which.push(sql"$at < $n") }
+    let which: Vec<sql.Query> = [sql"c.id > ${ask.after ?? 0}"]
+    if ask.before is .Some(n) { which.push(sql"c.id < $n") }
     if ask.record is .Some(id) {
-        // Only through links that they see, or somebody could ask round a record that is closed to them.
-        let about = shapes(by, "about")?
-        let through = if about.is_empty() { sql"false" } else { about[0].guard() }
-        // What concerns recruitment and was therefore taken off a customer is not told there either.
-        let all: Vec<str> = if !ask.around { ["$id"] } else {
-            worded_list(Db.ask(sql"""
-                SELECT string_agg(o.id::text, ' ') FROM (SELECT $id::uuid AS id) it CROSS JOIN LATERAL (SELECT it.id UNION SELECT unnest(ARRAY[t.id, t.item]) FROM about t
-                  WHERE t.target = it.id AND $through AND (t.trashed_at IS NULL OR NOT EXISTS (SELECT FROM apart x WHERE x.item = t.item)) ${sql.frag(Db.ask(ON_IT)?)}) o
-                """)?)
+        if !ask.around { which.push(sql"c.record = $id") } else {
+            // Only through links that they see, or somebody could ask round a record that is closed to them. What concerns recruitment and was therefore taken off a
+            // customer is not told there either.
+            let (about, others): (Vec<Kind>, Vec<sql.Query>) = (shapes(by, "about")?, [sql"SELECT $id"])
+            if !about.is_empty() {
+                let through = sql"FROM ${about[0].rows()} WHERE t.target = $id AND ${about[0].guard()} AND (t.trashed = 0 OR t.item NOT IN (SELECT item FROM apart))"
+                others.push(sql"SELECT t.id $through")
+                others.push(sql"SELECT t.item $through")
+            }
+            // The records of each kind that are on this one, such as its files.
+            for kind in whole_shape()?.kinds { if kind.on().len() == 1 { others.push(sql"SELECT y.id FROM ${sql.ident("${kind.name}_all")} y WHERE y.${sql.ident(kind.on()[0])} = $id") } }
+            let all: Vec<sql.Query> = [sql"c.record IN ($one)" for one in others]
+            which.push(sql.or_all(all))
         }
-        which.push(sql"c.record = ANY (${listed(all)}::uuid[])")
     }
     lines(by, sql.and_all(which), 1_000, ask.before.is_some())?
 }
 
-/// The records of each kind that are on one, such as its files.
-priv const ON_IT: sql.Query = sql"SELECT coalesce(string_agg(format('UNION SELECT y.id FROM %I y WHERE y.%I = it.id', k.name, k.\"on\"), ' '), '') FROM kind k WHERE k.\"on\" IS NOT NULL AND k.name <> 'about'"
-
-@derive(std.Json)
-priv struct Back { n: u64, kind: str, record: Id, made: bool, was: std.json.Value, field: Option<str>, secret: Option<str>, erased: bool, rule: Option<str>, acted: bool, rooted: bool, own: bool }
-
-/// Puts back every value a call changed, what followed by rule included, newest first. The id may be that of an import in
-/// many calls. It refuses when one of those values is another one since or somebody else has written there, or when some of it has left
-/// Scope, and it needs the rights to make every change that was made. What followed by rule goes with what it followed from, and what Scope
-/// has filled in on a new record since, such as a logo, goes with that.
-priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } {
-    let asked = listed(["$id" for id in ids])
-    let calls = sql"(array(SELECT id FROM unnest($asked::uuid[]) id UNION SELECT id FROM call WHERE cause = ANY ($asked::uuid[]) AND NOT EXISTS (SELECT FROM change WHERE call = cause)))"
-    let done = Db.ask(sql"""
-        SELECT CASE WHEN EXISTS (SELECT FROM call WHERE id = ANY ($calls) AND began IS NOT NULL) THEN 'This has left Scope, so it cannot be taken back.'
-          WHEN EXISTS (SELECT FROM call WHERE cause = ANY ($calls) AND id <> ALL ($calls) AND (began IS NOT NULL OR answer IS NOT NULL OR in_hand(id))) THEN 'Something has been done because of this and cannot be taken back by itself.' END
-        """)?
-    if !done.is_empty() { fail Refusal.new(.Moved, done) }
-    let back: Vec<Back> = rows(sql"""
-        SELECT c.n, c.kind, c.record, c.was IS NULL AS made, coalesce(c.was, '{}') AS was, c.rule, c.acted, coalesce(c.by = ${w.by.member}, false) AS own, coalesce(c.now ? 'erased', false) AS erased,
-          EXISTS (SELECT FROM change x WHERE x.call = c.call AND (x.rule IS NULL OR x.acted)) AS rooted,
-          (SELECT k FROM (SELECT k, (array_agg(x.now -> k ORDER BY x.n DESC))[1] AS value, bool_or(x.by IS DISTINCT FROM c.by AND x.by IS DISTINCT FROM ${w.by.member}::uuid) AS others
-              FROM change x, jsonb_object_keys(x.now) k WHERE x.record = c.record AND x.n > c.n AND (x.call IS NULL OR x.call <> ALL ($calls)) AND (c.was IS NULL OR c.was ? k)
-                AND NOT (c.was IS NULL AND (x.by IS NULL OR x.by = c.by) AND EXISTS (SELECT FROM field f WHERE f.kind = c.kind AND f.name = k AND f.program))
-                AND NOT EXISTS (SELECT FROM change y WHERE y.record = c.record AND y.n > c.n AND y.n < x.n AND y.call = ANY ($calls) AND y.now ? k) GROUP BY k) l
-            WHERE others OR value <> coalesce(c.now -> k, 'null') LIMIT 1) AS field,
-          (SELECT f.words FROM field f WHERE f.kind = c.kind AND f.type = 'secret' AND c.was ? f.name LIMIT 1) AS secret
-        FROM change c WHERE c.call = ANY ($calls) ORDER BY c.n DESC
-        """)?
-    if back.is_empty() { fail Refusal.new(.Unknown, "There is nothing to take back, or it was text that was saved more than a week ago.") }
-    if back.any({ one => one.rule == .Some(RELEASED) }) { fail Refusal.new(.Forbidden, "That came with a release of Scope, so it is not taken back.") }
-    let trusted = may(w.by, "undo")?
-    let shapes: Vec<Kind> = []
-    // The records of each kind that have to be open to whoever takes them back.
-    let open: Vec<Vec<str>> = []
-    for one in back {
-        if one.field is .Some(name) {
-            // Whether something is in the trash is no field, so it has no words of its own.
-            let words = Db.ask(sql"SELECT words FROM field WHERE kind = ${one.kind} AND name = $name")?
-            fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(name, if words.is_empty() { "Somebody has deleted or restored it since." } else { "Somebody has changed $words since." }) }
-        }
-        if one.secret is .Some(words) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.new(.Moved, "$words is secret, so the old one is gone.") } }
-        if one.erased { fail Refusal { record: .Some(one.record), ..Refusal.new(.Moved, "What was erased cannot be brought back.") } }
-        if one.rule.is_none() || one.acted || !one.rooted {
-            let at = returnable(w.by, one, trusted, mut shapes)?
-            while open.len() <= at { open.push([]) }
-            // What Scope changed for them in somebody's private row, such as a view that went by a choice that is no more, it changes back.
-            if !(one.acted && (one.own || trusted)) { open[at].push("${one.record}") }
-        }
-    }
-    for i in 0..open.len() {
-        let hidden = Db.ask(sql"SELECT 1 FROM unnest(${listed(open[i])}::uuid[]) o (id) WHERE NOT EXISTS (SELECT FROM ${sql.ident(shapes[i].name)} t WHERE t.id = o.id AND ${shapes[i].guard()}) LIMIT 1")?
-        if !hidden.is_empty() { fail Refusal.new(.Unknown, "A record in it is gone, or closed to you.") }
-    }
-    Db.shaped("")
-    stand(w)?
-    let _ = Db.ask(sql"UPDATE call SET due = NULL, answer = '{}', trouble = 'Taken back.' WHERE cause = ANY ($calls) AND answer IS NULL")?
-    // What was done alike to many is taken back in one statement. The order stays, since a record may have been written twice.
-    let at: u64 = 0
-    while at < back.len() {
-        let (first, names): (view Back, Vec<str>) = (back[at], keys_of(back[at].was))
-        let these: Set<str> = Set.new()
-        let was: Vec<str> = []
-        while at < back.len() && back[at].kind == first.kind && back[at].made == first.made && keys_of(back[at].was) == names && these.insert("${back[at].record}") {
-            was.push("{\"id\":\"${back[at].record}\",\"was\":${std.json.encode(back[at].was)}}")
-            at += 1
-        }
-        let (table, all) = (sql.ident(first.kind), "[${std.text.join(was, ",")}]")
-        let columns = sql.join_queries([sql.ident(name) for name in names], ", ")
-        let set = if first.made { sql"trashed_at = now()" } else { sql"($columns) = (SELECT $columns FROM jsonb_populate_record(NULL::$table, o.was))" }
-        let _ = Db.ask(sql"UPDATE $table t SET $set FROM jsonb_to_recordset($all::jsonb) o (id uuid, was jsonb) WHERE t.id = o.id")?
-    }
-    // Only now, since the choice may have come back with the records that had it.
-    let gone: Option<Unoffered> = first(sql"""
-        SELECT c.record, f.name, f.words, v AS choice FROM change c JOIN field f ON f.kind = c.kind AND f.type IN ('choice', 'choices') AND jsonb_typeof(f.choices) = 'array' AND c.was -> f.name <> 'null'
-          CROSS JOIN LATERAL jsonb_array_elements_text(CASE jsonb_typeof(c.was -> f.name) WHEN 'array' THEN c.was -> f.name ELSE jsonb_build_array(c.was -> f.name) END) v
-        WHERE c.call = ANY ($calls) AND NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o ->> 'is' = v) LIMIT 1
-        """)?
-    if gone is .Some(one) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(one.name, "${one.words} was ${one.choice}, which is no longer among its choices.") } }
-    back.len()
-}
-
-@derive(std.Json)
-priv struct Unoffered { record: Id, name: str, words: str, choice: str }
-
-/// Whether `by` could have made this change, so that they may take it back, as far as its fields say. It gives the place of its kind in
-/// `shapes`, since the records are looked at together.
-/// What only Scope fills in is taken back by the one who had it done, or by a role that was given `undo` by name.
-priv fn returnable(by: Actor, one: Back, trusted: bool, mut shapes: Vec<Kind>) -> u64 needs { Db } fails { Refusal } {
-    let at = shapes.find_index({ kind => kind.name == one.kind }) ?? { shapes.push(shape(by, one.kind)?); shapes.len() - 1 }
-    let kind: view Kind = shapes[at]
-    if one.made { kind.needs("trash")? }
-    for key in keys_of(one.was) {
-        if key == "trashed_at" { kind.needs("trash")?; continue }
-        kind.needs("change")?
-        let field = kind.field(key)?
-        if !field.sets && !(one.acted && (one.own || trusted)) { fail Refusal { code: .Forbidden, ..Refusal.on(key, "${field.words} is filled in by Scope or closed to your role.") } }
-    }
-    at
-}
-
+/// What a line has changed, by name.
 priv fn keys_of(value: std.json.Value) -> Vec<str> {
     let .Object { keys, .. } = value else { return [] }
     [keys.get(i).clone() for i in 0..keys.len()]
 }
 
 /// A line of history as it was just written, for a rule.
-@derive(std.Json)
 pub struct Done { pub n: u64, pub kind: str, pub record: Id, pub was: Option<std.json.Value>, pub now: Option<std.json.Value>, pub rule: Option<str> }
 
 /// Whether the record is new.

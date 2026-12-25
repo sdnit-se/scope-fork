@@ -4,7 +4,7 @@ namespace scope
 /// The key that ids are made with. It comes from the first word that this database was started with and stays with the database, in the open:
 /// whoever has that needs to guess no id.
 priv fn naming_key(word: str, before: str) -> str needs { Db, host.Crypto } fails { Refusal } {
-    let kept = if Db.ask(sql"SELECT to_regclass('naming')")?.is_empty() { "" } else { Db.ask(sql"SELECT key FROM naming")? }
+    let kept = if Db.ask(sql"SELECT 1 FROM sqlite_master WHERE name = 'naming'")?.is_empty() { "" } else { Db.ask(sql"SELECT key FROM naming")? }
     if kept.is_empty() { std.enc.hex_str(key_for(if before.is_empty() { word } else { before }, NAMES)) } else { kept }
 }
 
@@ -13,50 +13,35 @@ priv fn naming_key(word: str, before: str) -> str needs { Db, host.Crypto } fail
 /// sealed may stay shut.
 priv fn settled_with(book: Book, key: str) needs { Db, Vault, std.Log } fails { Refusal } {
     settle(book)?
-    closed(try {
-        Db.say(WRITE)?
-        let words = Vault.words()
-        // Until now nobody has written down which word it is, and then it was the one before when there is one.
-        let _ = Db.ask(sql"INSERT INTO naming (key) SELECT $key WHERE NOT EXISTS (SELECT FROM naming)")?
-        let _ = Db.ask(sql"UPDATE naming SET word = ${words[words.len() - 1]} WHERE word IS NULL")?
-        let sealed = Db.ask(sql"SELECT word FROM naming")?
-        if sealed != words[0] {
-            if words.contains(sealed) { sealed_again()? } else if book.reach is .World { fail Refusal.new(.Invalid, "It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE.") }
-            let _ = Db.ask(sql"UPDATE naming SET word = ${words[0]}")?
-        }
-    }, true)?
+    let words = Vault.words()
+    let _ = Db.ask(sql"INSERT INTO naming (key, word) SELECT $key, ${words[0]} WHERE NOT EXISTS (SELECT 1 FROM naming)")?
+    let sealed = Db.ask(sql"SELECT word FROM naming")?
+    if sealed == words[0] { return }
+    if words.contains(sealed) { sealed_again()? } else if book.reach is .World { fail Refusal.new(.Invalid, "It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE.") }
+    let _ = Db.ask(sql"UPDATE naming SET word = ${words[0]}")?
 }
 
-@derive(std.Json)
-priv struct Sealed { kind: str, name: str }
-
-@derive(std.Json)
-priv struct SealedOne { id: Id, sealed: str }
+@derive(std.Json, Row)
+priv struct SealedOne { id: Id, nr: i64, sealed: str }
 
 /// Everything that stands sealed in a field, some at a time, since a letter can be large. It says nothing new about anybody, so history does
 /// not hear of it.
 priv fn sealed_again() needs { Db, Vault, std.Log } fails { Refusal } {
     let (count, lost): (u64, u64) = (0, 0)
-    for field in rows<Sealed>(sql"SELECT kind, name FROM field WHERE type = 'secret' AND formula IS NULL")? {
-        let (table, column) = (sql.ident(field.kind), sql.ident(field.name))
-        // Only those that are on now, since one that `move` has turned off has to stay so.
-        let wears = worded_list(Db.ask(sql"SELECT string_agg(tgname, ' ') FROM pg_trigger WHERE tgrelid = to_regclass(quote_ident(${field.kind})) AND NOT tgisinternal AND tgenabled <> 'D'")?)
-        patient(all_triggers(field.kind, wears, "DISABLE"))?
-        let last = Id { uuid: std.Uuid.nil() }
+    for field in whole_shape()?.fields {
+        if !(field.holds is .Secret) || field.formula.is_some() { continue }
+        let (table, column, last) = (sql.ident(if field.beside.is_empty() { "${field.kind}_all" } else { field.beside.clone() }), sql.ident(field.name), 0i64)
         loop {
-            let there: Vec<SealedOne> = rows(sql"SELECT id, $column AS sealed FROM $table WHERE $column IS NOT NULL AND id > $last ORDER BY id LIMIT 20")?
+            let there: Vec<SealedOne> = rows(sql"SELECT id, id AS nr, $column AS sealed FROM $table WHERE $column IS NOT NULL AND id > $last ORDER BY id LIMIT 20")?
             if there.is_empty() { break }
             for one in there {
-                last = one.id
+                last = one.nr
                 let secret = Secret { sealed: one.sealed.clone(), at: "${field.kind}.${field.name}:${one.id}" }
                 let text = Vault.open(secret) catch { Refusal { .. } => { lost += 1; continue } }
-                let _ = Db.ask(sql"UPDATE $table SET $column = ${Vault.seal(text, secret.at).sealed} WHERE id = ${one.id}")?
+                let _ = Db.ask(sql"UPDATE $table SET $column = ${Vault.seal(text, secret.at).sealed} WHERE id = ${one.nr}")?
                 count += 1
             }
         }
-        patient(all_triggers(field.kind, wears, "ENABLE"))?
     }
     std.Log.info("sealed again", [.Uint("count", count), .Uint("lost", lost)])
 }
-
-priv fn all_triggers(kind: str, names: Vec<str>, turn: str) -> str { std.text.join(["ALTER TABLE \"$kind\" $turn TRIGGER \"$one\"" for one in names], "; ") }

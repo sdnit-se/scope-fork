@@ -1,0 +1,106 @@
+/// How a struct is read from the database. SQLite writes all rows as one text in JSON, which is three times as quick on its way to us as cell by
+/// cell, and the struct says how each of its fields stands in it: `@derive(std.Json, scope.Row)`. What SQLite has no word for is said here once: yes and
+/// no, lists and other JSON, and an `Id`, which is a number inside and the UUID in `record.uid` outside.
+namespace scope
+
+@deriver(scope.derive_row, attr_owner: std.Json)
+pub trait Row {
+    /// What gives the struct as JSON, in SQL, for a row called `x`.
+    fn read() -> str;
+}
+
+/// Eight fields and more would do, but the documentation of Cloudflare allows 32 arguments for a function.
+priv const PAIRS: u64 = 16
+
+/// How a value of this type is read, in SQL.
+priv fn read_as(s: std.meta.Schema, ty: std.meta.Ty, at: str) -> str {
+    for around in ["std.Option"] { if std.meta.instance_item(s, ty, around) is .Some(inner) { return read_as(s, inner, at) } }
+    if std.meta.instance_item(s, ty, "std.Vec") is .Some(inner) {
+        return if type_name(s, inner) == "scope.Id" { "(SELECT json_group_array(r.uid) FROM json_each($at) j JOIN record r ON r.id = j.value)" } else { "json($at)" }
+    }
+    match s.types[ty.id] {
+        .Bool => "json(CASE $at WHEN 0 THEN 'false' WHEN 1 THEN 'true' END)",
+        .Named { def, .. } => match type_name(s, ty) {
+            "scope.Id" => "(SELECT uid FROM record WHERE id = $at)",
+            "std.json.Number" => at.clone(),
+            _ => if std.meta.def_info(s, def).shape is .Struct { .. } || type_name(s, ty) == "std.json.Value" { "json($at)" } else { at.clone() },
+        },
+        _ => at.clone(),
+    }
+}
+
+priv fn type_name(s: std.meta.Schema, ty: std.meta.Ty) -> str {
+    match s.types[ty.id] {
+        .Named { def, .. } => std.meta.def_info(s, def).path.clone(),
+        _ => "",
+    }
+}
+
+@budget(max_steps: 2000000)
+pub fn derive_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let .Struct { fields, .. } = info.shape else { fail std.meta.Refused { field: "", reason: "a row is a struct" } }
+    let pairs: Vec<str> = []
+    for f in fields {
+        let name = std.meta.attr_str(f.attrs, "rename", f.name)?
+        let at = "x.\"$name\""
+        pairs.push("'$name', ${if std.meta.attr_bool(f.attrs, "raw")? { "json($at)" } else { read_as(s, f.ty, at) }}")
+    }
+    let parts: Vec<str> = []
+    let from: u64 = 0
+    while from < pairs.len() {
+        parts.push("json_object(${std.text.join(pairs.slice(from, std.num.min(from + PAIRS, pairs.len())), ", ")})")
+        from += PAIRS
+    }
+    let whole = parts[0].clone()
+    for i in 1..parts.len() { whole = "json_patch($whole, ${parts[i]})" }
+    let b = std.meta.builder(s)
+    let text = std.meta.str_lit(mut b, whole)
+    std.meta.emit(b, [std.meta.ImplFn { name: "read", overflow: .Default, body: text }])
+}
+
+/// Every row of `query`, by the names of its columns.
+priv fn rows<T: Row + std.Json>(query: sql.Query) -> Vec<T> needs { Db } fails { Refusal } { decoded(Db.ask(sql"SELECT json_group_array(${sql.frag(Row.read<T>())}) FROM ($query) x")?)? }
+
+priv fn first<T: Row + std.Json>(query: sql.Query) -> Option<T> needs { Db } fails { Refusal } {
+    let found: Vec<T> = rows(query)?
+    (try found.swap_remove(0)).ok()
+}
+
+/// What the program itself wrote or asked the database to write.
+pub fn decoded<T: std.Json>(text: str) -> T fails { Refusal } {
+    std.json.decode(text) catch { e => fail Refusal.new(.Broken, "This program cannot read what it was given: ${e.format()}") }
+}
+
+// ── Values in a question ──
+
+/// Texts to look a value up in: `kind IN ${listed(kinds)}`. However many there are, it is one value.
+pub fn listed(texts: Vec<str>) -> sql.Query { sql"(SELECT value FROM json_each(${std.json.encode(texts)}))" }
+
+/// The same for records: `t.company IN ${these(ids)}`.
+pub fn these(ids: Vec<Id>) -> sql.Query { sql"(SELECT id FROM record WHERE uid IN (SELECT value FROM json_each(${std.json.encode(ids)})))" }
+
+/// A record that may be none: `t.owner IS ${it(by.member)}`.
+pub fn it(id: Option<Id>) -> sql.Query { if id is .Some(one) { sql"$one" } else { sql"NULL" } }
+
+/// Whether a list of values, as a field of choices or addresses keeps it, has this one in it.
+pub fn holds(list: sql.Query, value: str) -> sql.Query { sql"instr($list, ${std.json.encode(value)}) > 0" }
+
+/// Whether it has one of them.
+pub fn holds_any(list: sql.Query, values: Vec<str>) -> sql.Query { if values.is_empty() { sql"false" } else { sql"(${sql.join_queries([holds(list, value) for value in values], " OR ")})" } }
+
+/// The key by which texts stand in order as Swedes expect it, small and large letters alike: å, ä and ö after z, and é as e. An index on the very same words
+/// makes a list quick, so this never changes without its indexes.
+pub fn sorted_as(text: sql.Query) -> sql.Query {
+    let out = sql"lower(trim($text))"
+    for (letter, stands) in SWEDISH { out = sql"replace($out, ${sql.frag("'$letter'")}, ${sql.frag("'$stands'")})" }
+    out
+}
+priv const SWEDISH: [(str, str); 14] = [("Å", "{"), ("å", "{"), ("Ä", "|"), ("ä", "|"), ("Æ", "|"), ("æ", "|"), ("Ö", "}"), ("ö", "}"), ("Ø", "}"), ("ø", "}"), ("É", "e"), ("é", "e"), ("Ü", "y"), ("ü", "y")]
+
+/// The same as `sorted_as` makes of a text, for one that is looked for.
+pub fn sort_key(text: str) -> str {
+    let out = text.trim().lower()
+    for (letter, stands) in SWEDISH { out = out.replace(letter, stands) }
+    out
+}

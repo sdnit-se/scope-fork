@@ -29,6 +29,7 @@ priv fn begun() -> Standing needs { host.Database, host.Crypto, host.Web, std.sy
 
 priv fn brought_up(memory: view std.sync.Mutex<Memory>, word: str, home: str) -> (Book, Words) needs { host.Database, host.Crypto, host.Web, std.sys.Clock, std.sys.Random, std.Log } fails { Refusal } {
     provide { Db.Hosted(memory) } {
+        Db.begins([])
         let words = Words { names: naming_key(word, "")?, word: word.clone() }
         provide { Vault.Live(words), Outside.Hosted(.World) } {
             settled_with(whole_book(home)?, words.names)?
@@ -88,41 +89,6 @@ priv fn named_there(door: str, path: str) -> Option<Vec<str>> {
         if wants[i].starts_with("{") { names.push(has[i].clone()) } else if wants[i] != has[i] { return .None }
     }
     if has.len() == wants.len() { .Some(names) } else { .None }
-}
-
-/// One question after the other goes to the host, and what it says goes on.
-pub layer Db.Hosted(memory: std.sync.Mutex<Memory>): Db needs { host.Database, std.Log } {
-    fn ask(query: sql.Query) -> str fails { Refusal } {
-        let (text, values) = query.build(.Sqlite) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
-        (host.Database.text(text, values) catch { e => fail not_done(e) }) ?? ""
-    }
-    fn say(text: str) fails { Refusal } { 
-        // The errand is the transaction, and whoever carries this program begins and ends it.
-        if text.starts_with("BEGIN") || text.starts_with("SAVEPOINT") || text.starts_with("RELEASE") || text is "COMMIT" | "ROLLBACK" { return }
-        let _ = host.Database.text(text, []) catch { e => fail not_done(e) }
-    }
-    fn hurry(_soon: bool) {}
-    fn withheld() -> bool { false }
-    fn leave() {}
-    fn alive() -> bool { true }
-    fn refresh() {}
-    fn listens() -> bool { true }
-    fn heard() -> Option<str> { .None }
-    fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
-    fn remember(key: str, text: str) { memory.with({ mut k => keep(mut k, key, text) }) }
-    fn makes_room() -> bool { memory.with({ mut k => make_room(mut k) }) }
-    fn shaped(version: str) { memory.with({ mut k => reshaped(mut k, version) }) }
-}
-
-priv fn not_done(e: host.Refused) -> Refusal needs { std.Log } {
-    match e.why {
-        .Alike => Refusal { code: .Taken, sentence: e.said.clone(), constraint: .Some(e.said.clone()) },
-        .Link | .Rule => Refusal { code: .Invalid, sentence: e.said.clone(), constraint: .Some(e.said.clone()) },
-        .Empty => Refusal.on(e.said, "${e.said} cannot be empty."),
-        .Told => Refusal.new(.Invalid, e.said),
-        .TooMuch => Refusal.new(.Invalid, "That is too much at once. Ask for less at a time."),
-        .Wrong => logged("the database refused", e.said),
-    }
 }
 
 pub layer Outside.Hosted(reach: Reach): Outside needs { host.Web, std.Log } {

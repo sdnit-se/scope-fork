@@ -13,7 +13,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("title", "Title", .Text, searched: true)
     b.field("body", "Body", .Prose, searched: true)
     b.field("blocks", "Text as the editor keeps it", .Prose)
-    b.field("owner", "Assignee", .Link, to: "member")
+    b.field("owner", "Assignee", .Link, to: "member", given: "me")
     b.field("due", "Due date", .Time)
     b.field("state", "Status", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
     b.goes_by("task.state", "todo done", "Reminders and the inbox go by it.")
@@ -24,64 +24,98 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 
     b.kind("note", "Notes", single: "Note", label: "title", whose: "about")
     b.field("heading", "Title somebody wrote", .Text, searched: true)
-    b.field("body", "Body", .Prose, searched: true)
-    b.field("blocks", "Text as the editor keeps it", .Prose)
-    b.field("title", "Title", .Text, formula: TITLE, reads: "heading body", shown: "through=heading", says: "The first line of the text until somebody writes a title.")
+    b.field("body", "Body", .Prose, searched: true, beside: "text")
+    b.field("blocks", "Text as the editor keeps it", .Prose, beside: "text")
+    b.field("title", "Title", .Text, formula: scope.CALLED, reads: "heading body", shown: "through=heading", says: "The first line of the text until somebody writes a title.")
     b.field("sort", "Activity type", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=Mail")
     b.field("happened", "Occurred at", .Time)
-    b.field("at", "When", .Time, formula: "coalesce(t.happened, t.made_at)", reads: "happened made_at", says: "When it happened, or else when it was written.")
+    b.field("at", "When", .Time, formula: "coalesce(t.happened, (SELECT a.at FROM act a WHERE a.id = r.made))", reads: "happened made_at", says: "When it happened, or else when it was written.")
     b.field("about", "Relations", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "HubSpot ID", .Text, program: true)
     b.field("origin_owner", "HubSpot owner", .Text, program: true)
 
+
     b.reads("timeline", "What has happened with a record: who, when, from what to what, and what was linked to it and taken off.", timeline)?
 
-    b.once("first line", FIRST_LINE)
-    b.once("notes in order", IN_ORDER)
-    b.once("dated", DATED)
+    b.index("note", "happened")
+    b.view("dated", DATED)
     b.rule("a-link-needs-the-right-to-change", ["about"], [], may_be_linked)?
     b.rule("on-the-account", ["about"], [], on_the_account)?
     b.rule("recruitment-stays-off-accounts", ["about", "person", "deal", "application"], ["item", "target", "trashed_at", "candidate", "known_as", "sort", "person"], off_the_accounts)?
     b.rule("done-when-it-is-ticked", ["task"], ["state"], ticked)?
+    b.rule("a-note-is-called-by-its-title-or-its-first-line", ["note"], ["heading", "body"], titled, checks: true)?
     b.rule("the-editor-starts-from-the-text", ["note", "task"], ["body"], written_as_text)?
-    b.once("whoever makes a task has it", "ALTER TABLE task ALTER owner SET DEFAULT in_person()")
 }
 
 /// What somebody wrote, or else the first line. A mail is kept as `Email: ` and its subject, and is called by the subject alone, since it says
 /// beside it that it is a mail. One that never left says so first, in the language of those who work here.
-priv const TITLE: str = r"coalesce(nullif(btrim(regexp_replace(regexp_replace(t.heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(t.body))"
+priv fn title(heading: str, body: str) -> str {
+    let said = if (try heading.strip_prefix("Email: ")).ok() is .Some(rest) { rest.clone() } else if (try heading.strip_prefix("Email (not sent): ")).ok() is .Some(rest) { "Inte skickat: $rest" } else { heading.clone() }
+    if said.trim().is_empty() { first_line(body) } else { said.trim().clone() }
+}
+
+@derive(std.Json, scope.Row)
+priv struct Written { id: scope.Id, heading: Option<str>, body: Option<str> }
+
+priv fn titled(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for one in scope.known<Written>(sql"SELECT n.id, n.heading, (SELECT x.body FROM note_text x WHERE x.id = n.id) AS body FROM note_all n WHERE n.id IN ${ids(lines)}")? { scope.Records.name(one.id, title(one.heading ?? "", one.body ?? ""))? }
+}
+
 /// The first line with words in it, without marks and 80 characters at most.
-priv const FIRST_LINE: str = r#"
-    CREATE FUNCTION first_line(body text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-      SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
-        SELECT nr, btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g')) AS line
-          FROM regexp_split_to_table(left(body, 5000), '\n') WITH ORDINALITY y (x, nr)) z WHERE line <> '' ORDER BY nr LIMIT 1 $$
-    "#
-/// There are more notes than anything else. So the lists that people have of them, by title and by when they were made or happened, stand in
-/// order already, and what is looked for in their text is found without reading all of it. The first line is worked out by half: it ends at
-/// the first line that has words. The titles go by the text of `TITLE` as it is here, so when that changes there has to be another index.
-priv const IN_ORDER: str = r#"
-    CREATE OR REPLACE FUNCTION first_line(body text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-      SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
-        SELECT btrim(CASE WHEN x ~ '[][\\*_`#>+0-9-]' THEN regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g') ELSE x END) AS line
-          FROM string_to_table(left(body, 5000), E'\n') x) z WHERE line <> '' LIMIT 1 $$;
-    CREATE EXTENSION IF NOT EXISTS pg_trgm;
-    CREATE INDEX note_text ON note USING gin (lower(body) gin_trgm_ops);
-    CREATE INDEX note_happened ON note (happened DESC NULLS LAST, id);
-    CREATE INDEX note_made ON note (made_at DESC NULLS LAST, id);
-    CREATE INDEX note_title ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu", id);
-    CREATE INDEX note_title_down ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu" DESC NULLS LAST, id)
-    "#
+priv fn first_line(body: str) -> str {
+    for line in body[..body.floor_char_boundary(5_000)].lines() {
+        let text = without_marks(line).trim().clone()
+        if text.is_empty() { continue }
+        if text.char_count() <= 80 { return text }
+        let short: str = ""
+        for c in text.chars() { if short.char_count() < 79 { short.push_char(c) } }
+        return "$short…"
+    }
+    ""
+}
+
+/// A line as somebody reads it: without what makes it a heading, a quote or a point in a list, a link as its words, and nothing bold.
+priv fn without_marks(line: str) -> str {
+    let rest = line.trim().clone()
+    let marks: u64 = 0
+    while marks < rest.len() && rest.byte(marks) == '#' { marks += 1 }
+    if marks > 0 && marks <= 6 && marks < rest.len() && rest.byte(marks) is ' ' | '\t' { rest = rest[marks..].clone() }
+    else if rest.starts_with(">") { rest = rest[1..].clone() }
+    else if rest.len() > 1 && rest.byte(0) is '-' | '*' | '+' && rest.byte(1) is ' ' | '\t' {
+        rest = rest[1..].trim().clone()
+        for box in ["[ ] ", "[x] ", "[X] "] { if rest.starts_with(box) { rest = rest[4..].clone() } }
+    } else {
+        let digits: u64 = 0
+        while digits < rest.len() && std.text.is_ascii_digit(rest.byte(digits)) { digits += 1 }
+        if digits > 0 && digits + 1 < rest.len() && rest.byte(digits) is '.' | ')' && rest.byte(digits + 1) == ' ' { rest = rest[digits + 1..].clone() }
+    }
+    let (out, at): (str, u64) = ("", 0)
+    while at < rest.len() {
+        let c = rest.byte(at)
+        // An escaped mark is the mark itself.
+        if c == '\\' && at + 1 < rest.len() && "\\`*_{}[]()#+.!>|~-".contains(rest[at + 1..at + 2 + (if rest.byte(at + 1) < 128 { 0 } else { rest.len() - at - 2 })]) { out.push(rest[at + 1..at + 2]); at += 2; continue }
+        if rest[at..].starts_with("**") || rest[at..].starts_with("__") { at += 2; continue }
+        if c == '`' { at += 1; continue }
+        let open = if c == '!' && rest[at..].starts_with("![") { at + 1 } else { at }
+        if rest.byte(open) == '[' && (try rest.find_from("](", open)).ok() is .Some(close) && (try rest.find_from(")", close)).ok() is .Some(end) && !rest[open + 1..close].contains("]") { out.push(rest[open + 1..close]); at = end + 1; continue }
+        let next = at + 1
+        while next < rest.len() && !rest.is_char_boundary(next) { next += 1 }
+        out.push(rest[at..next])
+        at = next
+    }
+    out
+}
+
 /// When what a link leads to happened, or nothing: a note when it was, or else when it was written, and a task when it was done. A mail that
 /// never left did not happen.
 priv const DATED: str = """
-    CREATE VIEW dated AS SELECT target, item, coalesce((SELECT coalesce(n.happened, n.made_at) FROM note n WHERE n.id = item AND n.trashed_at IS NULL AND n.went IS DISTINCT FROM 'not_sent'),
-      (SELECT k.finished_at FROM task k WHERE k.id = item AND k.trashed_at IS NULL AND k.state = 'done')) AS at FROM about WHERE trashed_at IS NULL
+    SELECT l.target, l.item, coalesce((SELECT coalesce(n.happened, (SELECT a.at FROM record r JOIN act a ON a.id = r.made WHERE r.id = n.id)) FROM note n WHERE n.id = l.item AND n.went IS NOT 'not_sent'),
+      (SELECT k.finished_at FROM task k WHERE k.id = l.item AND k.state = 'done')) AS at FROM about l
     """
 
-priv fn ids(lines: Vec<scope.Done>) -> sql.Query { sql"${scope.listed([std.text.show(line.record) for line in lines])}::uuid[]" }
+priv fn ids(lines: Vec<scope.Done>) -> sql.Query { scope.these([line.record for line in lines]) }
 
-@derive(std.Json)
+@derive(std.Json, scope.Row)
 priv struct Leads { kind: str }
 
 /// Whoever may not change a customer adds nothing to them either.
@@ -89,15 +123,15 @@ priv fn may_be_linked(lines: Vec<scope.Done>) needs { scope.Records } fails { sc
     let new = lines.filter { line => line.is_new() && line.rule.is_none() }
     if new.is_empty() { return }
     let kinds = scope.Records.kinds()?
-    for one in scope.known<Leads>(sql"SELECT DISTINCT r.kind FROM about a JOIN record r ON r.id = a.target WHERE a.id = ANY (${ids(new)})")? {
+    for one in scope.known<Leads>(sql"SELECT DISTINCT r.kind FROM about a JOIN record r ON r.id = a.target WHERE a.id IN ${ids(new)}")? {
         for kind in kinds { if kind.name == one.kind { kind.needs("change")? } }
     }
 }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, scope.Row)
 priv struct Link { item: scope.Id, target: scope.Id }
 
-@derive(Copy, std.Json)
+@derive(Copy, std.Json, scope.Row)
 priv struct Before { id: scope.Id, target: scope.Id, by_rule: bool }
 
 /// What is written about a contact, a deal or a company below stands on their account too. The link is made with the other one and then
@@ -106,16 +140,15 @@ priv struct Before { id: scope.Id, target: scope.Id, by_rule: bool }
 priv fn on_the_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let new = lines.filter { line => line.is_new() }
     if new.is_empty() { return }
+    let account = sql.frag(scope.customers.account("w.company"))
     let links: Vec<Link> = scope.known(sql"""
-        SELECT DISTINCT a.item, account(w.company) AS target FROM about a JOIN record i ON i.id = a.item AND i.kind IN ('note', 'task')
+        SELECT DISTINCT a.item, $account AS target FROM about a JOIN record i ON i.id = a.item AND i.kind IN ('note', 'task')
           JOIN (SELECT id, company FROM person UNION ALL SELECT id, company FROM deal UNION ALL SELECT id, id FROM company) w ON w.id = a.target AND w.company IS NOT NULL
-        WHERE a.id = ANY (${ids(new)}) AND a.trashed_at IS NULL AND NOT EXISTS (SELECT FROM apart x WHERE x.item = a.item)
-          AND NOT EXISTS (SELECT FROM about o WHERE o.item = a.item AND o.target = account(w.company) AND o.trashed_at IS NULL)
+        WHERE a.id IN ${ids(new)} AND a.item NOT IN (SELECT item FROM apart) AND NOT EXISTS (SELECT 1 FROM about o WHERE o.item = a.item AND o.target = $account)
         """)?
     if links.is_empty() { return }
     let before: Vec<Before> = scope.known(sql"""
-        SELECT id, target, coalesce((SELECT c.rule IS NOT NULL FROM change c WHERE c.record = a.id AND c.now ? 'trashed_at' ORDER BY c.n DESC LIMIT 1), false) AS by_rule
-        FROM about a WHERE id = ANY (${scope.listed([std.text.show(joining(one)) for one in links])}::uuid[])
+        SELECT t.id, t.target, t.trashed <> 0 AND coalesce((SELECT a.why IS NOT NULL FROM act a WHERE a.id = t.trashed), false) AS by_rule FROM about_all t WHERE t.id IN ${scope.these([joining(one) for one in links])}
         """)?
     let changes: Vec<scope.Change> = []
     for one in links {
@@ -145,22 +178,21 @@ priv fn joining(link: Link) -> scope.Id {
 /// 09068055-dad4-4e4f-a09e-ccedb8424ece
 priv const ACCOUNT_LINKS: [u8; 16] = [0x09, 0x06, 0x80, 0x55, 0xda, 0xd4, 0x4e, 0x4f, 0xa0, 0x9e, 0xcc, 0xed, 0xb8, 0x42, 0x4e, 0xce]
 
-@derive(Copy, std.Json)
-priv struct Of { id: scope.Id }
-
 /// As soon as a note or a task concerns recruitment, what it says is nobody's business at the customer. It works backwards too: a contact who
 /// becomes a candidate takes earlier notes off the accounts. Only links that Scope made go, and they do not come again by themselves.
 priv fn off_the_accounts(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    let links: Vec<Of> = scope.known(sql"""
-        WITH item AS (SELECT item FROM about WHERE id = ANY (${ids(lines)}) UNION SELECT item FROM about WHERE target = ANY (array(SELECT unnest(${ids(lines)}) UNION SELECT person FROM application WHERE id = ANY (${ids(lines)}))))
-        SELECT a.id FROM item JOIN about a USING (item) JOIN company c ON c.id = a.target WHERE a.made_via = 'on-the-account' AND a.trashed_at IS NULL AND EXISTS (SELECT FROM apart x WHERE x.item = a.item)
+    let links: Vec<scope.One> = scope.known(sql"""
+        WITH these AS MATERIALIZED (SELECT id FROM ${ids(lines)}),
+          item AS (SELECT item FROM about_all WHERE id IN these UNION SELECT item FROM about_all WHERE target IN (SELECT id FROM these UNION SELECT person FROM application_all WHERE id IN these))
+        SELECT a.id FROM about a JOIN company c ON c.id = a.target JOIN record r ON r.id = a.id JOIN act m ON m.id = r.made
+        WHERE a.item IN (SELECT item FROM item) AND m.why = 'on-the-account' AND a.item IN (SELECT item FROM apart)
         """)?
     let _ = scope.Records.put([scope.Change { kind: "about", id: .Some(link.id), trash: .Some(true) } for link in links])?
 }
 
 /// When a task was finished is when somebody ticked it, whatever is corrected in it afterwards.
 priv fn ticked(tasks: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    let now = scope.moment()?
+    let now = scope.moment()
     let changes: Vec<scope.Change> = []
     for task in tasks {
         let done = task.value("state") == "done"

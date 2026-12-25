@@ -1,0 +1,37 @@
+/// The kinds of recruitment that other areas lean on, and who counts as a candidate. It is a part of the area, which is still to come over to the new ground.
+namespace scope.recruitment
+
+pub fn kinds(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for kind in ["opening", "application"] {
+        b.right("recruiter", kind, "see make change")
+        b.right("seller", kind, "see make change trash erase")
+    }
+    b.kind("opening", "Jobs", single: "Job", whose: "nobody")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("company", "Company", .Link, to: "company")
+    b.field("owner", "Owner", .Link, to: "member")
+    b.field("state", "Status", .Choice, choices: "draft=Draft, open=Open now, closed=Closed")
+    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "opening"), reads: "application.opening")
+    b.field("place", "Place", .Number, given: "first")
+
+    b.kind("application", "Applications", single: "Application", whose: "person")
+    b.field("name", "Name", .Text)
+    b.field("person", "Person", .Link, to: "person")
+    b.field("opening", "Job", .Link, to: "opening")
+    b.field("stage", "Stage", .Choice, choices: "application=Application, interview=Interview 1, second_interview=Interview 2, technical_interview=Technical interview, reference=References, offer=Offer, on_hold=On hold, hired=Hired, lost=Lost")
+    b.field("place", "Place", .Number, given: "first")
+    b.field("owner", "Owner", .Link, to: "member")
+
+    b.more("person")
+    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "person"), reads: "application.person")
+    b.field("candidate", "Candidate status", .Choice, choices: "warm_up=To warm up, not_ready=Not ready, hot_lead=Hot lead, disqualified=Disqualified")
+    // Where candidates come from is a company's own, so it has no choices until somebody gives it some.
+    b.field("came_from", "How did the candidate come in? (recruitment)", .Choice)
+    b.goes_by("person.known_as", "recruitment", "It is what makes somebody a candidate, whom no mailing is sold to.")
+
+    // Who is a candidate, for everybody who has to know, such as `WHERE p.id NOT IN (SELECT id FROM candidate)`: what is written about one never comes to a company, and no mailing
+    // is sold to them. How somebody came in does not make them one, and an application counts in the trash too. A note or a task is `apart` when it is linked to a candidate, to a
+    // deal about recruitment, or to anything else than people, companies and deals.
+    b.view("candidate", "SELECT id FROM person WHERE candidate IS NOT NULL OR instr(known_as, '\"recruitment\"') > 0 UNION SELECT person FROM application_all WHERE person IS NOT NULL")
+    b.view("apart", "SELECT a.item FROM about a JOIN record r ON r.id = a.target WHERE r.kind NOT IN ('company', 'person', 'deal') OR r.kind = 'person' AND r.id IN (SELECT id FROM candidate) OR r.kind = 'deal' AND r.id IN (SELECT id FROM deal WHERE sort = 'recruitment')")
+}

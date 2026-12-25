@@ -7,13 +7,13 @@ import { kindsState } from '@/records/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import mail from '~/areas/mail';
 import { useWriteTo } from '~/areas/mail/useWriteTo';
-import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
 const beside = jest.fn();
 jest.mock('@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel', () => ({
   useOpenRoutedPageInSidePanel: () => ({ openRoutedPageInSidePanel: beside }),
 }));
-jest.mock('~/utils/openUrlInNewTab', () => ({ openUrlInNewTab: jest.fn() }));
+/** The addresses of the links that are followed. */
+const opened = jest.fn();
 
 const ADDRESS = 'kim+news@boats.example.test';
 const write = async (person: object[], way: object[]) => {
@@ -27,6 +27,11 @@ const note = kind('note', [field('name')]);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      opened(this.href);
+    });
   jotaiStore.set(kindsState, [note]);
 });
 
@@ -38,7 +43,7 @@ it('writes beside the list to somebody we know, from a Gmail that may send', asy
       path: '/mail/write/kim?to=kim%2Bnews%40boats.example.test',
     }),
   );
-  expect(openUrlInNewTab).not.toHaveBeenCalled();
+  expect(opened).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -49,7 +54,7 @@ it.each([
   async (_, person, way) => {
     await write(person, way);
 
-    expect(openUrlInNewTab).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
+    expect(opened).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
     expect(beside).not.toHaveBeenCalled();
   },
 );
@@ -60,7 +65,7 @@ it('leaves it to that also when the server says no', async () => {
     .mockRejectedValue(new Refused({ code: 'forbidden', sentence: 'No.' }));
   await renderHook(useWriteTo).result.current(ADDRESS);
 
-  expect(openUrlInNewTab).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
+  expect(opened).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
 });
 
 it('begins no mail here for whoever may not keep one as a note', async () => {
@@ -74,5 +79,5 @@ it('begins no mail here for whoever may not keep one as a note', async () => {
   await write([{ id: 'kim' }], [{ id: 'way' }]);
 
   expect(offered()).toBe(0);
-  expect(openUrlInNewTab).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
+  expect(opened).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
 });

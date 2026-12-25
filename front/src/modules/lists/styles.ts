@@ -161,16 +161,15 @@ export const headClass = css`
     right: ${themeCssVariables.spacing[2]};
   }
 
+  & > button[data-test][data-tested] {
+    color: ${themeCssVariables.color.blue};
+  }
+
   &:hover > button[data-test],
+  & > button[data-test][data-tested],
   & > button[data-test]:focus-visible,
   & > button[data-test][aria-expanded='true'] {
     opacity: 1;
-  }
-
-  @media (hover: none) {
-    & > button[data-test]:not([aria-expanded='true']) {
-      display: none;
-    }
   }
 `;
 

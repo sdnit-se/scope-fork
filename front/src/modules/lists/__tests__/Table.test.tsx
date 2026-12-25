@@ -138,6 +138,8 @@ it('sorts by the column whose name is pressed, turns the order with the next pre
   await waitFor(() => expect(asked.at(-1)?.where).toEqual({ field: 'name', has: 'boat' }));
   await userEvent.keyboard('{Enter}');
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
+  expect(screen.getByLabelText('Filtrera på name')).toHaveAttribute('data-tested');
+  expect(screen.getByLabelText('Filtrera på closes')).not.toHaveAttribute('data-tested');
   await userEvent.click(screen.getByTitle('name'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });

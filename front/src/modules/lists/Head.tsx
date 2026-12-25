@@ -47,7 +47,7 @@ const Name = ({ field }: { field: Field }) => {
       <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
         <Dropdown.Trigger
           render={
-            <LightIconButton size="sm" emphasis="subtle" data-test aria-label={t`Filter by ${fieldLabel}`}>
+            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={at >= 0 || undefined} aria-label={t`Filter by ${fieldLabel}`}>
               <IconFilter />
             </LightIconButton>
           }

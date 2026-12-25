@@ -120,6 +120,8 @@ priv fn part_of_number(text: str, country: str) -> Option<str> {
     let home = country_of(country)
     let (digits, far) = digits_in(text, home)?
     if far {
+        // As in an hour, 10:00.
+        if digits.is_empty() { return .None }
         let codes = with_code_of(digits)
         if codes.is_empty() { return .Some("+$digits") }
         let rest = digits[codes[0].code.len()..].clone()

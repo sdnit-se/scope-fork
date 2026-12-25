@@ -282,6 +282,14 @@
     const [doc, { name, content }] = [editor.doc, copy.write];
 
     editor.change(doc.kind === 'design' ? ('page' in content ? { ...doc, name, content } : doc) : 'page' in content ? doc : { ...doc, name, content }, undefined, { layer: 'page' });
+
+    // A text that no longer has room here was not taken, and this is the only one there is of it.
+    if (editor.said) {
+      choosing = false;
+
+      return say(editor.said.words);
+    }
+
     discard(copy);
   }
 

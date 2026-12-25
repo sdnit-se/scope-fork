@@ -242,10 +242,17 @@ priv fn Office.goes_on(mut o: Office) needs { Db, Vault, Outside, std.Log } fail
     } else if what < 17 {
         // What was done lately is taken back more often, since less has been built on it.
         let back = std.num.min(o.dice.throw(o.done.len()), o.dice.throw(o.done.len()))
-        let (_, call) = o.done[o.done.len() - 1 - back].clone()
+        let (whose, call) = o.done[o.done.len() - 1 - back].clone()
         let id = call.id ?? fail Refusal.broken()
-        let built_on = Db.ask(sql"SELECT 1 FROM change c, jsonb_object_keys(c.now) k JOIN change x ON x.now ? k WHERE c.call = $id AND x.record = c.record AND x.n > c.n AND x.call IS DISTINCT FROM $id LIMIT 1")? == "1"
+        // Whether something that it wrote is another value now, or somebody else has written there since. Of what it made that goes for every field.
+        let (first, me) = (o.people[whose].member, o.people[who].member)
+        let built_on = Db.ask(sql"""
+            WITH wrote AS (SELECT record, k, now -> k AS value, call, by, n FROM change, jsonb_object_keys(now) k), mine AS (SELECT DISTINCT ON (record, k) * FROM wrote WHERE call = $id ORDER BY record, k, n DESC)
+            SELECT 1 FROM wrote w LEFT JOIN mine m USING (record, k) WHERE (m.n IS NOT NULL OR record IN (SELECT record FROM change WHERE call = $id AND was IS NULL)) AND w.call IS DISTINCT FROM $id AND w.n > coalesce(m.n, 0)
+              AND (w.by IS DISTINCT FROM $first AND w.by IS DISTINCT FROM $me OR w.value <> coalesce(m.value, 'null') AND NOT EXISTS (SELECT FROM wrote l WHERE l.record = w.record AND l.k = w.k AND l.n > w.n)) LIMIT 1
+            """)? == "1"
         let said = o.does(who, "undo", step("undo", Undo { call: id }))?
+        assert built_on || !said.starts_with("moved: Somebody has")
         if said == "done" {
             // Everything that it touched is as it was before.
             let left = Db.ask(sql"""

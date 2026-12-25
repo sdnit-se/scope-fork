@@ -1,11 +1,15 @@
+import { t } from '@lingui/core/macro';
 import { type Field, type Kind, type Linked, type ManyDossier, type Money } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
 import { nameOf, type Row } from '@/records/values';
 import { word } from '~/areas/word';
 
+/** A record, with its confidential text once that has been opened. */
+export type Told = Row & { opened?: string };
+
 /** The records of one kind that have the same end, as the server gives them. */
-export type Part = Omit<ManyDossier['parts'][number], 'rows'> & { rows: Row[] };
+export type Part = Omit<ManyDossier['parts'][number], 'rows'> & { rows: Told[] };
 
 /** What an editor keeps beside the text that it shows. */
 const DOUBLE = ['blocks'];
@@ -41,11 +45,13 @@ export const plain = (field: Field, value: unknown): string => {
 };
 
 /** What a record says, field by field, without what is empty. */
-export const saidIn = (kind: Kind | undefined, row: Row) =>
-  (kind?.fields ?? [])
+export const saidIn = (kind: Kind | undefined, row: Told) => [
+  ...(kind?.fields ?? [])
     .filter(({ name, type }) => type !== 'id' && !DOUBLE.includes(name))
     .map((field) => ({ words: word(field.words), text: plain(field, row[field.name]) }))
-    .filter(({ text }) => text !== '');
+    .filter(({ text }) => text !== ''),
+  ...(row.opened ? [{ words: t`Confidential`, text: row.opened }] : []),
+];
 
 /** Whether a record is nothing but a link between others, so that it has no name and no page of its own. */
 export const isLink = (kind: Kind | undefined) => kind?.label === 'id';

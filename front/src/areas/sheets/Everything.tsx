@@ -37,7 +37,6 @@ export default function Everything() {
         word: (text: string) => text,
         amount: 'Amount',
         currency: 'Currency',
-        radix: '.',
       };
       const manifest: object[] = [];
       const files: { id: string; name: string }[] = [];

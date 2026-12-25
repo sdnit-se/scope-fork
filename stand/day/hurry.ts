@@ -7,7 +7,7 @@
 import type { BrowserContext, Page } from "playwright-core"
 import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
-import { wait } from "./hands.ts"
+import { blind, wait } from "./hands.ts"
 
 const origin = process.env.SCREENS!, named = process.argv.find((one) => one.startsWith("--browser="))?.slice(10)
 if (!process.env.IN_HURRY) {
@@ -42,16 +42,7 @@ async function hurries(who: string, answer: number, beside: boolean) {
   const context = await lets_in(who)
   await settle(context)
   const page: Page = await context.newPage(); page.setDefaultTimeout(8_000)
-  const act = acts(context)
-  // Playwright has an American keyboard, and writes å without a key, which reaches nobody where nothing takes text yet.
-  const type = async (text: string) => {
-    for (const key of text) {
-      if (/[ -~]/.test(key)) await page.keyboard.press(key)
-      else if (await page.evaluate((key) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })), key)) await page.keyboard.insertText(key)
-      await wait(PACE)
-    }
-  }
-  const keys = async (...all: string[]) => { for (const one of all) { await page.keyboard.press(one); await wait(PACE) } }
+  const act = acts(context), { type, keys } = blind(page, PACE)
   const settled = () => wait(2_500 + 5 * answer)
   const go = async (path: string) => { await page.goto(path); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(300) }
   /** Presses New above a list and types on at once. */

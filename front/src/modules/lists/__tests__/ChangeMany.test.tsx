@@ -37,7 +37,7 @@ it('changes nothing while what is typed cannot be read', async () => {
   const change = jest.spyOn(scope, 'change').mockClear();
   const { cell, button } = show();
   await userEvent.click(cell('hours'));
-  await userEvent.keyboard('50 tkr');
+  await userEvent.keyboard('50 säckar');
   await userEvent.click(button());
   expect(screen.getByRole('alert')).toBeVisible();
   expect(change).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import {
 } from 'libphonenumber-js';
 import { type Choice, type Field, type Kind } from 'scope';
 
+import { isCalled, partsOfAmount, times } from '@/records/numbers';
 import { lookOf } from '@/records/values';
 import { timeFrom } from '@/ui/input/components/internal/date/utils/readDate';
 
@@ -44,12 +45,12 @@ export const placesIn = (kind: Kind, kinds: Kind[]): Place[] =>
 const YES = new Set(['yes', 'ja', 'true', 'sant', '1', 'x', 'y', 'j']);
 const NO = new Set(['no', 'nej', 'false', 'falskt', '0', 'n']);
 
-/** `1 234,50` and `1,234.50` are the same amount. `1,234` could be two, a thousand times apart, and is none. */
-export const numberIn = (text: string): number | undefined => {
-  const bare = text.replace(/[\s  ']/g, '').replace(/(kr|sek)$/i, '');
+/** `1 234,50` and `1,234.50` are the same number. `1,234` could be two, a thousand times apart, and is none, and so could `150.000`. */
+const digitsIn = (text: string): number | undefined => {
+  const bare = text.replace(/[\s  ']/g, '');
   const last = Math.max(bare.lastIndexOf(','), bare.lastIndexOf('.'));
-  if (/^[-−]?[1-9]\d{0,2},\d{3}$/.test(bare)) return undefined;
-  // Several of one mark part the thousands. A single point is a decimal mark, as in the files that come from Scope.
+  // Several of one mark part the thousands. A single point is a decimal mark in the files that come from Scope, which end in no zero.
+  if (/^[-−]?[1-9]\d{0,2}(,\d{3}|\.\d\d0)$/.test(bare)) return undefined;
   const parts = bare.split(/[,.]/).length - 1;
   const decimal =
     last >= 0 && !(parts > 1 && new Set(bare.match(/[,.]/g)).size === 1);
@@ -60,6 +61,26 @@ export const numberIn = (text: string): number | undefined => {
   return /^[-−]?\d+(\.\d+)?$/.test(plain)
     ? Number(plain.replace('−', '-'))
     : undefined;
+};
+
+/** An amount with the words beside it, such as `850 tkr` or `950 000:-`, and the currency that they name. */
+const amountIn = (text: string) => {
+  const parts = partsOfAmount(text);
+  if (!parts) return undefined;
+  const { digits, named } = parts;
+  // No program writes such words, so a single point before them can part the thousands too.
+  const isTwo = digits !== text && /^\d{1,3}\.\d{3}$/.test(digits);
+  const number = isTwo ? undefined : digitsIn(digits);
+
+  return number === undefined
+    ? undefined
+    : { value: times(number, parts.times), named };
+};
+
+export const numberIn = (text: string): number | undefined => {
+  const { value, named } = amountIn(text) ?? {};
+
+  return named?.every((one) => isCalled(one, 'SEK')) ? value : undefined;
 };
 
 /** `2027-01-31`, `31/1 2027`, `31.1.2027` or `20270131`. The day comes before the month, as nearly everywhere. */
@@ -196,7 +217,12 @@ export type Meant = {
   choices?: Record<string, string | null>;
 };
 
-export type Read = { value?: unknown; wrong?: true };
+export type Read = {
+  value?: unknown;
+  wrong?: true;
+  /** What an amount says of its currency, such as `KR`. */
+  named?: string[];
+};
 
 /** What a cell means for its place. Nothing at all when it is empty, and `wrong` when it cannot be that. */
 export const read = (
@@ -213,7 +239,7 @@ export const read = (
     return kept(/^[a-z]{3}$/i.test(text) ? text.toUpperCase() : undefined);
   switch (field.type) {
     case 'money':
-      return kept(numberIn(text));
+      return amountIn(text) ?? { wrong: true };
     case 'number':
       return kept(
         lookOf(field).as === 'percent' ? shareIn(text) : numberIn(text),

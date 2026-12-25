@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -158,6 +158,9 @@ describe('an amount', () => {
     ['1.250.000', 1250000],
     ['75.50', 75.5],
     ['150000 kr', 150000],
+    ['850 tkr', 850000],
+    ['1,25 mkr', 1250000],
+    ['950 000:-', 950000],
   ])('is read when somebody types %s', async (typed, amountOf) => {
     const { box, left } = open(amount);
     await userEvent.type(box(), `${typed}{Enter}`);
@@ -175,6 +178,13 @@ describe('an amount', () => {
     expect(left).toEqual([{ by: 'escape' }]);
   });
 
+  it('is not read in another currency than the box is in', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toHaveTextContent(/EUR.*SEK/);
+  });
+
   it('keeps its currency, and is nothing when it is emptied', async () => {
     const euros = { amount: { amount: 1200, currency: 'EUR' } };
     const { box, left, unmount } = open(amount, euros);
@@ -188,6 +198,60 @@ describe('an amount', () => {
     await userEvent.clear(emptied.box());
     await userEvent.keyboard('{Enter}');
     expect(emptied.left[0].saved).toEqual({ amount: null });
+  });
+});
+
+describe('a number that stands in the box when it opens', () => {
+  const numbers = field('points', { type: 'number' });
+
+  it.each([
+    [amount, { amount: 62500, currency: 'SEK' }, { amount: 81000, currency: 'SEK' }],
+    [numbers, 62500, 81000],
+  ] as const)(
+    'is marked, and the next press puts the cursor in it',
+    async (one, was, is) => {
+      const first = open(one, { [one.name]: was });
+      await waitFor(() => expect(first.box()).toHaveFocus());
+      await userEvent.keyboard('81 000{Enter}');
+      expect(first.left[0].saved).toEqual({ [one.name]: is });
+      first.unmount();
+
+      const { box, left } = open(one, { [one.name]: was });
+      await userEvent.click(box());
+      await userEvent.keyboard('{End}0{Enter}');
+      expect(left[0].saved).toEqual({
+        [one.name]:
+          typeof was === 'number'
+            ? 625000
+            : { amount: 625000, currency: 'SEK' },
+      });
+    },
+  );
+
+  it('stays marked when the second press of a double one falls on the currency', async () => {
+    const { left } = open(amount, { amount: { amount: 62500, currency: 'SEK' } });
+    const currency = await screen.findByRole('button', { name: /SEK/ });
+    fireEvent.mouseDown(currency, { detail: 2 });
+    fireEvent.click(currency, { detail: 2 });
+    await userEvent.keyboard('81 000{Enter}');
+    expect(left[0].saved).toEqual({
+      amount: { amount: 81000, currency: 'SEK' },
+    });
+  });
+
+  it('leaves what somebody typed to open it, and a text', async () => {
+    const typed = open(amount, { amount: { amount: 5, currency: 'SEK' } }, { typed: '8' });
+    await waitFor(() => expect(typed.box()).toHaveFocus());
+    await userEvent.keyboard('1{Enter}');
+    expect(typed.left[0].saved).toEqual({
+      amount: { amount: 81, currency: 'SEK' },
+    });
+    typed.unmount();
+
+    const { box, left } = open(name, { name: 'Nord' });
+    await waitFor(() => expect(box()).toHaveFocus());
+    await userEvent.keyboard('kraft{Enter}');
+    expect(left[0].saved).toEqual({ name: 'Nordkraft' });
   });
 });
 

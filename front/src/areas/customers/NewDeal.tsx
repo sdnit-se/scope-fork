@@ -13,6 +13,7 @@ import { useRow } from '@/records/seen';
 import { useNumbers } from '@/records/useNumbers';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { TextInput } from '@/ui/input/components/TextInput';
+import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { amountFrom } from '~/areas/customers/amount';
 import { useDraft } from '~/areas/unsent';
 import { word } from '~/areas/word';
@@ -75,6 +76,7 @@ export default function NewDeal() {
   const [failed, setFailed] = useState<string>();
 
   const { read } = useNumbers();
+  const marksAll = useMarksAll();
   const amount = amountFrom(typed, read);
   const isWrong = typeof amount === 'object' && amount !== null;
   const isUnnamed = name.trim() === '';
@@ -158,6 +160,7 @@ export default function NewDeal() {
         label={t`Amount in kronor (can be filled in later)`}
         placeholder={t`Such as 150 000`}
         inputMode="decimal"
+        inputProps={marksAll}
         value={typed}
         onChange={(typed) => write({ typed })}
         onKeyDown={({ key }) => key === 'Enter' && void save()}

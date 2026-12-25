@@ -20,7 +20,7 @@ import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
-import { amountIn, inThrees } from '@/records/numbers';
+import { amountIn, inThrees, isInPoints } from '@/records/numbers';
 import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
@@ -205,6 +205,7 @@ const Number = ({ field, row, typed }: InputProps) => {
         <TextInput
           instanceId={useInstance()}
           autoFocus
+          selectOnFocus={typed === undefined}
           shouldTrim={false}
           placeholder={word(field.words)}
           value={typed ?? was}
@@ -234,6 +235,9 @@ const StyledMoney = styled.div`
   width: 100%;
 `;
 
+/** The currencies that somebody may write beside an amount, to be told that the box is in another one. */
+const USUAL = ['SEK', 'EUR', 'USD', 'NOK', 'DKK', 'GBP'];
+
 const Amount = ({ field, row, typed }: InputProps) => {
   const now = row?.[field.name] as Money | null | undefined;
   const { numberFormat } = useNumberFormat();
@@ -249,14 +253,21 @@ const Amount = ({ field, row, typed }: InputProps) => {
   const { sorry, onTyping, leaving } = useReading(
     field,
     (text: string) => {
-      const amount = amountIn(text, marks);
+      const amount = amountIn(text, marks, currency);
 
       return typeof amount === 'number' ? { amount, currency } : amount;
     },
-    (text) =>
-      /^\d{1,3}(\.\d{3})+$/.test(text.trim())
+    (text) => {
+      const other = USUAL.find(
+        (one) => typeof amountIn(text, marks, one) === 'number',
+      );
+      if (other)
+        return t`The amount is in ${other}, and the box is in ${currency}. Choose ${other} beside it first.`;
+
+      return isInPoints(text)
         ? t`Write the amount without points, such as 150 000.`
-        : t`The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.`,
+        : t`The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.`;
+    },
   );
 
   return (
@@ -264,6 +275,7 @@ const Amount = ({ field, row, typed }: InputProps) => {
       <CurrencyInput
         instanceId={useInstance()}
         autoFocus
+        selectOnFocus={typed === undefined}
         placeholder={word(field.words)}
         value={text}
         sorry={sorry}
@@ -273,7 +285,10 @@ const Amount = ({ field, row, typed }: InputProps) => {
           setText(next.length > text.length ? inThrees(next, marks) : next);
           onTyping();
         }}
-        onSelect={setCurrency}
+        onSelect={(currency) => {
+          setCurrency(currency);
+          onTyping();
+        }}
         {...leaving}
       />
     </StyledMoney>

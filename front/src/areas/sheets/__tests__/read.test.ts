@@ -68,6 +68,18 @@ describe('read', () => {
     ]);
   });
 
+  it('reads amounts with the words that people write beside them', () => {
+    expect(
+      ['850 tkr', '1,25 mkr', '2 miljoner', '950 000:-', '950 000 SEK'].map(
+        numberIn,
+      ),
+    ).toEqual([850_000, 1_250_000, 2_000_000, 950_000, 950_000]);
+    // One can be two amounts, and the other is in another currency than a number that says none.
+    expect(
+      ['150.000', '150.000 kr', '1,234 mkr', '850 EUR', '12 tim'].map(numberIn),
+    ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
   it('reads days, and refuses one that is not there', () => {
     expect(
       [

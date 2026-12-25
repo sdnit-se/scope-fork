@@ -12,6 +12,7 @@ import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useWritten } from '@/records/written';
 import { Select } from '@/ui/input/components/Select';
+import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
 import { type Asks, asksOf, isWhole, type Stretch, stretchWords, type Test, testOf, testsIn, type Unit, whereOf, wordsOf } from '@/lists/tests';
@@ -73,6 +74,7 @@ const UNITS: Unit[] = ['day', 'week', 'month', 'quarter', 'year'];
 
 const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
   const now = (test.value ?? { way: 'past', many: 7, unit: 'day' }) as Stretch;
+  const marksAll = useMarksAll();
   const units = { day: t`days`, week: t`weeks`, month: t`months`, quarter: t`quarters`, year: t`years` };
   return (
     <div style={{ display: 'flex', gap: 4, padding: 8 }}>
@@ -90,6 +92,7 @@ const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
         <input
           type="number"
           min={1}
+          {...marksAll}
           aria-label={t`Amount`}
           value={now.many}
           onChange={({ target }) => Number(target.value) >= 1 && onChange({ ...now, many: Math.floor(Number(target.value)) })}
@@ -135,6 +138,7 @@ const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: 
 const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkValue>) => {
   const isNumber = field.type === 'number' || field.type === 'money';
   const { read, write } = useNumbers(field);
+  const marksAll = useMarksAll(isNumber);
   const [typed, setTyped] = useState(test.value === undefined ? '' : isNumber ? write(test.value) : String(test.value));
   const { closeDropdown } = useCloseDropdown();
   const picked = listed(test.value);
@@ -176,6 +180,7 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
     <>
       <Dropdown.Search
         autoFocus
+        {...marksAll}
         value={typed}
         placeholder={word(field.words)}
         aria-label={word(field.words)}

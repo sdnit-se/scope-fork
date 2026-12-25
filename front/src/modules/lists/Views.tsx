@@ -148,7 +148,7 @@ const New = ({ onDone }: { onDone: () => void }) => {
   const [looks, setLooks] = useState<Looks>(view.looks);
   const [by, setBy] = useState<string | undefined>(view.groups?.by);
   const [isShared, setIsShared] = useState(false);
-  const fields = kind.fields.filter((field) => (looks === 'calendar' ? field.type === 'date' || field.type === 'time' : mayGroup(field) && !field.common));
+  const fields = kind.fields.filter((field) => (looks === 'calendar' ? field.type === 'date' || field.type === 'time' : mayGroup(field) && (!field.common || field.name === view.groups?.by)));
   const needsField = looks === 'board' || looks === 'calendar';
   const chosen = fields.some((field) => field.name === by) ? by : fields[0]?.name;
   const isAsNow = looks === view.looks && (!needsField || chosen === view.groups?.by);

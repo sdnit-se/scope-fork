@@ -19,6 +19,7 @@ const deal = kind('deal', [
   field('chance', { type: 'number', shown: { as: 'percent' } }),
   field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }),
   field('firm', { type: 'link', links: 'company' }),
+  field('made_by', { type: 'link', links: 'member', common: true }),
 ]);
 
 /** The buttons above a list, with what the list asks for. */
@@ -88,8 +89,8 @@ it('takes a test away when nothing is left in it', async () => {
 
 describe('a view that somebody saves as their own', () => {
   const groups = { by: 'stage', shown: ['won'], total: { field: 'amount', total: 'sum' }, width: 400 };
-  const save = async (looks: 'table' | 'board', other?: string) => {
-    start({ field: 'name', has: looks }, undefined, 'main', { looks, groups });
+  const save = async (looks: 'table' | 'board', other?: string, by = 'stage') => {
+    start({ field: 'name', has: looks }, undefined, 'main', { looks, groups: { ...groups, by } });
     const call = jest.spyOn(scope, 'call').mockResolvedValue({ id: '', changes: [], later: [], answers: [{ touched: 1 }] });
     await userEvent.type(screen.getByPlaceholderText('Sök'), 'boat');
     await userEvent.click(await screen.findByText('Spara som min'));
@@ -103,6 +104,10 @@ describe('a view that somebody saves as their own', () => {
 
   it.each(['table', 'board'] as const)('has the groups of the %s that they saw', async (looks) => {
     expect(await save(looks)).toMatchObject({ looks, groups });
+  });
+
+  it('is grouped by who made them too, when that is what they saw', async () => {
+    expect(await save('board', undefined, 'made_by')).toMatchObject({ groups: { by: 'made_by', width: 400 } });
   });
 
   it('has new ones when it looks another way', async () => {

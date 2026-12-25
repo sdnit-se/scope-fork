@@ -45,6 +45,8 @@ pub struct Entry {
     pub fields: Vec<Field>,
     /// When a mail may have been opened, if nobody has clicked in it. Many programs fetch the pictures in mail by themselves.
     @std.Json(omit_empty) pub opened: Option<str> = .None,
+    /// How the sending of a mail went, which is told of nowhere else: one that nobody knows the end of looks like one that has arrived.
+    @std.Json(omit_empty) pub went: Option<str> = .None,
 }
 
 /// A link is told with its name, and with nothing when that is closed to you or gone.
@@ -192,7 +194,7 @@ priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Record
         if some.is_empty() { continue }
         rests.push(kind.name.clone())
         let which = scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(some)) ?? .Null) }
-        let wanted: Vec<str> = if kind.name == "note" { ["sort", "happened"] } else if kind.name == "reply" { ["thread"] } else { [] }
+        let wanted: Vec<str> = if kind.name == "note" { ["sort", "happened", "went"] } else if kind.name == "reply" { ["thread"] } else { [] }
         // Whoever may see a record and not what it is called is told what was done, without a name.
         if kind.fields.any({ field => field.name == kind.label }) { wanted.push(kind.label.clone()) }
         // What is in the trash has a name where something was done to it, and none as a link.
@@ -207,6 +209,7 @@ priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Record
                     if name is .Str(text) { one.name = .Some(text.clone()) }
                     if sort is .Str(text) { one.sort = .Some(text.clone()) }
                     if one.did is .Linked && happened is .Str(when) { one.at = when.clone() }
+                    if one.did is .Linked && held(row, "went") is .Str(how) { one.went = .Some(how.clone()) }
                 }
             }
         }

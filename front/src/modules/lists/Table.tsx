@@ -314,7 +314,8 @@ export const Table = () => {
 
   /**
    * The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too, however
-   * long they hold it. A key after it is for the box that stayed open.
+   * long they hold it and whatever key goes down meanwhile, as Ctrl does when they are about to paste. A click comes as soon as the button is up,
+   * and without one the box has stayed open.
    */
   const pressed = useRef<{ id: string; column: Shown } | undefined>(undefined);
   const hearPress = useStill((event: PointerEvent) => {
@@ -324,7 +325,12 @@ export const Table = () => {
     const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
     pressed.current = isMeant ? { id, column } : undefined;
   });
-  const hearKey = useStill(() => void (pressed.current = undefined));
+  const hearUp = useStill(() => {
+    const was = pressed.current;
+    setTimeout(() => {
+      if (pressed.current === was) pressed.current = undefined;
+    });
+  });
   const isEditing = edited !== undefined;
   // Between two boxes too, or whoever writes down a column that the list is sorted by would come to a row that they have written in already.
   const isGoingOn = spot?.isOn === true && spot.column !== null;
@@ -342,12 +348,12 @@ export const Table = () => {
   useEffect(() => {
     if (!isEditing) return;
     document.addEventListener('pointerdown', hearPress, true);
-    document.addEventListener('keydown', hearKey, true);
+    document.addEventListener('pointerup', hearUp, true);
     return () => {
       document.removeEventListener('pointerdown', hearPress, true);
-      document.removeEventListener('keydown', hearKey, true);
+      document.removeEventListener('pointerup', hearUp, true);
     };
-  }, [isEditing, hearPress, hearKey]);
+  }, [isEditing, hearPress, hearUp]);
 
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);

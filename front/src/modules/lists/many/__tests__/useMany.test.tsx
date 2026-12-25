@@ -21,3 +21,18 @@ it.each([
   expect(changed).toHaveBeenCalledWith([{ kind: 'deal', ...change }], {});
   expect(screen.getByText(/^399 poster/)).toBeVisible();
 });
+
+it('deletes for good a hundred at a time, each hundred as one thing to do', async () => {
+  const erased = jest.spyOn(scope, 'act').mockResolvedValue({ answer: { touched: 100 } } as never);
+  const { World } = around([kind('deal', [field('name')])]);
+  const { result } = renderHook(() => useMany(), { wrapper: World });
+  const some = ids.slice(0, 130);
+  await act(async () => {
+    await result.current.erase({ kind: 'deal', ids: some, where, trashed: true, count: 130 });
+  });
+  expect(erased.mock.calls).toEqual([
+    ['erase', { id: some[0], also: some.slice(1, 100) }],
+    ['erase', { id: some[100], also: some.slice(101) }],
+  ]);
+  expect(screen.getByText(/^130 poster/)).toBeVisible();
+});

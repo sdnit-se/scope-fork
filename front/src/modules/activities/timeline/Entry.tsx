@@ -25,7 +25,7 @@ import {
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { MOBILE_VIEWPORT, themeCssVariables, useTheme } from 'twenty-ui/theme';
 
-import { plain } from '@/activities/plain';
+import { headOf, plain } from '@/activities/plain';
 import { When } from '@/activities/timeline/When';
 import { fieldOf, useKind } from '@/records/kinds';
 import { useRow } from '@/records/seen';
@@ -262,10 +262,16 @@ const Opened = ({ at }: { at: string }) => (
 /** What stands in a note or a task, without opening it. */
 const Text = ({ kind, id }: { kind: string; id: string }) => {
   const { row } = useRow(kind, id, ['body']);
-  const text = plain(row?.body as string | null | undefined).join('\n');
+  const body = row?.body as string | null | undefined;
+  const text = plain(body).join('\n');
 
   return (
     <StyledText>
+      {headOf(body).map((line) => (
+        <div key={line}>
+          <StyledQuiet>{line}</StyledQuiet>
+        </div>
+      ))}
       {text === '' && row ? <StyledQuiet>{t`Empty`}</StyledQuiet> : text}
     </StyledText>
   );
@@ -413,6 +419,9 @@ export const Entry = ({
           <StyledWords>
             {said()}
             {entry.opened && <Opened at={entry.opened} />}
+            {entry.went === 'unsure' && (
+              <StyledQuiet>· {t`Outcome unknown`}</StyledQuiet>
+            )}
             {isWritten && (
               <Fold open={isOpen} onTurn={() => setIsOpen(!isOpen)} />
             )}

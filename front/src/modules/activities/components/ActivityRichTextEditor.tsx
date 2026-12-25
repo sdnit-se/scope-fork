@@ -76,13 +76,11 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
   const state = useWords(id);
   const isUnsent = state !== undefined && !state.words.sent;
   const there = textOf(row);
-  const [shown, setShown] = useState(() => ({
-    text: isUnsent ? textOf(state.words) : there,
-    n: 0,
-  }));
+  /** Counts the texts that somebody else has written, each of which is shown anew. */
+  const [others, setOthers] = useState(0);
   /** What stood here last, and all that this page has written since the server last agreed with it. */
-  const last = useRef(shown.text);
-  const written = useRef(new Set([shown.text, there]));
+  const last = useRef(isUnsent ? textOf(state.words) : there);
+  const written = useRef(new Set([last.current, there]));
   /** What the server had when what is typed next was begun. */
   const from = useRef(plainOf(row.body));
 
@@ -97,7 +95,7 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     written.current = new Set([there]);
     from.current = plainOf(row.body);
     forget(id);
-    setShown(({ n }) => ({ text: there, n: n + 1 }));
+    setOthers((n) => n + 1);
   }, [there, isUnsent, row, id]);
 
   const now = state?.words.id ?? id;
@@ -174,7 +172,8 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       placeholder: t`Type '/' for commands, '@' for mentions`,
       readonly: isReadOnly,
       autofocus: onLeave ? 'end' : false,
-      defaultValue: shown.text,
+      // The editor is built again too when the note goes to the trash and when it comes back, with what has been written since it was opened.
+      defaultValue: last.current,
       onUpdate: keep,
       onFocus: (one) => {
         if (isTitleOpen()) {
@@ -200,7 +199,7 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       onFileUpload: upload,
       onFileUploadError: uploadFailed,
     },
-    [id, isReadOnly, shown.n],
+    [id, isReadOnly, others],
   );
 
   useHotkeysOnFocusedElement({

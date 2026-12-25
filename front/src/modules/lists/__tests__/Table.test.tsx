@@ -250,6 +250,29 @@ describe('the keyboard on a cell', () => {
     expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
   });
 
+  it.each(['Control', 'Shift', 'x'])('goes to a cell also when %s goes down before the button is up', async (key) => {
+    const { changed } = await begin('name');
+    const user = userEvent.setup();
+    await user.keyboard('New');
+    const target = document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!;
+    await user.pointer({ keys: '[MouseLeft>]', target });
+    fireEvent.keyDown(document.body, { key });
+    await user.pointer({ keys: '[/MouseLeft]', target });
+    expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
+    expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'New' } })]]);
+  });
+
+  it('stays in the box after a press on another cell that has become no click', async () => {
+    await begin('name');
+    await userEvent.keyboard('New');
+    fireEvent.pointerDown(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    fireEvent.pointerUp(document.body);
+    await act(async () => void (await new Promise((then) => setTimeout(then))));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(document.querySelector('[data-cell][data-spot]')!.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
+  });
+
   it('goes on below the row that was written in, wherever that stands by then', async () => {
     const { change } = await begin('name');
     await userEvent.keyboard('New');

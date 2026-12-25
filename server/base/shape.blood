@@ -153,8 +153,9 @@ priv fn called_in_sql(l: str) -> str {
 priv fn shaping(by: Actor, name: str) -> sql.Query needs { Db } fails { Refusal } {
     sql"""
         WITH s AS MATERIALIZED (SELECT x.*, guard(x.kind, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y)) AS guard FROM ${sight(by)?} x),
-          named AS MATERIALIZED (SELECT k.name, ${sql.frag(called_in_sql("l"))} AS label, s.guard
-            FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
+          -- Whoever sees a record and not what it is called may link to it all the same, and is told an empty name.
+          named AS MATERIALIZED (SELECT k.name, CASE WHEN l.name IS NULL THEN quote_literal('') ELSE ${sql.frag(called_in_sql("l"))} END AS label, s.guard
+            FROM s JOIN kind k ON k.name = s.kind LEFT JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT x.name, row_to_json(x) AS kind FROM (SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, s.guard AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
               'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE

@@ -4,6 +4,9 @@ import {
 } from 'libphonenumber-js';
 import { type Choice, type Field, type Kind } from 'scope';
 
+import { lookOf } from '@/records/values';
+import { timeFrom } from '@/ui/input/components/internal/date/utils/readDate';
+
 /** Where a column of a file goes: a field, or for money its amount or its currency, and for a link a field that says which record it is. */
 export type Place = { field: Field; part?: 'amount' | 'currency'; by?: Field };
 
@@ -41,17 +44,15 @@ export const placesIn = (kind: Kind, kinds: Kind[]): Place[] =>
 const YES = new Set(['yes', 'ja', 'true', 'sant', '1', 'x', 'y', 'j']);
 const NO = new Set(['no', 'nej', 'false', 'falskt', '0', 'n']);
 
-/** `1 234,50` and `1,234.50` are the same amount. */
+/** `1 234,50` and `1,234.50` are the same amount. `1,234` could be two, a thousand times apart, and is none. */
 export const numberIn = (text: string): number | undefined => {
-  const bare = text.replace(/[\s  ']/g, '').replace(/(kr|sek|%)$/i, '');
+  const bare = text.replace(/[\s  ']/g, '').replace(/(kr|sek)$/i, '');
   const last = Math.max(bare.lastIndexOf(','), bare.lastIndexOf('.'));
-  const after = bare.length - last - 1;
-  // One mark with three digits after it parts the thousands, as in `1.234`, if it is a comma or there are several.
+  if (/^[-−]?[1-9]\d{0,2},\d{3}$/.test(bare)) return undefined;
+  // Several of one mark part the thousands. A single point is a decimal mark, as in the files that come from Scope.
   const parts = bare.split(/[,.]/).length - 1;
   const decimal =
-    last >= 0 &&
-    !(parts > 1 && new Set(bare.match(/[,.]/g)).size === 1) &&
-    !(after === 3 && parts === 1 && bare[last] === ',');
+    last >= 0 && !(parts > 1 && new Set(bare.match(/[,.]/g)).size === 1);
   const plain = decimal
     ? `${bare.slice(0, last).replace(/[,.]/g, '')}.${bare.slice(last + 1)}`
     : bare.replace(/[,.]/g, '');
@@ -75,6 +76,31 @@ export const dayIn = (text: string): string | undefined => {
   return !Number.isNaN(there.getTime()) && there.toISOString().startsWith(iso)
     ? iso
     : undefined;
+};
+
+/** A share is `12 %`, or 0.12 as a file from Scope has it. A 12 alone could be either. */
+const shareIn = (text: string) => {
+  const number = numberIn(text.replace(/\s*%$/, ''));
+  if (number === undefined) return undefined;
+  if (text.endsWith('%')) return Number((number / 100).toPrecision(15));
+
+  return Math.abs(number) <= 1 ? number : undefined;
+};
+
+/** A day with a time of it, where the reader is, or as a file from Scope has it. Without a time it is when the day begins. */
+export const momentIn = (text: string): string | undefined => {
+  if (/^\d{4}-\d\d-\d\dT.*(Z|[-+]\d\d:?\d\d)$/.test(text)) {
+    const at = new Date(text);
+
+    return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+  }
+  const [, first = '', then = ''] =
+    /^(.+?)[ T]+((?:kl\.? ?)?\d[\d.:]*(?: ?[ap]m)?)$/i.exec(text) ?? [];
+  const time = dayIn(first) && timeFrom(then);
+  const [day, at] = time ? [dayIn(first), time] : [dayIn(text), '00:00'];
+  if (!day || (!time && /[ T].*:/.test(text))) return undefined;
+
+  return new Date(`${day}T${at.toString()}`).toISOString();
 };
 
 export const plain = (text: string) =>
@@ -161,19 +187,19 @@ export const read = (
     return kept(/^[a-z]{3}$/i.test(text) ? text.toUpperCase() : undefined);
   switch (field.type) {
     case 'money':
-    case 'number':
       return kept(numberIn(text));
+    case 'number':
+      return kept(
+        lookOf(field).as === 'percent' ? shareIn(text) : numberIn(text),
+      );
     case 'flag':
       return kept(
         YES.has(plain(text)) ? true : NO.has(plain(text)) ? false : undefined,
       );
     case 'date':
       return kept(dayIn(text));
-    case 'time': {
-      const at = new Date(dayIn(text) === text ? `${text}T00:00:00` : text);
-
-      return kept(Number.isNaN(at.getTime()) ? undefined : at.toISOString());
-    }
+    case 'time':
+      return kept(momentIn(text));
     case 'email':
       return kept(
         /^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]+$/.test(text)

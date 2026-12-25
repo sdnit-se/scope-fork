@@ -52,15 +52,15 @@ describe('ViewBarSearchInput', () => {
 
     const searchBox = screen.getByRole('textbox', { name: 'Search' });
 
-    await userEvent.type(searchBox, 'Saab');
+    await userEvent.type(searchBox, 'Granit');
 
-    expect(searchBox).toHaveValue('Saab');
+    expect(searchBox).toHaveValue('Granit');
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('Saab'),
+      expect(screen.getByRole('status')).toHaveTextContent('Granit'),
     );
-    expect(searchBox).toHaveValue('Saab');
+    expect(searchBox).toHaveValue('Granit');
   });
 
   it('pushes text-input focus while active so j, k and other keys type freely, and on blur removes it and searches at once', async () => {

@@ -167,7 +167,7 @@ const thoseWith = async (
   return found;
 };
 
-/** Those that a value names: by the field that no two share, and else by the one where they have more of the same. */
+/** Those that a value names: by the field that no two share, and else by the one where they have more of the same. The trash comes last. */
 const thoseNamed = async (
   known: Known,
   kind: string,
@@ -177,15 +177,17 @@ const thoseNamed = async (
 ) => {
   const own = await thoseWith(known, kind, field?.name ?? 'id', values, fields);
   const { more } = field ? lookOf(field) : {};
-  const rest = values.filter((value) => !own.get(low(value)));
+  const isThere = (one: Found | undefined) => one && !one.trashed;
+  const rest = values.filter((value) => !isThere(own.get(low(value))));
   if (!more || rest.length === 0) return own;
   const others = await thoseWith(known, kind, more, rest, fields);
 
   return new Map(
-    values.map((value) => [
-      low(value),
-      own.get(low(value)) ?? others.get(low(value)),
-    ]),
+    values.map((value) => {
+      const all = [own.get(low(value)), others.get(low(value))];
+
+      return [low(value), all.find(isThere) ?? all.find(Boolean)];
+    }),
   );
 };
 
@@ -264,6 +266,8 @@ export const matched = async (
     const next: Line = { ...line, is: undefined, why: undefined };
     const says = new Map(line.says);
     const marks: string[] = [];
+    const further: string[] = [];
+    let isSure = false;
     for (const name of names) {
       const value = line.says.get(name);
       if (value === undefined) continue;
@@ -273,9 +277,11 @@ export const matched = async (
       if (one.among?.others || (next.is && next.is.id !== one.row.id))
         next.why = say.several;
       next.is = { id: one.row.id, trashed: one.trashed, row: one.row };
-      // It has this one already, and goes on having another as its first.
-      if (one.among) says.delete(name);
+      if (one.among) further.push(name);
+      else isSure = true;
     }
+    // What alone it was found by it has already, and goes on having another as its first.
+    if (!isSure) for (const name of further) says.delete(name);
     if (next.is && !next.why) marks.push(next.is.id);
     if (!next.why && marks.some((mark) => seen.has(mark))) next.why = say.twice;
     if (!left.has(line.nr)) for (const mark of marks) seen.add(mark);

@@ -258,9 +258,17 @@ describe('a person who has several addresses', () => {
     email: 'bo@fjell.example',
     more_emails: ['info@fjell.example'],
   };
-  const people: Record<string, unknown>[] = [kim, bo];
+  // Who came of an import that was taken back.
+  const double = {
+    id: 'double',
+    email: 'kim.lund@fjell.example',
+    more_emails: null,
+    trashed: true,
+  };
+  let people: Record<string, unknown>[] = [];
 
   beforeEach(() => {
+    people = [kim, bo];
     jest.spyOn(scope, 'act').mockImplementation((async (
       _: string,
       {
@@ -277,7 +285,8 @@ describe('a person who has several addresses', () => {
         rows: people
           .filter(
             (row) =>
-              !trashed && [row[field]].flat().some((one) => is.includes(one)),
+              trashed === (row.trashed ?? false) &&
+              [row[field]].flat().some((one) => is.includes(one)),
           )
           .map((row) =>
             Object.fromEntries(['id', ...fields].map((one) => [one, row[one]])),
@@ -332,6 +341,25 @@ describe('a person who has several addresses', () => {
         make: true,
         set: { title: 'CFO', email: 'new@fjell.example' },
       }),
+    ]);
+  });
+
+  it('is found before a double in the trash that has the address too', async () => {
+    people = [double, kim];
+    expect(await brought(person, ['CEO', 'kim.lund@fjell.example'])).toEqual([
+      { kind: 'person', id: 'kim', set: { title: 'CEO' } },
+    ]);
+  });
+
+  it('has a further address as the first when the row says by its id whose it is', async () => {
+    const id = '0197a3c2-5b1e-7d30-9c44-0a1b2c3d4e5f';
+    people = [{ ...kim, id }];
+    const own = {
+      ...person,
+      fields: [{ ...plain, name: 'id', type: 'id' }, ...person.fields.slice(1)],
+    } as Kind;
+    expect(await brought(own, [id, 'kim.lund@fjell.example'])).toEqual([
+      { kind: 'person', id, set: { email: 'kim.lund@fjell.example' } },
     ]);
   });
 

@@ -37,6 +37,8 @@ const to = `${import.meta.dir}/../.look/`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM,
   args: ['--no-sandbox'],
+  // Its clock is that of the Scope that `start` has, wherever that has been moved.
+  env: { ...process.env, LD_PRELOAD: process.env.MOVER ?? '' },
 });
 const page = await browser.newPage({
   viewport: { width: wide, height: high },

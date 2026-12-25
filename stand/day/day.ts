@@ -56,9 +56,9 @@ if (!process.env.IN_DAY) {
   if (only && !walks && !all.some((one) => new RegExp(only).test(one))) { console.log(`No step has these words. There are:\n${all.join("\n")}`); process.exit(1) }
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, told = other && clock ? readFileSync(clock, "utf8").trim() : "+0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
+  const clock = process.env.CLOCK, told = other && clock ? readFileSync(clock, "utf8").trim() : "0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
   const code = await apart(JSON.stringify(side), { IN_DAY: String(shift * 1000) })
-  if (clock) writeFileSync(clock, "+0")
+  if (clock) writeFileSync(clock, "0")
   process.exit(code)
 }
 ;(0, eval)(shifted(Number(process.env.IN_DAY)))
@@ -92,7 +92,7 @@ let ahead = 0
 async function later(ms: number) {
   ahead += ms
   ;(0, eval)(shifted(ms))
-  writeFileSync(process.env.FAKETIME_TIMESTAMP_FILE!, `${Math.round((Number(process.env.IN_DAY) + ahead) / 1000)}`.replace(/^(?=\d)/, "+"))
+  writeFileSync(process.env.CLOCK!, `${Math.round((Number(process.env.IN_DAY) + ahead) / 1000)}`)
   await wait(1_500)
   for (const page of pages.values()) await page.context().close()
   pages.clear()

@@ -258,6 +258,8 @@ priv const CLIENT: str = """
               if (open.has(entry) && text !== last) { last = text; show(answer) }
             } catch (e) {
               sorry(e)
+              // The next answer is shown also when it is the same, or what was just said would go on standing there.
+              last = ""
               // What is shown may be old by now, and no other change may come to tell of it.
               if (!(e instanceof Refused) || e.refusal.code === "busy") setTimeout(() => open.has(entry) && void entry.ask(), 5_000)
             }

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { type Field } from 'scope';
 import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
+import { TAKES_TYPED, takeTyped } from '@/records/form/takeTyped';
 import { fieldOf } from '@/records/kinds';
 import { Shown } from '@/records/Shown';
 import { written } from '@/records/useSave';
@@ -44,10 +45,11 @@ export const ChangeMany = () => {
     <Beside
       does={plural(count, { one: 'Update # record', other: 'Update # records' })}
       isReady={(Object.keys(values).length > 0 || edited !== undefined) && !isBusy}
+      how={TAKES_TYPED}
       onDo={async () => {
-        if (Object.keys(latest.current).length === 0) return;
         setIsBusy(true);
-        if (await set(target, written(latest.current))) closeSidePanelMenu();
+        const isTaken = await takeTyped();
+        if (isTaken && Object.keys(latest.current).length > 0 && (await set(target, written(latest.current)))) closeSidePanelMenu();
         setIsBusy(false);
       }}
     >

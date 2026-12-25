@@ -146,6 +146,24 @@ priv fn asking(kind: str, more: str) -> std.json.Value { std.json.decode("{\"kin
 
 priv fn these_changes(changes: Vec<Change>) -> Changes { Changes { changes: changes.clone() } }
 
+/// A company with a deal in it, sold by `by`.
+priv fn deal_with_company(by: Actor, name: str) -> (Id, Id) needs { Db, Vault, Outside } fails { Refusal } {
+    let (company, deal) = (new_id(), new_id())
+    let _ = tried(by, "change", these_changes([Change.make("company", company, [to("name", name), to("customer", "desired")]), Change.make("deal", deal, [to("name", "Deal with $name"), to("company", company), to("stage", "proposal")])]))?
+    (company, deal)
+}
+
+priv fn count(query: sql.Query) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT count(*) FROM ($query) x")? }
+
+/// Every column in which this stands, in small letters. What the search goes by keeps no text that could be read.
+priv fn says_so(text: str) -> str needs { Db } fails { Refusal } {
+    let out: Vec<str> = []
+    for one in rows<Column>(sql"SELECT m.name AS \"table\", c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.sql NOT LIKE 'CREATE VIRTUAL%' AND m.name NOT LIKE 'word\\_%' ESCAPE '\\'")? {
+        if !Db.ask(sql"SELECT 1 FROM ${sql.ident(one.table)} WHERE instr(lower(${sql.ident(one.name)}), $text) > 0 LIMIT 1")?.is_empty() { out.push("${one.table}.${one.name}") }
+    }
+    std.text.join(out, " ")
+}
+
 /// What stands at `path` in an answer, such as `rows.*.name`. Several values are joined by `|`.
 priv fn at(value: std.json.Value, path: str) -> str {
     let found: Vec<str> = []

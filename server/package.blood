@@ -95,7 +95,6 @@ Package {
         "server/base/gate.blood",
         "server/base/gate_tests.blood",
         "server/base/word_tests.blood",
-        "server/base/call_tests.blood",
         "server/base/closed_tests.blood",
         "server/base/forget_tests.blood",
         "server/base/history_tests.blood",

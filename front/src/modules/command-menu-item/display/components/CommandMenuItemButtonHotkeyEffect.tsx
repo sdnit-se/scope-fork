@@ -1,4 +1,5 @@
 import { useGlobalHotkeys } from '@/ui/utilities/hotkey/hooks/useGlobalHotkeys';
+import { standsAlone } from '@/ui/utilities/hotkey/utils/standsAlone';
 
 const HELD: Record<string, string> = { '⇧': 'shift' };
 
@@ -12,7 +13,7 @@ export const CommandMenuItemButtonHotkeyEffect = ({
 }) => {
   useGlobalHotkeys({
     keys: [keys.map((key) => HELD[key] ?? key.toLowerCase()).join('+')],
-    callback: onPress,
+    callback: () => standsAlone([(keys.at(-1) ?? '').toLowerCase()], onPress),
     containsModifier: false,
     dependencies: [onPress],
   });

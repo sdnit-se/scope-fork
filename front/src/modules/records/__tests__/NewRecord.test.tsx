@@ -153,6 +153,37 @@ it('has all of what is typed right after a Tab in the next field', async () => {
   );
 });
 
+it('goes on with Tab over an address that has been written already', async () => {
+  const person = kind('person', [
+    field('name'),
+    field('email', { type: 'email', shown: { more: 'more_emails' } }),
+    field('more_emails', { type: 'emails' }),
+    field('place'),
+  ]);
+  serve();
+  await begin(around([person]), ['name', 'email', 'place'], person);
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Kim{Tab}');
+  expect(await screen.findByPlaceholderText('E-post')).toHaveFocus();
+  await userEvent.keyboard('kim@fjell.example{Tab}');
+  expect(await screen.findByPlaceholderText('place')).toHaveFocus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+  expect(await screen.findByText('Lägg till e-post')).toBeVisible();
+  await userEvent.keyboard('{Tab}');
+  expect(await screen.findByPlaceholderText('place')).toHaveFocus();
+  await userEvent.keyboard('Umeå');
+  expect(screen.getByRole('textbox')).toHaveValue('Umeå');
+});
+
+it('begins with the first field that is empty, and goes on with Tab from there', async () => {
+  serve();
+  // The place is filled in from the start.
+  await begin(undefined, ['place', 'name', 'hours']);
+  expect(await screen.findByPlaceholderText('name')).toHaveFocus();
+  await userEvent.keyboard('Åkeriet{Tab}');
+  expect(await screen.findByPlaceholderText('hours')).toHaveFocus();
+});
+
 it('has the text of a task that is not made yet, in the lines it was typed in', async () => {
   const task = kind('task', [field('name'), field('body', { type: 'prose' })]);
   const changed = serve();

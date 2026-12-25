@@ -71,13 +71,12 @@ export const useBegin = () => {
         const id = v4();
         if (!(await make({ kind: kindName, id, values }))) return endTyped();
         const label = fieldOf(kind, kind.label);
-        open(
-          kindName,
-          id,
-          label !== undefined &&
-            ![label.name, ...(label.reads ?? [])].some((part) => part in values),
-          staysHere,
-        );
+        const isNamed =
+          label === undefined ||
+          [label.name, ...(label.reads ?? [])].some((part) => part in values);
+        open(kindName, id, !isNamed, staysHere);
+        // Its name is not open to write then, and nothing else is.
+        if (isNamed) endTyped();
       }),
     [store, make, open, openForm],
   );

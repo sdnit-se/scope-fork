@@ -91,9 +91,9 @@ const nextBox = async (): Promise<Box | undefined> => {
 
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
- * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens, and so does a
- * press or Escape: what opens after that is something else. `begun` is what was typed to open it. Whoever ends it with
- * `true` has what nobody has got yet pressed again, where the keyboard is by then.
+ * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. A press or Escape ends it: what opens after that is something
+ * else. Whoever begins it ends it too, when nothing opens or what opens may be no box, since nothing else hears a key until then. `begun` is
+ * what was typed to open it. Whoever ends it with `true` has what nobody has got yet pressed again, where the keyboard is by then.
  */
 export const keepTyped = (begun = '') => {
   /** Letters, and the names of keys between them. */
@@ -146,7 +146,7 @@ export const keepTyped = (begun = '') => {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const give = async ({ target }: FocusEvent) => {
+  const give = async ({ target }: Pick<FocusEvent, 'target'>) => {
     if (isGiven || !isWritten(target)) return;
     putAccent();
     if (target instanceof HTMLElement && target.isContentEditable) {
@@ -184,5 +184,11 @@ export const keepTyped = (begun = '') => {
   window.addEventListener('focusin', give, true);
   window.addEventListener('mousedown', hearPress, true);
 
-  return end;
+  // The box may have the keyboard already, as one does that is fetched only the first time.
+  if (begun !== '') void give({ target: document.activeElement });
+
+  // Once a box has got something, this goes on by itself to the end of what was typed.
+  return (isGoneOn = false) => {
+    if (!isGiven) end(isGoneOn);
+  };
 };

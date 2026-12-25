@@ -214,6 +214,36 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
   expect(again).toEqual(lost);
 });
 
+it.each([
+  // Whom it goes to counts as much as what it says.
+  ['one more who gets it', () => userEvent.click(screen.getByLabelText('Bo <bo@kund.test>'))],
+  ['a file that had been forgotten', async () => void (rows.file = () => [{ id: 'f2', name: 'Offer.pdf' }])],
+])('leaves a reply with %s when the one before it turns out to be sent', async (_, change) => {
+  const { user, unmount } = opened();
+  await press(user, 'Reply');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  await press(user, 'Review reply');
+  refuses = { code: 'busy', sentence: 'Scope cannot be reached. Try again.' };
+  await press(user, 'Send reply');
+  await screen.findByRole('alert');
+  await press(user, 'Edit');
+  await change();
+  const before = rows.reply;
+  rows.reply = () => [{ id: 'r1' }];
+  refuses = undefined;
+  // Nothing here listens for news, so they look at another page and come back.
+  await scope.call([{ do: 'thread.read', with: {} }]);
+  unmount();
+  const back = opened();
+  expect(await screen.findByText(/What you write here is another one/)).toBeVisible();
+  expect(screen.getByLabelText('Message')).toHaveValue('On Friday');
+  await press(back.user, 'Review reply');
+  await screen.findByRole('region', { name: 'Review reply' });
+  expect(screen.getByText(/What you write here is another one/)).toBeVisible();
+  rows.reply = before;
+  delete rows.file;
+});
+
 it('keeps what is written, from whom and to whom while another page is looked at, and lets go of it when it is sent', async () => {
   const { user, unmount } = opened();
   await press(user, 'Reply to all');

@@ -325,37 +325,28 @@ describe('a number that stands in the box when it opens', () => {
   const numbers = field('points', { type: 'number' });
 
   it.each([
-    [amount, { amount: 62500, currency: 'SEK' }, { amount: 81000, currency: 'SEK' }],
-    [numbers, 62500, 81000],
+    [amount, { amount: 62500, currency: 'SEK' }, { amount: 625000, currency: 'SEK' }],
+    [numbers, 62500, 625000],
   ] as const)(
-    'is marked, and the next press puts the cursor in it',
+    'has the cursor at its end and nothing marked, so that no key takes the place of all of it',
     async (one, was, is) => {
-      const first = open(one, { [one.name]: was });
-      await waitFor(() => expect(first.box()).toHaveFocus());
-      await userEvent.keyboard('81 000{Enter}');
-      expect(first.left[0].saved).toEqual({ [one.name]: is });
-      first.unmount();
-
       const { box, left } = open(one, { [one.name]: was });
-      await userEvent.click(box());
-      await userEvent.keyboard('{End}0{Enter}');
-      expect(left[0].saved).toEqual({
-        [one.name]:
-          typeof was === 'number'
-            ? 625000
-            : { amount: 625000, currency: 'SEK' },
-      });
+      await waitFor(() => expect(box()).toHaveFocus());
+      const { value, selectionStart, selectionEnd } = box() as HTMLInputElement;
+      expect([selectionStart, selectionEnd]).toEqual([value.length, value.length]);
+      await userEvent.keyboard('0{Enter}');
+      expect(left[0].saved).toEqual({ [one.name]: is });
     },
   );
 
-  it('stays marked when the second press of a double one falls on the currency', async () => {
+  it('keeps the keyboard when the second press of a double one falls on the currency', async () => {
     const { left } = open(amount, { amount: { amount: 62500, currency: 'SEK' } });
     const currency = await screen.findByRole('button', { name: /SEK/ });
     fireEvent.mouseDown(currency, { detail: 2 });
     fireEvent.click(currency, { detail: 2 });
-    await userEvent.keyboard('81 000{Enter}');
+    await userEvent.keyboard('0{Enter}');
     expect(left[0].saved).toEqual({
-      amount: { amount: 81000, currency: 'SEK' },
+      amount: { amount: 625000, currency: 'SEK' },
     });
   });
 

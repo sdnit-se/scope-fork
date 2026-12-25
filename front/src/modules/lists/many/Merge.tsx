@@ -41,7 +41,7 @@ const MergeOf = ({ kind, ids }: { kind: Kind; ids: string[] }) => {
   const [stays, setStays] = useState(ids[0]);
   const [after, setAfter] = useState<{ row?: Row; why?: string }>({});
   const [isBusy, setIsBusy] = useState(false);
-  const fields = shownFields(kind).filter(({ common, name, formula }) => !common && name !== 'merged_into' && !formula);
+  const fields = shownFields(kind).filter(({ common, name, formula, links }) => !common && name !== 'merged_into' && links !== 'address' && !formula);
   const names = askedFor(kind, fields.map(({ name }) => name));
   const { rows } = useRows(kind.name, { fields: names, where: { field: 'id', is: ids } });
   const with_ = { kind: kind.name, into: stays, from: ids.filter((id) => id !== stays) };

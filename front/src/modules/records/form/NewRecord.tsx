@@ -45,6 +45,7 @@ import {
 } from '@/records/form/takeTyped';
 import { keepTyped, opensNoBox } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
+import { letterOf } from '@/records/letterOf';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
 import { seen, useRows } from '@/records/seen';
@@ -234,13 +235,20 @@ const Fields = ({ form, kind, page }: FormProps) => {
       void create(event.altKey);
     }
     const target = event.target as Element;
+    const isLeft = target.matches(
+      '[data-field][tabindex="0"]:not([data-open])',
+    );
+    // Whoever writes on after Enter means the next field. The one that they have left would open again at the first space, with all of it marked,
+    // and what they had written in it would be gone.
+    const letter =
+      isLeft && event.key !== ' ' ? letterOf(event.nativeEvent) : undefined;
     // An input that is open stands on top of the page, so the browser does not know which box comes after it. From a box that has the keyboard
     // back it would go to the link to the company that has just been picked in it, where Enter leaves the form.
     if (
-      event.key === 'Tab' &&
-      !isPressedHere(event.nativeEvent) &&
-      (!boxes.current?.contains(target) ||
-        target.matches('[data-field][tabindex="0"]'))
+      letter !== undefined ||
+      (event.key === 'Tab' &&
+        !isPressedHere(event.nativeEvent) &&
+        (isLeft || !boxes.current?.contains(target)))
     ) {
       const all = [
         ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??
@@ -250,12 +258,18 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const at = last.current
         ? all.indexOf(last.current as HTMLElement)
         : all.findIndex((one) => one.dataset.field === first);
-      const next = all[at + (event.shiftKey ? -1 : 1)];
+      const typeOf = (one: HTMLElement) =>
+        fieldOf(kind, one.dataset.field ?? '')?.type;
+      const next = letter
+        ? all
+            .slice(at + 1)
+            .find((one) => one.dataset.field && typeOf(one) !== 'flag')
+        : all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
       // It opens in a moment, and whoever types on does not wait for that. A box to tick does not open.
-      const field = fieldOf(kind, next.dataset.field ?? '');
-      const endTyped = field?.type === 'flag' ? undefined : keepTyped();
+      const endTyped =
+        typeOf(next) === 'flag' ? undefined : keepTyped(letter ?? '');
       setTimeout(() => {
         if (wrongInput()) return endTyped?.();
         next.focus({ focusVisible: true } as FocusOptions);

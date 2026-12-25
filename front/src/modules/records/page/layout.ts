@@ -84,6 +84,8 @@ const isApart = (kind: Kind, name: string) => {
     ['secret', 'data', 'prose'].includes(field.type) ||
     // The picture stands beside the name.
     (field.links === 'file' && !field.sets) ||
+    // What is kept of an address is called by its hash, which tells nobody anything.
+    field.links === 'address' ||
     (field.type === 'links' && !isAbout(field)) ||
     kind.fields.some(
       (other) =>

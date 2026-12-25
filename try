@@ -123,22 +123,17 @@ store() {
   blood pkg fetch > /dev/null
 }
 
-# Tests go on from the last check of everything in their store and do not move it on. So their store is a copy of one where everything is checked,
-# and becomes one again when much has been written since, as after taking in main: every run would work through all of that. A new worktree has
-# that one from another.
+# Tests go on from the last check of everything in their store and do not move it on, and Blood keeps what it has worked out for them only when that
+# check was of the files as they are. So their store begins as a copy of one where everything has just been checked, and does so again when much has
+# been written since, as after taking in main. A new worktree has that one from another.
 checked_store() {
   store "$1"; local all=.blood/stores from; from=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar
-  far() { [ ! -e "$1.began" ] || [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$1.began" | wc -l)" -gt 20 ]; }
-  far "$BLOOD_DB" || return 0
-  exec 8>$all/whole.lock; flock 8
-  if far $all/whole; then
-    [ -e $all/whole ] || [ ! -e "$from" ] || tar -xf "$from" -C $all
-    touch $all/began
-    # What does not hold is said by whatever was asked, if that is any of it.
-    if blood --db $all/whole check &> $all/said && [ -z "$(find "$from" -mmin -60 2>/dev/null)" ]; then tar -cf "$from.$$" -C $all whole; mv "$from.$$" "$from"; fi
-    mv $all/began $all/whole.began
-  fi
-  rm -rf "$BLOOD_DB"; cp -r $all/whole "$BLOOD_DB"; cp -p $all/whole.began "$BLOOD_DB.began"; exec 8>&-
+  if [ -e "$BLOOD_DB.began" ] && [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$BLOOD_DB.began" | wc -l)" -le 20 ]; then return; fi
+  touch "$BLOOD_DB.began"; exec 8>$all/whole.lock; flock 8
+  [ -e $all/whole ] || [ ! -e "$from" ] || tar -xf "$from" -C $all
+  # What does not hold is said by whatever was asked, if that is any of it.
+  if blood --db $all/whole check &> $all/said && [ -z "$(find "$from" -mmin -60 2>/dev/null)" ]; then tar -cf "$from.$$" -C $all whole; mv "$from.$$" "$from"; fi
+  rm -rf "$BLOOD_DB"; cp -r $all/whole "$BLOOD_DB"; exec 8>&-
   # Each is some hundred megabytes, so only those stay that were asked for last.
   ls -t $all/*.lock | tail -n +9 | while read -r one; do rm -rf "${one%.lock}"*; done
 }

@@ -107,7 +107,9 @@ export type WebsiteIntakeItem = z.infer<typeof websiteIntakeItem>;
 export type WebsiteSubmission = z.infer<typeof websiteSubmission>;
 export type WebsiteSubmissionsPage = z.infer<typeof websiteSubmissionsPage>;
 
+// The site sends job applications under an identifier that ends so.
+export const isCareerForm = (sourceFormId: string | null) =>
+  sourceFormId?.endsWith(':career') === true;
+
 export const isInboxForm = ({ kind, sourceFormId }: z.infer<typeof form>) =>
-  kind !== null &&
-  kind !== 'RECRUITMENT' &&
-  sourceFormId !== 'shebang-site:career';
+  kind !== null && kind !== 'RECRUITMENT' && !isCareerForm(sourceFormId);

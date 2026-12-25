@@ -1,9 +1,9 @@
 import { type FocusEvent, type MouseEvent, useRef } from 'react';
 
 /**
- * For a box with a number in it, as Excel does it: the press that brings the keyboard there marks all of it, so that what is typed takes its
- * place, and the next press puts the cursor where it is. A box that opens with the keyboard in it has just been pressed. `once` is for a text,
- * which is marked when it opens, and whose presses are the browser's own.
+ * For a box in settings, whose press marks all that stands there, and the next one puts the cursor where it is. With `once` it is marked when the
+ * box opens, as in a filter, and each press is the browser's own. A value of a record marks nothing: a key that gets lost there would have the
+ * next one take the place of all of it.
  */
 export const useMarksAll = (isOn: boolean | 'once' = true) => {
   const isNew = useRef(true);

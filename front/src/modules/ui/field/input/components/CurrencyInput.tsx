@@ -3,7 +3,6 @@ import { styled } from '@linaria/react';
 import { type MouseEvent as Press, useRef } from 'react';
 
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
-import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { CURRENCIES } from '@/ui/input/components/internal/currency/constants/Currencies';
 import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
@@ -58,7 +57,6 @@ export type CurrencyInputProps = {
   instanceId: string;
   placeholder?: string;
   autoFocus?: boolean;
-  selectOnFocus?: boolean;
   /** What stands in the box, as it is typed. */
   value: string;
   /** What is wrong with it. */
@@ -77,7 +75,6 @@ export type CurrencyInputProps = {
 export const CurrencyInput = ({
   instanceId,
   autoFocus,
-  selectOnFocus = false,
   value,
   sorry,
   currencyCode,
@@ -92,7 +89,6 @@ export const CurrencyInput = ({
 }: CurrencyInputProps) => {
   const theme = useTheme();
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const marksAll = useMarksAll(selectOnFocus);
 
   useRegisterInputEvents({
     focusId: instanceId,
@@ -139,7 +135,6 @@ export const CurrencyInput = ({
                 target.selectionStart === target.value.length,
               )
             }
-            {...marksAll}
           />
         </StyledInput>
       </StyledContainer>

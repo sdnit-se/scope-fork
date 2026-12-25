@@ -45,6 +45,7 @@ type Way =
   | 'not'
   | 'has'
   | 'from'
+  | 'to'
   | 'before'
   | 'period'
   | 'past'
@@ -59,7 +60,7 @@ const waysFor = (field: Field): Way[] => {
       return ['period', 'from', 'before', 'past', 'future', 'filled', 'empty'];
     case 'number':
     case 'money':
-      return ['from', 'before', 'is', 'filled', 'empty'];
+      return ['from', 'to', 'before', 'is', 'filled', 'empty'];
     case 'flag':
       return ['is', 'not'];
     case 'choice':
@@ -75,14 +76,19 @@ const waysFor = (field: Field): Way[] => {
   }
 };
 
+/** Exactly this, as the old program and the lists ask for an amount. */
+const isPair = ({ from, to }: Where) =>
+  from !== undefined && from !== null && from === to;
+
 const wayOf = (test: Where): Way => {
   if (typeof test.empty === 'boolean') return test.empty ? 'empty' : 'filled';
   if (test.before === 'now' && !test.from) return 'past';
   if (test.from === 'now' && !test.before) return 'future';
   if (test.from && test.before) return 'period';
+  if (isPair(test)) return 'is';
 
   return (
-    (['is', 'not', 'has', 'from', 'before'] as const).find(
+    (['is', 'not', 'has', 'from', 'to', 'before'] as const).find(
       (way) => test[way] !== undefined && test[way] !== null,
     ) ?? 'is'
   );
@@ -178,7 +184,9 @@ const Value = ({
       />
     );
   }
-  const value = (test as Record<string, unknown>)[way];
+  const value = isPair(test)
+    ? test.from
+    : (test as Record<string, unknown>)[way];
   if (field.type === 'link')
     return <Linked field={field} value={list(value)} onWrite={write} />;
   if (field.type === 'flag')
@@ -248,7 +256,15 @@ const isWhole = (test: Where): boolean =>
   joinOf(test)
     ? inside(test).length > 0
     : typeof test.empty === 'boolean' ||
-      [test.is, test.not, test.has, test.from, test.before].some(
+      [
+        test.is,
+        test.not,
+        test.has,
+        test.from,
+        test.to,
+        test.before,
+        test.words,
+      ].some(
         (value) =>
           value !== undefined &&
           value !== null &&
@@ -285,6 +301,7 @@ export const Tests = ({ kind, test, onTest, nested }: TestsProps) => {
     not: t`is not`,
     has: t`contains`,
     from: t`from`,
+    to: t`at most`,
     before: t`before`,
     period: t`in the period`,
     past: t`in the past`,
@@ -348,7 +365,9 @@ export const Tests = ({ kind, test, onTest, nested }: TestsProps) => {
               <StyledRow>
                 <Pick
                   value={wayOf(part)}
-                  options={waysFor(field).map((value) => ({
+                  options={[
+                    ...new Set([...waysFor(field), wayOf(part)]),
+                  ].map((value) => ({
                     value,
                     label: ways[value],
                   }))}

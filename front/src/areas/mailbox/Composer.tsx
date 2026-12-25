@@ -15,8 +15,17 @@ import { Button } from 'twenty-ui/primitives';
 import { useAddFiles } from '~/areas/files/useAddFiles';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
-import { useDraft } from '~/areas/unsent';
+import { asWritten, useDraft } from '~/areas/unsent';
 import { word } from '~/areas/word';
+
+type Draft = {
+  text: string;
+  from: string;
+  also: string;
+  /** What it was last sent as, for whoever never heard whether it went, and all that was written then. */
+  reply: string;
+  sent: string;
+};
 
 type ComposerProps = {
   thread: Id;
@@ -43,15 +52,9 @@ export const Composer = ({
     'senders',
   );
   const senders = answer?.senders ?? [];
-  const [draft, write, letGo] = useDraft<{
-    text: string;
-    from: string;
-    also: string;
-    /** What it was last sent as, for whoever never heard whether it went, and the text that it had then. */
-    reply: string;
-    sent: string;
-  }>(`reply of ${thread}`);
+  const [draft, write, letGo] = useDraft<Draft>(`reply of ${thread}`);
   const text = draft.text ?? '';
+  const now = asWritten<Draft>(draft, 'reply', 'sent');
   // Whoever is not in the latest mail any more gets no answer to it.
   const also = (draft.also ?? '')
     .split(' ')
@@ -92,7 +95,7 @@ export const Composer = ({
     })?.some(({ id }) => id === draft.reply) === true;
   useEffect(() => {
     if (!isTaken || working) return;
-    if (text !== draft.sent) {
+    if (now !== draft.sent) {
       write({ reply: '', sent: '' });
       setSorry(undefined);
       setIsAnother(true);
@@ -135,7 +138,7 @@ export const Composer = ({
   const send = () =>
     attempt(async () => {
       if (!look) return;
-      write({ reply: look.shown.reply, sent: text });
+      write({ reply: look.shown.reply, sent: now });
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
       letGo();
@@ -171,9 +174,14 @@ export const Composer = ({
       </div>
     );
 
+  const before = isAnother && (
+    <p role="status">{t`Your reply before this one reached Scope, though no answer came. It stands in the conversation, with how it went. What you write here is another one.`}</p>
+  );
+
   if (look)
     return (
       <section aria-label={t`Review reply`}>
+        {before}
         <dl>
           <dt>{t`From`}</dt>
           <dd>{written(look.shown.from.address, look.shown.from.name)}</dd>
@@ -223,9 +231,7 @@ export const Composer = ({
 
   return (
     <section aria-label={t`Reply`}>
-      {isAnother && (
-        <p role="status">{t`Your reply before this one was sent, though no answer came. What stands here is another one.`}</p>
-      )}
+      {before}
       <label htmlFor={`${field}from`}>{t`From`}</label>
       <select
         id={`${field}from`}

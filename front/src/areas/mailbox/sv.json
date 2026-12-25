@@ -99,7 +99,7 @@
   "Too large to be kept here: {0}. The original in Gmail has all of it.": "För stort för att sparas här: {0}. Allt finns i originalet i Gmail.",
   "Waiting": "Väntar",
   "What it quotes": "Det som citeras",
-  "Your reply before this one was sent, though no answer came. What stands here is another one.": "Ditt förra svar är skickat, fast ingen bekräftelse kom. Det som står här är ett nytt.",
+  "Your reply before this one reached Scope, though no answer came. It stands in the conversation, with how it went. What you write here is another one.": "Ditt förra svar nådde Scope, fast ingen bekräftelse kom. Det står i konversationen, med hur det gick. Det du skriver här är ett nytt.",
   "Who else got it": "Vilka fler som fick det",
   "With": "Med",
   "You cannot answer as {from}.": "Du kan inte svara som {from}.",

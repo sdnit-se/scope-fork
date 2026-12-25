@@ -48,6 +48,17 @@ export const useDraft = <T extends Record<string, string>>(about: string) => {
   ] as const;
 };
 
+/** All of a draft as one text, but for what it was sent as. So whoever sends it can tell later whether somebody has written in it since. */
+export const asWritten = <T extends Record<string, string>>(
+  draft: Partial<T>,
+  ...but: (keyof T)[]
+) =>
+  JSON.stringify(
+    Object.entries(draft)
+      .filter(([name, text]) => text && !but.includes(name))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+
 /** What `useUnsent` keeps, for what is no part of a screen, such as the moment when a page is left. */
 export const unsentIn = (store: ReturnType<typeof useStore>) => ({
   read: (about: string) => store.get(inTab.atom)[about] ?? '',

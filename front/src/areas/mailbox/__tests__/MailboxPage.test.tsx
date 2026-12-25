@@ -215,7 +215,7 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
 });
 
 it('leaves what somebody has gone on writing when the reply before it turns out to be sent', async () => {
-  const user = show();
+  const { user, unmount } = opened();
   await press(user, 'Reply');
   await user.type(screen.getByLabelText('Message'), 'On Friday');
   await press(user, 'Review reply');
@@ -223,17 +223,21 @@ it('leaves what somebody has gone on writing when the reply before it turns out 
   await press(user, 'Send reply');
   await screen.findByRole('alert');
   await press(user, 'Edit');
-  await user.type(screen.getByLabelText('Message'), ' or on Monday');
+  // Whoever is to have it too counts as much as what it says.
+  await user.click(screen.getByLabelText('Bo <bo@kund.test>'));
   const before = rows.reply;
   rows.reply = () => [{ id: 'r1' }];
   refuses = undefined;
   // Nothing here listens for news, so they look at another page and come back.
   await scope.call([{ do: 'thread.read', with: {} }]);
-  opened();
-  expect(await screen.findByText(/What stands here is another one/)).toBeVisible();
-  expect(screen.getAllByLabelText('Message').at(-1)).toHaveValue(
-    'On Friday or on Monday',
-  );
+  unmount();
+  const back = opened();
+  expect(await screen.findByText(/What you write here is another one/)).toBeVisible();
+  expect(screen.getByLabelText('Message')).toHaveValue('On Friday');
+  expect(screen.getByLabelText('Bo <bo@kund.test>')).toBeChecked();
+  await press(back.user, 'Review reply');
+  await screen.findByRole('region', { name: 'Review reply' });
+  expect(screen.getByText(/What you write here is another one/)).toBeVisible();
   rows.reply = before;
 });
 

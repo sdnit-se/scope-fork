@@ -5,7 +5,7 @@ import { type Operations, scope, useFind } from 'scope';
 
 import { addressesIn } from '@/records/addresses';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { useDraft } from '~/areas/unsent';
+import { asWritten, useDraft } from '~/areas/unsent';
 import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
@@ -20,14 +20,11 @@ type Draft = Record<
   | 'subject'
   | 'text'
   | 'answers'
-  /** The note that it was last sent as, for whoever never heard whether it went, and what it said then. */
+  /** The note that it was last sent as, for whoever never heard whether it went, and all that was written then. */
   | 'note'
   | 'sent',
   string
 >;
-
-const said = ({ subject = '', text = '' }: Partial<Draft>) =>
-  `${subject}\n${text}`;
 
 const addresses = (text: string) =>
   addressesIn(text).map((one) => one.toLowerCase());
@@ -52,6 +49,7 @@ export default function WriteMail() {
     begun?.senders.find((one) => one.address === draft.from)?.address ??
     begun?.senders.find((one) => one.usual)?.address ??
     '';
+  const now = asWritten<Draft>(draft, 'note', 'sent');
   const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
@@ -78,7 +76,7 @@ export default function WriteMail() {
     const { note: taken = '', sent, ...written } = draft;
     setHanded({ note: taken, draft: written });
     setReview(undefined);
-    if (said(draft) === sent) letGo();
+    if (now === sent) letGo();
     else write({ note: '', sent: '' });
     // oxlint-disable-next-line react/exhaustive-deps
   }, [isTaken]);
@@ -119,7 +117,7 @@ export default function WriteMail() {
 
   const send = async (reviewed: Review) => {
     const call = { mail: reviewed.mail, seal: reviewed.seal, links };
-    write({ note: reviewed.mail.note, sent: said(draft) });
+    write({ note: reviewed.mail.note, sent: now });
     // The same id again is the same mail, so asking once more after a broken line sends nothing twice.
     const done = await run(() =>
       scope.act('mail.write', call, { id: reviewed.mail.note }),
@@ -216,7 +214,7 @@ export default function WriteMail() {
                 : t`Look in Sent in your Gmail and say here what happened. Do not send it again before you have looked.`}{' '}
           {state === 'not_sent' && word(went?.went_why ?? '')}
         </p>
-        {state !== 'not_sent' && text && (
+        {state !== 'not_sent' && now !== '[]' && (
           <p>{t`What you have written since is still here. Press Write a new mail.`}</p>
         )}
         {state === 'unsure' && settled(note)}

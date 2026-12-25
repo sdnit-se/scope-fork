@@ -206,16 +206,15 @@ it('leaves what somebody has gone on writing when the mail before it turns out t
   await screen.findByRole('alert');
   server.broken = false;
   await user.click(screen.getByRole('button', { name: 'Edit' }));
-  await user.type(screen.getByLabelText('Text'), ' Come on Friday.');
+  await user.type(screen.getByLabelText('Copy to'), 'bo@boats.test');
   act(() => {
     server.went = 'sent';
   });
   rerender(panel());
   expect(await screen.findByText('Sent ✓')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Write a new mail' }));
-  expect(await screen.findByLabelText('Text')).toHaveValue(
-    'It is ready. Come on Friday.',
-  );
+  expect(await screen.findByLabelText('Text')).toHaveValue('It is ready.');
+  expect(screen.getByLabelText('Copy to')).toHaveValue('bo@boats.test');
   // The one that was sent is not told of again.
   expect(screen.queryByText('Sent ✓')).not.toBeInTheDocument();
 });

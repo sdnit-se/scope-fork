@@ -108,9 +108,9 @@ priv const FUNCTIONS: str = r#"
       IF TG_TABLE_NAME <> 'record' THEN DELETE FROM record WHERE id = OLD.id; RETURN NULL; END IF;
       IF who IS NULL THEN RAISE insufficient_privilege USING MESSAGE = 'Nobody has said who is erasing.'; END IF;
       -- What was asked, sent and answered names it too, and what was still to be done about it is not done. The id of the call
-      -- stays, so nothing is done twice.
+      -- stays, so nothing is done twice. A mailing goes on to all the others, and by itself passes over whoever is gone.
       UPDATE call SET steps = NULL, answer = '{}', due = NULL, began = CASE WHEN began IS NOT NULL THEN '{}'::json END WHERE id IN (SELECT call FROM change WHERE record = OLD.id
-        UNION SELECT id FROM call WHERE steps IS NOT NULL AND strpos(concat(steps, began), OLD.id::text) > 0);
+        UNION SELECT id FROM call WHERE steps IS NOT NULL AND strpos(concat(steps, began), OLD.id::text) > 0 AND steps -> 0 ->> 'do' IS DISTINCT FROM 'mailing.fill');
       DELETE FROM change WHERE record = OLD.id;
       INSERT INTO change (call, by, via, rule, kind, record, now) VALUES ((who ->> 'call')::uuid, (who ->> 'by')::uuid, who ->> 'via', who ->> 'rule', OLD.kind, OLD.id, '{"erased": true}');
       PERFORM pg_notify('scope', '');

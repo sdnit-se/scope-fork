@@ -55,6 +55,20 @@ test "an address that went over in a merge goes back, however many people there 
     }
 }
 
+test "a company that takes over the one that it belonged to stays in the group" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, group, above, stays, other) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", group, [to("name", "Group")]), Change.make("company", above, [to("name", "Acme"), to("parent", group)]), Change.make("company", stays, [to("name", "Acme AB"), to("parent", above)]),
+                Change.make("company", other, [to("name", "Acme Norge"), to("parent", stays)]),
+            ]))?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [other, above] }) == "done"
+            assert Db.ask(sql"SELECT string_agg(name || ' ' || coalesce((SELECT name FROM company o WHERE o.id = c.parent), '-'), ', ' ORDER BY name) FROM company c WHERE trashed_at IS NULL")? == "Acme AB Group, Group -"
+        }
+    }
+}
+
 /// A value that a field may hold, with `n` in it.
 priv fn such(holds: Holds, n: str) -> std.json.Value fails { Refusal } {
     decoded(match holds { .Email => "\"n$n@example.test\"", .Phone => "\"+4670123456$n\"", .Phones => "[\"+4670765432$n\"]", .Web => "\"n$n.example.test\"", .Emails => "[\"m$n@example.test\"]", .Flag => if n == "1" { "true" } else { "false" }, .Data => "{\"n\":$n}", .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?

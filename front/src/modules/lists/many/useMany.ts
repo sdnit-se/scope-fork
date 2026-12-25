@@ -9,6 +9,7 @@ import { type Row, type Values } from '@/records/values';
 import { partsOf } from '@/lists/many/parts';
 import { type Target } from '@/lists/many/target';
 import { picksIn } from '@/lists/useList';
+import { both } from '@/lists/view';
 import { useSay } from '@/lists/useSay';
 
 const goneWords = (count: number) => plural(count, { one: '# record permanently deleted', other: '# records permanently deleted' });
@@ -29,8 +30,10 @@ export const useMany = () => {
         const part_of = parts.length > 1 ? crypto.randomUUID() : undefined;
         const { count } = target;
         if (parts.length > 4) say(plural(count, { one: 'Working on # record', other: 'Working on # records' }));
+        // Those that a colleague has thrown away or brought back meanwhile are not counted.
+        const there = how.trash !== undefined && { field: 'trashed_at', empty: how.trash };
         for (const where of parts) {
-          const { id, answer } = await scope.change([{ kind, where, ...how }], { part_of });
+          const { id, answer } = await scope.change([{ kind, where: both(where, there), ...how }], { part_of });
           calls.unshift(id);
           touched += answer.touched;
         }

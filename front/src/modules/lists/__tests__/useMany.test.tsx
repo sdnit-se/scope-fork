@@ -21,7 +21,7 @@ const serve = (count: number, most = Infinity) => {
   }) as unknown as typeof scope.act);
   jest.spyOn(scope, 'change').mockImplementation((async (changes: Change[], how: { part_of?: string }) => {
     if (done.length * 500 >= most) throw new Error('away');
-    const ids = changes[0].where?.is as string[] | undefined;
+    const ids = (changes[0].where?.is ?? changes[0].where?.all?.[0].is) as string[] | undefined;
     done.push({ changes, part_of: how.part_of });
     return { id: `call ${done.length}`, answer: { touched: ids?.length ?? count } };
   }) as unknown as typeof scope.change);

@@ -96,6 +96,34 @@ test "every saving of a text can be taken back for a week, and is then one line 
     }
 }
 
+test "what somebody did twice they take back twice, and never what somebody else has written there meanwhile" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (_, deal) = deal_with_company(sven, "Acme")?
+            let stage = sql"SELECT stage FROM deal"
+            let made = last_call(deal)?
+            let moved: Vec<str> = []
+            for to_stage in ["meeting", "won", "lost"] { moved.push(at(called(sven, "change", these([Change.to("deal", deal, [to("stage", to_stage)])]))?, "id")) }
+            for (i, left) in [(2u64, "won"), (1u64, "meeting"), (0u64, "proposal")] { assert undone(sven, moved[i])? == "done" && Db.ask(stage)? == left }
+            // The last value is what counts, so Sven may go on once Tove has taken back hers.
+            let mine = at(called(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?, "id")
+            let hers = at(called(tove, "change", these([Change.to("deal", deal, [to("stage", "lost")])]))?, "id")
+            assert undone(sven, mine)? == "moved: Somebody has changed Sales stage since." && Db.ask(stage)? == "lost"
+            assert undone(tove, hers)? == "done" && undone(sven, mine)? == "done" && Db.ask(stage)? == "proposal"
+            // An import wrote it twice and Tove once between, so to take the import back would take hers away.
+            let import = new_id()?
+            for (by, to_stage) in [(sven.clone(), "meeting"), (tove.clone(), "negotiation"), (sven.clone(), "lost")] {
+                let whole: Option<Id> = if by.member == sven.member { .Some(import) } else { .None }
+                let _ = calls(by, Call { part_of: whole, steps: [step("change", these([Change.to("deal", deal, [to("stage", to_stage)])]))] })?
+            }
+            assert undone(sven, "$import")? == "moved: Somebody has changed Sales stage since." && Db.ask(stage)? == "lost"
+            let _ = tried(sven, "change", these([Change.to("deal", deal, [to("stage", "proposal")])]))?
+            assert undone(sven, made)? == "done" && count(sql"SELECT FROM deal WHERE trashed_at IS NULL")? == "0"
+        }
+    }
+}
+
 test "an answer that is forgotten is refused and not made up, and a call given twice at once is done once" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

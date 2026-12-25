@@ -244,8 +244,14 @@ priv fn Office.goes_on(mut o: Office) needs { Db, Vault, Outside, std.Log } fail
         let back = std.num.min(o.dice.throw(o.done.len()), o.dice.throw(o.done.len()))
         let (_, call) = o.done[o.done.len() - 1 - back].clone()
         let id = call.id ?? fail Refusal.broken()
-        let built_on = Db.ask(sql"SELECT 1 FROM change c, jsonb_object_keys(c.now) k JOIN change x ON x.now ? k WHERE c.call = $id AND x.record = c.record AND x.n > c.n AND x.call IS DISTINCT FROM $id LIMIT 1")? == "1"
+        // Whether something that it wrote is another value now. Of what it made that goes for every field.
+        let built_on = Db.ask(sql"""
+            WITH mine AS (SELECT record, k, (array_agg(now -> k ORDER BY n DESC))[1] AS value FROM change, jsonb_object_keys(now) k WHERE call = $id GROUP BY 1, 2),
+              last AS (SELECT record, k, (array_agg(now -> k ORDER BY n DESC))[1] AS value FROM change, jsonb_object_keys(now) k GROUP BY 1, 2)
+            SELECT 1 FROM last l LEFT JOIN mine m USING (record, k) WHERE (m.value IS NOT NULL OR record IN (SELECT record FROM change WHERE call = $id AND was IS NULL)) AND l.value <> coalesce(m.value, 'null') LIMIT 1
+            """)? == "1"
         let said = o.does(who, "undo", step("undo", Undo { call: id }))?
+        assert built_on || !said.starts_with("moved: Somebody has")
         if said == "done" {
             // Everything that it touched is as it was before.
             let left = Db.ask(sql"""

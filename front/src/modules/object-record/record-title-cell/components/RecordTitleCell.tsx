@@ -10,6 +10,7 @@ import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useR
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { goOn } from '@/records/goOn';
 import { fieldOf } from '@/records/kinds';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
@@ -115,8 +116,9 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     onClickOutside: (_, values) => leave(values),
     onTab: (values) => {
       const next = inputs()[at + 1];
-      if (next === undefined) leave(values);
-      else next.focus();
+      if (next !== undefined) return next.focus();
+      goOn(box.current, row.id);
+      leave(values);
     },
     onShiftTab: (values) => {
       const before = inputs()[at - 1];

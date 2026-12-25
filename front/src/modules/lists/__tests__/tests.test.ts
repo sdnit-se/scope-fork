@@ -45,6 +45,8 @@ it.each(SAID)('asks %j and reads it back', (test, where) => {
 
 it('asks nothing while a test has no value, and leaves alone what is more than one test', () => {
   expect(whereOf({ field: 'name', asks: 'has', value: '' }, 'text')).toBeUndefined();
+  expect(whereOf({ field: 'name', asks: 'hasnt', value: ' ' }, 'text')).toBeUndefined();
+  expect(whereOf({ field: 'name', asks: 'has', value: ' öst ' }, 'text')).toEqual({ field: 'name', has: 'öst' });
   expect(whereOf({ field: 'stage', asks: 'is', value: [] }, 'choice')).toBeUndefined();
   expect(testOf({ any: [{ field: 'name', has: 'a' }, { field: 'name', has: 'b' }] })).toBeUndefined();
   expect(testOf({ field: 'closes', from: '2026-01-01', before: '2026-03-01' })).toBeUndefined();

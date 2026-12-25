@@ -1,0 +1,75 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { scope } from 'scope';
+
+import { NumberFormat } from '@/localization/constants/NumberFormat';
+import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
+import { Bar } from '@/lists/Bar';
+import { ListContext, useList, useListOf } from '@/lists/useList';
+import { viewOf } from '@/lists/view';
+import { around, field, kind } from '@/records/__tests__/cell';
+
+const deal = kind('deal', [
+  field('name'),
+  field('amount', { type: 'money' }),
+  field('chance', { type: 'number', shown: { as: 'percent' } }),
+  field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }),
+]);
+
+/** The buttons above a list, with what the list asks for. */
+const start = (where: object) => {
+  jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
+  jest.spyOn(scope, 'watch').mockReturnValue(() => {});
+  const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where }, columns: [], groups: null });
+  const asked: { where?: unknown } = {};
+  const Said = () => {
+    asked.where = useList().where;
+    return null;
+  };
+  const Above = () => (
+    <ListContext.Provider value={useListOf('place', deal, [view], view)}>
+      <Bar />
+      <Said />
+    </ListContext.Provider>
+  );
+  const { store, World } = around([deal]);
+  store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({ ...was, numberFormat: NumberFormat.SPACES_AND_COMMA }));
+  render(<Above />, { wrapper: World });
+  return asked;
+};
+
+afterEach(() => jest.restoreAllMocks());
+
+it.each([
+  ['chance', 0.5, '50 %', '12,5', 0.125, '12,5 %'],
+  ['amount', 1000, '1000', '1 250 000 kr', 1250000, '1250000'],
+])('asks for %s as somebody writes it', async (name, was, shown, typed, value, then) => {
+  const asked = start({ field: name, from: was });
+  await userEvent.click(screen.getByText(`≥ ${shown}`));
+  const box = await screen.findByRole('searchbox', { name });
+  expect(box).toHaveValue(shown.replace(' %', ''));
+  await userEvent.clear(box);
+  await userEvent.type(box, typed);
+  expect(asked.where).toEqual({ field: name, from: value });
+  expect(screen.getByText(`≥ ${then}`)).toBeVisible();
+});
+
+it('asks for nothing, and says so, when a number could be two', async () => {
+  const asked = start({ field: 'amount', from: 1000 });
+  await userEvent.click(screen.getByText('≥ 1000'));
+  const box = await screen.findByRole('searchbox', { name: 'amount' });
+  await userEvent.clear(box);
+  await userEvent.type(box, '150.000');
+  expect(screen.getByRole('alert')).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(asked.where).toBeUndefined());
+});
+
+it('takes a test away when nothing is left in it', async () => {
+  const asked = start({ field: 'stage', is: ['won'] });
+  await userEvent.click(screen.getByText(': Vunnen'));
+  const choice = (await screen.findAllByText('Vunnen')).at(-1)!;
+  await userEvent.click(choice);
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(asked.where).toBeUndefined());
+});

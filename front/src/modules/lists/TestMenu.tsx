@@ -7,7 +7,10 @@ import { IconChevronRight, IconFilter, IconPlus, IconTrash, IconUserCircle } fro
 
 import { ChoiceTag, wordOf } from '@/records/Shown';
 import { fieldOf, kindOf, kindsState, useKind } from '@/records/kinds';
-import { numberFrom } from '@/records/numbers';
+import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { getSeparatorsForNumberFormat } from '@/localization/utils/getSeparatorsForNumberFormat';
+import { amountIn, shareFrom } from '@/records/numbers';
+import { lookOf } from '@/records/values';
 import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useWritten } from '@/records/written';
@@ -37,6 +40,18 @@ const listed = (value: unknown): string[] => (Array.isArray(value) ? value : val
 /** Whether it is a day, or a moment of one, and not something like `today-7d`. */
 const isDay = ({ type }: Field, value: string) => (type === 'date' || type === 'time') && /^\d{4}-\d\d-\d\d/.test(value);
 
+/** How a number in a test is typed and shown: a share as so many per cent, and all with the reader's own decimal mark. */
+const useNumbers = (field: Field | undefined) => {
+  const { numberFormat } = useNumberFormat();
+  const marks = getSeparatorsForNumberFormat(numberFormat);
+  const isShare = field !== undefined && lookOf(field).as === 'percent';
+  return {
+    isShare,
+    read: (text: string) => (isShare ? shareFrom(text) : amountIn(text, marks)),
+    write: (value: unknown) => String(isShare ? +(Number(value) * 100).toPrecision(15) : value).replace('.', marks.radix),
+  };
+};
+
 /** The names of records that a test is about. */
 const useNames = (field: Field | undefined, value: unknown) => {
   const there = useKind(field?.links);
@@ -49,6 +64,7 @@ const useNames = (field: Field | undefined, value: unknown) => {
 export const useSaid = (field: Field | undefined, test: Test | undefined): string => {
   const nameOf = useNames(field, test?.value);
   const written = useWritten();
+  const { isShare, write } = useNumbers(field);
   if (!field || !test) return '';
   const { asks, value } = test;
   if (asks === 'empty') return t`: Empty`;
@@ -58,7 +74,7 @@ export const useSaid = (field: Field | undefined, test: Test | undefined): strin
     asks === 'near'
       ? stretchWords(value as Stretch)
       : listed(value)
-          .map((one) => (isDay(field, one) ? written({ ...field, type: one.length > 10 ? 'time' : 'date', shown: undefined }, one) : field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : one))
+          .map((one) => (isDay(field, one) ? written({ ...field, type: one.length > 10 ? 'time' : 'date', shown: undefined }, one) : field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : field.type === 'number' || field.type === 'money' ? `${write(one)}${isShare ? ' %' : ''}` : one))
           .join(', ');
   const sign = asks === 'not' || asks === 'hasnt' ? `: ${t`Not`} ` : asks === 'from' ? ' ≥ ' : asks === 'to' ? ' ≤ ' : asks === 'before' ? ' < ' : ': ';
   return `${sign}${said}`;
@@ -126,7 +142,9 @@ const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: 
 };
 
 const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkValue>) => {
-  const [typed, setTyped] = useState(test.value === undefined ? '' : String(test.value));
+  const isNumber = field.type === 'number' || field.type === 'money';
+  const { read, write } = useNumbers(field);
+  const [typed, setTyped] = useState(test.value === undefined ? '' : isNumber ? write(test.value) : String(test.value));
   const { closeDropdown } = useCloseDropdown();
   const picked = listed(test.value);
   if (test.asks === 'near') return <StretchValue test={test} onChange={onChange} />;
@@ -162,20 +180,28 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
   if (field.type === 'date' || field.type === 'time') {
     return <DatePicker instanceId="list-test-date" plainDateString={typed.slice(0, 10) || null} onPick={(day) => { setTyped(day); onChange(day); }} />;
   }
-  const isNumber = field.type === 'number' || field.type === 'money';
+  const isWrong = isNumber && read(typed) === undefined;
   return (
-    <Dropdown.Search
-      autoFocus
-      value={typed}
-      placeholder={word(field.words)}
-      aria-label={word(field.words)}
-      onKeyDown={({ key }) => key === 'Enter' && closeDropdown()}
-      onValueChange={(text) => {
-        setTyped(text);
-        if (!isNumber) onChange(field.type === 'choices' ? (text === '' ? undefined : [text]) : text);
-        else if (numberFrom(text) !== undefined) onChange(numberFrom(text) ?? undefined);
-      }}
-    />
+    <>
+      <Dropdown.Search
+        autoFocus
+        value={typed}
+        placeholder={word(field.words)}
+        aria-label={word(field.words)}
+        onKeyDown={({ key }) => key === 'Enter' && !isWrong && closeDropdown()}
+        onValueChange={(text) => {
+          setTyped(text);
+          // What is no number asks for nothing, and not for what its first digits were.
+          if (isNumber) onChange(read(text) ?? undefined);
+          else onChange(field.type === 'choices' ? (text === '' ? undefined : [text]) : text);
+        }}
+      />
+      {isWrong && (
+        <div role="alert" style={{ color: 'var(--t-color-red)', padding: 8 }}>
+          {t`The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.`}
+        </div>
+      )}
+    </>
   );
 };
 

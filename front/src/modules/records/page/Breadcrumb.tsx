@@ -7,6 +7,7 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
 import { Face } from '@/file/components/Face';
+import { type WayBack } from '@/lists/Table';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { fieldOf, many } from '@/records/kinds';
@@ -81,9 +82,12 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
         <StyledKind
           type="button"
           onClick={() =>
-            goTo(AppPath.RecordIndexPage, {
-              objectNamePlural: many(kind.name),
-            })
+            goTo(
+              AppPath.RecordIndexPage,
+              { objectNamePlural: many(kind.name) },
+              undefined,
+              { state: { backTo: kind.name } satisfies WayBack },
+            )
           }
         >
           <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />

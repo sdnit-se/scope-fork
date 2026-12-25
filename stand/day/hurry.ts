@@ -143,15 +143,17 @@ async function hurries(who: string, answer: number, beside: boolean, grown = fal
 }
 
 /**
- * Somebody who writes and saves before the form has come to its boxes: each answer takes two seconds, and so does what the page still has to
- * fetch, such as the box for a text. They save with the keys, or with a press on the button. What was typed is there, and once.
+ * Somebody who writes all of it blindly and saves as soon as they see the form: each answer takes two seconds, and so does what the page still has
+ * to fetch, such as the box for a text. They save with the keys, or with a press on the button. What was typed is there, and once. When a box never
+ * comes they are told so, and the next press creates the rest.
  */
 async function saves_at_once(who: string) {
   const context = await lets_in(who); await settle(context)
   const page: Page = await context.newPage(), act = acts(context), { type, keys } = blind(page, 20)
   page.setDefaultTimeout(20_000)
-  let late = 0
-  await page.route(/\/do$|\/assets\//, async (one) => { await wait(late); await one.continue().catch(() => {}) })
+  let late = 0, isLost = false
+  await page.route(/\/do$/, async (one) => { await wait(late); await one.continue().catch(() => {}) })
+  await page.route(/\/assets\//, async (one) => { if (isLost) return; await wait(late); await one.continue().catch(() => {}) })
   const n = String(Math.floor(Math.random() * 1e6)).padStart(6, "0")
   const tries: [string, string, (called: string) => Promise<void>, (called: string) => Meant][] = [
     ["notes", "note", async (called) => { await type(called); await keys("Enter"); await type("Tre åäö, tack.") }, (title) => ({ title, body: "Tre åäö, tack." })],
@@ -168,6 +170,7 @@ async function saves_at_once(who: string) {
       late = 2_000
       await page.getByRole("button", { name: "Skapa ny post" }).last().click()
       await writes(called)
+      await page.getByRole("heading", { name: /^Skapa / }).waitFor()
       if (by === "Keys") await keys("Control+Enter")
       else await page.getByRole("button", { name: /^Skapa/ }).last().click()
       const label = kind === "person" ? "family" : kind === "note" || kind === "task" ? "title" : "name", is = meant(called), read = async () => (await act("find", { kind, fields: Object.keys(is), where: { field: label, is: called }, limit: 5 })).rows
@@ -179,6 +182,19 @@ async function saves_at_once(who: string) {
       else { lost++; console.log(`${what}\n   stored ${JSON.stringify(stored)}\n   meant  ${JSON.stringify([is])}`) }
     } catch (error) { lost++; console.log(`${what} stopped: ${(error as Error).message.slice(0, 400)}`) }
   }
+  try {
+    late = 0
+    await page.goto("/objects/notes"); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(500)
+    await page.getByRole("button", { name: "Skapa ny post" }).last().click(); await page.getByRole("textbox", { name: "Titel" }).waitFor()
+    isLost = true
+    await type(`Lost${n}`); await keys("Enter"); await type("Det här kom aldrig fram"); await keys("Control+Enter")
+    const told = page.getByText("Det här kom aldrig fram"); await told.waitFor({ timeout: 15_000 })
+    const read = async () => (await act("find", { kind: "note", fields: ["title", "body"], where: { field: "title", is: `Lost${n}` } })).rows.map(({ title, body }: any) => ({ title, body }))
+    const before = await read(); await keys("Control+Enter"); await wait(3_000)
+    const after = await read()
+    if (before.length === 0 && after.length === 1 && (await told.count()) > 0) held++
+    else { lost++; console.log(`${who}: a box that never comes\n   before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, told ${await told.count()}`) }
+  } catch (error) { lost++; console.log(`${who}: a box that never comes stopped: ${(error as Error).message.slice(0, 400)}`) }
   await context.close()
 }
 

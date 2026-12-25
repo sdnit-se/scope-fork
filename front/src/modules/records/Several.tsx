@@ -155,9 +155,10 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     onSubmit?.({ newValue: allAs(field, next), skipClose: true });
   };
 
-  /** All with what is typed among them, or nothing when that is no such thing. */
-  const withTyped = (): string[] | undefined => {
-    if (!isOpen || open.text === open.was) return all;
+  /** All with what is typed among them and without the one that goes, or nothing when what is typed is no such thing. */
+  const withTyped = (gone?: number): string[] | undefined => {
+    if (!isOpen || open.text === open.was)
+      return gone === undefined ? all : all.toSpliced(gone, 1);
     const texts = (alone ? [open.text] : apart(open.text))
       .map((text) => cleaned(way, text))
       .filter((text) => text !== '');
@@ -167,23 +168,24 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
       return undefined;
     }
 
-    return withThese(texts);
+    return withThese(texts, gone);
   };
-  const withThese = (texts: string[]) => {
-    const at = isOpen ? open.at : all.length;
+  const withThese = (texts: string[], gone?: number) => {
+    const places = all.map((one, at) => (at === gone ? [] : [one]));
+    places[isOpen ? open.at : all.length] = texts;
 
-    return [...all.slice(0, at), ...texts, ...all.slice(at + 1)].filter(
-      (one, at, those) => those.indexOf(one) === at,
-    );
+    return places
+      .flat()
+      .filter((one, at, those) => those.indexOf(one) === at);
   };
-
   /** Does something with another one, once what is being typed stands among them, and saves what comes of it. */
-  const withAll = (does: (all: string[]) => string[]) => () => {
-    const those = withTyped();
-    if (those === undefined) return;
-    const next = does(those);
-    if (next !== all) save(next);
-  };
+  const withAll =
+    (does: (next: string[]) => string[], gone?: number) => () => {
+      const those = withTyped(gone);
+      if (those === undefined) return;
+      const next = does(those);
+      if (next !== all) save(next);
+    };
 
   const enter = () => {
     const next = withTyped();
@@ -357,11 +359,11 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           (!isOpen || inPlace) && !(alone && all.length > 0) ? (
             <MultiItemFieldAddButton
               label={words.add}
-              onClick={withAll((all) => {
+              onClick={withAll((next) => {
                 setSought('');
-                type(all.length);
+                type(next.length);
 
-                return all;
+                return next;
               })}
             />
           ) : undefined
@@ -386,23 +388,22 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
               showSetAsPrimaryButton={way !== undefined && at > 0}
               showCopyButton
               onCopy={(value) => copy(way, value)}
-              onEdit={withAll((all) => {
-                type(all.indexOf(value), value);
+              onEdit={withAll((next) => {
+                type(next === all ? at : next.indexOf(value), value);
 
-                return all;
+                return next;
               })}
-              onSetAsPrimary={withAll((all) => {
+              onSetAsPrimary={withAll((next) => {
                 close();
 
-                return [value, ...all.filter((one) => one !== value)];
-              })}
-              onDelete={withAll((all) => {
-                const next = all.filter((one) => one !== value);
+                return [value, ...next.filter((one) => one !== value)];
+              }, at)}
+              onDelete={withAll((next) => {
                 if (next.length > 0) close();
                 else type(0);
 
                 return next;
-              })}
+              }, at)}
             />
           ),
         )}

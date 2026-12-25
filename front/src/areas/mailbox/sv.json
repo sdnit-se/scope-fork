@@ -38,6 +38,7 @@
   "It was not, send it again": "Det skickades inte, skicka igen",
   "It was sent": "Det skickades",
   "Latest message": "Senaste meddelande",
+  "The latest message when it was written": "Det senaste meddelandet när det skrevs",
   "Mail from Scope is not set up yet.": "Mejl från Scope är inte inställt ännu.",
   "Mail to {0} will no longer come to Scope. The conversations that are here stay.": "Mejl till {0} kommer inte längre till Scope. Konversationerna som finns här blir kvar.",
   "Marked done": "Markerad som klar",

@@ -12,6 +12,8 @@ priv fn replies(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.V
     b.field("sender", "From", .Email, needed: true, fixed: true, program: true)
     b.field("sender_name", "Name of the sender", .Text, fixed: true, program: true)
     b.field("letter", "Letter", .Link, to: "letter", fixed: true, program: true)
+    // Nothing but this differs when a colleague has answered since somebody looked, so it is what has them look again.
+    b.field("after", "The latest message when it was written", .Time, fixed: true, program: true)
     // One that did not go from here has no letter, and says itself how it ended and what others know it by.
     b.field("ended", "How it ended, before it came here", .Choice, choices: "sent=Sent, unsure=Nobody knows, held=Held back", program: true)
     b.field("known_as", "Id it is known by", .Text, program: true)
@@ -92,7 +94,7 @@ pub struct WrittenReply {
 }
 
 @derive(std.Json)
-priv struct Answers { id: scope.Id, message_id: str, refers: Option<Vec<str>>, at: str, day: str, answer_to: Option<str>, answer_name: Option<str>, others: Option<Vec<scope.mail.Person>>, body: Option<str>, subject: Option<str>, about: Option<str>, address: str }
+priv struct Answers { id: scope.Id, message_id: str, refers: Option<Vec<str>>, at: str, day: str, answer_to: Option<str>, answer_name: Option<str>, others: Option<Vec<scope.mail.Person>>, body: Option<str>, subject: Option<str>, about: Option<str>, address: str, latest: str }
 
 @derive(std.Json)
 priv struct Open { state: str }
@@ -109,7 +111,7 @@ priv fn write_reply(ask: WriteReply) -> WrittenReply needs { scope.Records } fai
     let open: Vec<Open> = scope.known(sql"SELECT state FROM (SELECT ${sql.frag(REPLY_STATE)} AS state FROM reply r WHERE r.thread = ${ask.thread}) x WHERE state IN ('unsure', 'waiting', 'sending') ORDER BY state <> 'unsure' LIMIT 1")?
     if !open.is_empty() { fail scope.Refusal.new(.Taken, if open[0].state == "unsure" { "Nobody knows whether an earlier reply in this conversation has gone. Look, and say so, before it is answered again." } else { "Another reply in this conversation is on its way." }) }
     let found: Option<Answers> = scope.known_one(sql"""
-        SELECT m.id, m.message_id, m.refers, m.at, to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, 'FMDD ') || ('{januari,februari,mars,april,maj,juni,juli,augusti,september,oktober,november,december}'::text[])[extract(month FROM m.at AT TIME ZONE ${scope.Records.by().zone})] || to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, ' YYYY "kl." HH24:MI') AS day, m.answer_to, m.answer_name, m.others, m.body, m.subject, t.subject AS about, b.address
+        SELECT m.id, m.message_id, m.refers, m.at, to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, 'FMDD ') || ('{januari,februari,mars,april,maj,juni,juli,augusti,september,oktober,november,december}'::text[])[extract(month FROM m.at AT TIME ZONE ${scope.Records.by().zone})] || to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, ' YYYY "kl." HH24:MI') AS day, m.answer_to, m.answer_name, m.others, m.body, m.subject, t.subject AS about, b.address, ${sql.frag(LATEST)} AS latest
         FROM message m JOIN thread t ON t.id = m.thread JOIN mailbox b ON b.id = t.mailbox WHERE m.thread = ${ask.thread} AND m.direction = 'received' AND m.trashed_at IS NULL AND ${sql.frag(COPY_OF)} IS NULL ORDER BY m.answer_to IS NULL, m.made_at DESC, m.id LIMIT 1
         """)?
     let .Some(last) = found else { fail scope.Refusal.new(.Invalid, "Nobody has written in this conversation, so there is nothing to answer.") }
@@ -139,7 +141,7 @@ priv fn write_reply(ask: WriteReply) -> WrittenReply needs { scope.Records } fai
     headers[0].value = "$reply"
     scope.letters.write([scope.letters.Letter { id: letter, goes_by: "reply.send", to: to.clone(), copies: copies.clone(), hidden_copy: last.address.clone(), subject: subject.clone(), text: text.clone(), html: html.clone(), pictures: scope.mailings.pictures_of(html)?, files: [scope.letters.File { of: file.id, name: file.name.clone(), kind: file.type.clone() } for file in files], from: from.address.clone(), from_name: from.name.clone(), reply_to: back.clone(), headers }])?
     let changes: Vec<scope.Change> = [scope.Change.make("reply", reply, [
-        scope.to("thread", ask.thread), scope.to("answers", last.id), scope.to("body", body), scope.to("recipient", to), scope.to("copies", copies), scope.to("sender", from.address), scope.to("sender_name", from.name), scope.to("letter", letter),
+        scope.to("thread", ask.thread), scope.to("answers", last.id), scope.to("body", body), scope.to("recipient", to), scope.to("copies", copies), scope.to("sender", from.address), scope.to("sender_name", from.name), scope.to("letter", letter), scope.to("after", last.latest),
     ])]
     for file in files { changes.push(scope.Change.to("file", file.id, [scope.to("on", reply)])) }
     let _ = scope.Records.put(changes)?

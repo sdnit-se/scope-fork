@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { type MouseEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type SyntheticEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
 import { scope, type Where } from 'scope';
@@ -315,16 +315,22 @@ export const Table = () => {
   /**
    * The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too, however
    * long they hold it and whatever key goes down meanwhile, as Ctrl does when they are about to paste. A click comes as soon as the button is up,
-   * and without one the box has stayed open.
+   * and without one the box has stayed open. Whoever presses `beside` the table has left it, with the box and with the keyboard.
    */
-  const pressed = useRef<{ id: string; column: Shown } | undefined>(undefined);
+  const pressed = useRef<{ id: string; column: Shown } | 'beside' | undefined>(undefined);
   const hearPress = useStill((event: PointerEvent) => {
     const target = event.target as HTMLElement;
     const [id, name] = [target.closest<HTMLElement>('[data-row]')?.dataset.row, target.closest<HTMLElement>('[data-cell]')?.dataset.cell];
     const column = columns.find(({ field }) => field.name === name);
     const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
-    pressed.current = isMeant ? { id, column } : undefined;
+    pressed.current = isMeant ? { id, column } : 'beside';
   });
+  // The empty part below the rows is no part of the table. The bar that scrolls it is, and that is the scroller itself.
+  const isBelow = (target: EventTarget) => (target as HTMLElement).parentElement === scroller;
+  /** Hears a press in the box too, which stands elsewhere on the page, and before a list there keeps it to itself. */
+  const hearOwn = ({ target }: SyntheticEvent) => {
+    if (pressed.current === 'beside' && !isBelow(target)) pressed.current = undefined;
+  };
   const hearUp = useStill(() => {
     const was = pressed.current;
     setTimeout(() => {
@@ -353,6 +359,7 @@ export const Table = () => {
     const to = pressed.current;
     pressed.current = undefined;
     if (!way && to) {
+      if (to === 'beside') return setSpot(undefined);
       setSpot({ id: to.id, n: lineOf(to.id, spot?.n ?? 0) ?? 0, column: to.column.field.name });
       // What is turned by a press asks for one of its own.
       if (to.column.field.type !== 'flag') open(to.id, to.column);
@@ -491,7 +498,7 @@ export const Table = () => {
       // The box that opens has the keyboard at once, and would be given it a second time.
       event.preventDefault();
       open(spot.id, column, text);
-    } else if (!scroller?.contains(target)) setSpot(undefined);
+    } else if (!scroller?.contains(target) || isBelow(target)) setSpot(undefined);
   });
   useEffect(() => {
     document.addEventListener('mousedown', hearOutside);
@@ -572,7 +579,7 @@ export const Table = () => {
   const hasFoot = !isEmpty && !groups && !isPlain && (limit === Infinity || view.columns.some((column) => column.total));
 
   return (
-    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu} onMouseDown={onMouseDown} onClick={onClick}>
+    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu} onPointerDownCapture={hearOwn} onMouseDown={onMouseDown} onClick={onClick}>
       <Whole
         style={{
           height: isEmpty ? '100%' : ROW * (lines + 1) + (hasFoot ? ROW : 0),

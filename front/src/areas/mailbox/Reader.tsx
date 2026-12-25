@@ -159,6 +159,7 @@ const Message = ({ one, files }: { one: Mail; files: Kept }) => {
               <a
                 key={id}
                 href={`/file/${id}?save=1`}
+                download
                 aria-label={t`Download the original`}
                 title={t`Download the original`}
               >

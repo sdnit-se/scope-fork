@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { type Change, scope } from 'scope';
 
 import { see } from '@/records/seen';
-import { useSorry } from '@/records/useSave';
+import { doneState, useSorry } from '@/records/useSave';
 import { type Row, type Values } from '@/records/values';
 import { type Target } from '@/lists/many/target';
 import { picksIn } from '@/lists/useList';
@@ -27,8 +27,10 @@ export const useMany = () => {
         const there = how.trash !== undefined && { field: 'trashed_at', empty: how.trash };
         const { id: call, answer } = await scope.change([{ kind, where: both(ids ? { field: 'id', is: ids } : where, there), ...how }]);
         if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? new Date().toISOString() : null })));
+        store.set(doneState, (was) => [...was, call]);
         if (place) store.set(picksIn(place), { all: false, ids: [] });
         say(words(answer.touched), async () => {
+          store.set(doneState, (was) => was.filter((one) => one !== call));
           try {
             await scope.act('undo', { call });
             if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? null : new Date().toISOString() })));

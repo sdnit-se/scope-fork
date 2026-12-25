@@ -78,6 +78,33 @@ it('keeps the hits on screen while it looks for the next word', async () => {
   expect(result.current.isLooking).toBe(true);
 });
 
+it('finds nobody among what was found for all kinds when no answer comes for the one that was chosen', async () => {
+  const act = jest
+    .spyOn(scope, 'act')
+    .mockResolvedValue({ answer: { hits: [HIT] } } as never);
+  const { result, rerender } = renderHook(
+    ({ only }: { only: string | null }) => useSearch('fjell', only),
+    {
+      initialProps: { only: null as string | null },
+      wrapper: ({ children }: PropsWithChildren) => (
+        <Provider store={jotaiStore}>{children}</Provider>
+      ),
+    },
+  );
+  await waitFor(() => expect(result.current.hits).toEqual([HIT]));
+
+  let fail = () => {};
+  act.mockReturnValue(
+    new Promise((_, no) => (fail = () => no(new TypeError('gone')))) as never,
+  );
+  rerender({ only: 'person' });
+  expect(result.current.isLooking).toBe(true);
+  await waitFor(() => expect(act).toHaveBeenCalledTimes(2));
+  fail();
+  await waitFor(() => expect(result.current.sorry).toBeDefined());
+  expect(result.current.hits).toEqual([]);
+});
+
 it('says why when the server refuses', async () => {
   jest
     .spyOn(scope, 'act')

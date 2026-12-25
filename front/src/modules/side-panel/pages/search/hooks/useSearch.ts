@@ -34,9 +34,12 @@ export const useSearch = (
   const kinds = useAtomValue(kindsState).filter(
     ({ name }) => isWanted && !isInner(name) && (!only || name === only),
   );
+  const questionOf = (sought: string) =>
+    JSON.stringify([sought, only, kinds.map(({ name }) => name)]);
+  const question = questionOf(asked);
   const { answer, sorry } = useAnswer(
     async () => ({
-      asked,
+      question,
       rests: [] as string[],
       hits:
         kinds.length === 0
@@ -57,10 +60,10 @@ export const useSearch = (
                 })
               ).answer.hits,
     }),
-    JSON.stringify([asked, only, kinds.map(({ name }) => name)]),
+    question,
   );
 
-  const isOther = answer?.asked !== words.trim();
+  const isOther = answer?.question !== questionOf(words.trim());
 
   return {
     // What was found before stands there while it looks, but nobody finds a customer among it when no answer comes.

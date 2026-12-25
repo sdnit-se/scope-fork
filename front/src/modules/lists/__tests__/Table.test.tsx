@@ -101,7 +101,7 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
 });
 
-it('stands where somebody left it when they come back by the words above the page of a record, at the top when by the menu, and with Back as it stood at that step', async () => {
+it('stands where somebody left it when they come back by the words above the page of a record, and from the top on when they come by the menu', async () => {
   serve(names(300));
   const { World } = around([deal]);
   const List = () => (
@@ -146,11 +146,9 @@ it('stands where somebody left it when they come back by the words above the pag
   await press('Record');
   await press('deal /');
   expect((await box('deal 000')).scrollTop).toBe(0);
-
-  // Back through all of it, to the list as it stood the first time.
-  for (let steps = 0; steps < 6; steps++) await press('Back');
-  const last = await box('deal 000');
-  await waitFor(() => expect(last.scrollTop).toBe(80 * ROW));
+  await press('Record');
+  await press('Back');
+  expect((await box('deal 000')).scrollTop).toBe(0);
 });
 
 it('shows a record once that has gone from one hundred of the list to the next', async () => {

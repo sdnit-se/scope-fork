@@ -177,9 +177,10 @@ const Soft = ({ text }: { text: string }) => (
 
 /**
  * Draws what stands in the cells of a list. A list draws hundreds of them while somebody scrolls, so each is a few plain elements that
- * hear nothing themselves: the list as a whole hears a press on a name, an address or a number in it, by `onMouseDown` and `onClick`.
+ * hear nothing themselves: the list as a whole hears a press on a name, an address or a number in it, by `onMouseDown` and `onClick`. A name opens
+ * as soon as the button goes down. A card can be dragged by it, so there it opens with the click.
  */
-export const useCells = () => {
+export const useCells = (isDragged = false) => {
   const written = useWritten();
   const { isSystemTimezone } = useUserTimezone();
   const writeTo = useWriteTo();
@@ -275,7 +276,7 @@ export const useCells = () => {
   const linkIn = (event: MouseEvent<HTMLElement>) => (event.target as HTMLElement).closest<HTMLElement>('a[data-kind], a[data-way]')?.dataset;
   const onMouseDown = useStill((event: MouseEvent<HTMLElement>) => {
     const { kind, id } = linkIn(event) ?? {};
-    if (kind && id && !isNavigationModifierPressed(event)) openRecord(kind, id);
+    if (kind && id && !isDragged && !isNavigationModifierPressed(event)) openRecord(kind, id);
   });
   const onClick = useStill((event: MouseEvent<HTMLElement>) => {
     const { kind, id, way, text, copies } = linkIn(event) ?? {};
@@ -283,7 +284,7 @@ export const useCells = () => {
     if (kind && id) {
       event.preventDefault();
       // The keyboard presses it without a mouse that went down before.
-      if (event.detail === 0) openRecord(kind, id);
+      if (isDragged || event.detail === 0) openRecord(kind, id);
     } else if (way && text && (copies || way === 'mail')) {
       event.preventDefault();
       if (copies) void copy(way as Way, text);

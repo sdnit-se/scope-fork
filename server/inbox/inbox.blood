@@ -186,7 +186,7 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     let by = scope.Records.by()
     let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, now() - interval '5 minutes' AS some_minutes_ago")?
     let now = clock ?? fail scope.Refusal.broken()
-    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job", "clock"] }
+    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job"] }
     // The task that came with a form is the same thing as the form.
     let came: Vec<scope.Id> = []
     let items = submissions(mut a, now, mut came)?
@@ -225,8 +225,22 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
         one.read = one.read || one.dismissed || one.until.is_some()
     }
     items.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else if a.due != b.due { (a.due ?? "~").cmp(b.due ?? "~") } else { (b.at ?? "").cmp(a.at ?? "") } }
+    a.rests.append_move(changes_at(mut a, items, now)?)
     let unread = items.filter({ one => !one.read && !one.dismissed && one.until.is_none() }).len()
     Contents { items, unread, missing: scope.once_each(a.missing), rests: scope.once_each(a.rests) }
+}
+
+/// The next moment at which the inbox is another one though nobody does anything: something is late, or back from where it was put away, or a form is one that nobody has
+/// made sense of for some minutes. The day alone changes the rest, and every screen knows that.
+priv fn changes_at(mut a: Asked, items: Vec<Item>, now: Now) -> Vec<str> needs { scope.Records } fails { scope.Refusal } {
+    let moments: Vec<str> = []
+    for one in items { for at in [one.due.clone(), one.until.clone()] { if at is .Some(when) && when > now.now { moments.push(when.clone()) } } }
+    if a.open.any({ one => one.name == "submission" }) {
+        let new: Option<Now> = scope.known_one(sql"SELECT min(received) + interval '5 minutes' AS now, '' AS some_minutes_ago FROM submission WHERE state = 'new' AND received > ${now.some_minutes_ago}::timestamptz AND trashed_at IS NULL HAVING min(received) IS NOT NULL")?
+        if new is .Some(one) { moments.push(one.now) }
+    }
+    moments.sort()
+    if moments.is_empty() { [] } else { ["clock:${moments[0]}"] }
 }
 
 /// Those who clicked in a mail of mine this week, for as long as I have written nothing about them since: no mail, no call and no meeting.

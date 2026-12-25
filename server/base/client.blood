@@ -171,10 +171,28 @@ priv const CLIENT: str = """
       // Answers that are as true as what stands open, by what was asked. Two parts of a page that ask the same get one answer, and a page that somebody
       // comes back to is there at once. One is forgotten when a kind that it rests on is heard of, and all are when something is done from here.
       const known = new Map<string, { rests: string[]; text: Promise<string>; again?: boolean }>()
+      // What a page wants to know in one breath, such as when it opens, goes as one call: a server that sleeps is woken once, and asks once who it is.
+      type Wanted = { step: Step; said: (one: any) => void; sorry: (e: unknown) => void }
+      let breath: Wanted[] | undefined
+      const together = async (all: Wanted[]): Promise<unknown> => {
+        try {
+          const { answers, ...rest } = await call(all.map((one) => one.step))
+          return all.forEach((one, i) => one.said({ answer: answers[i], ...rest }))
+        } catch (e) {
+          if (all.length === 1) return all[0]!.sorry(e)
+          // One that is refused takes the others with it, so each is asked alone and hears its own.
+          if (e instanceof Refused && e.refusal.code !== "busy" && e.refusal.code !== "signed-out") return Promise.all(all.map((one) => together([one])))
+          for (const one of all) one.sorry(e)
+        }
+      }
       async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
         type Acted = Omit<Answer, "answers"> & { answer: Operations[N]["gives"] }
         const go = async (): Promise<Acted> => { const { answers, ...rest } = await call([{ do: name, with: input }], how); return { answer: answers[0], ...rest } }
         if (how || !LOOKS.has(name)) return go()
+        const looked = () => new Promise<Acted>((said, sorry) => {
+          if (!breath) queueMicrotask(() => { const all = breath!; breath = undefined; void together(all) })
+          ;(breath ??= []).push({ step: { do: name, with: input }, said, sorry })
+        })
         const asks = JSON.stringify([name, input]), was = known.get(asks)
         if (was) {
           was.again = true
@@ -182,7 +200,7 @@ priv const CLIENT: str = """
           known.set(asks, was)
           return JSON.parse(await was.text) as Acted
         }
-        const one = { rests: ["*"], text: go().then((got) => JSON.stringify(got)) }
+        const one = { rests: ["*"], text: looked().then((got) => JSON.stringify(got)) }
         const forget = () => { if (known.get(asks) === one) known.delete(asks) }
         known.set(asks, one)
         if (known.size > 100) known.delete(known.keys().next().value!)
@@ -203,18 +221,30 @@ priv const CLIENT: str = """
       // How often a question is asked again that has news all the time, in milliseconds.
       const TURN = 3_000
       // One stream for the page. It says which kinds were touched, and every open question that rests on one is asked again.
-      const open = new Set<{ rests: string[]; ask: () => void; hurry: () => void }>()
+      const open = new Set<{ rests: string[]; ask: () => void; hurry: () => void; missed: boolean }>()
       const tell = (kinds: string[]) => {
         const old = (one: { rests: string[] }) => kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))
         for (const [asks, one] of known) if (old(one)) known.delete(asks)
         for (const one of open) if (old(one)) one.ask()
+      }
+      // Nobody sees a page that lies behind others. It asks nothing for as long, and what it has missed when somebody comes back to it.
+      const hidden = () => globalThis.document?.visibilityState === "hidden"
+      globalThis.document?.addEventListener("visibilitychange", () => { if (!hidden()) for (const one of open) if (one.missed) { one.missed = false; one.ask() } })
+      // Some answers are others when a moment comes, though nobody has done anything, as when what was set aside until nine is back. `clock:` and the moment says which
+      // one, and `clock` alone is each minute.
+      const clocks = new Map<string, ReturnType<typeof setTimeout>>()
+      const timed = (rests: string[]) => {
+        for (const rest of rests) if (rest.startsWith("clock") && !clocks.has(rest)) {
+          const ms = rest === "clock" ? 60_000 : Date.parse(rest.slice(6)) - Date.now()
+          clocks.set(rest, setTimeout(() => { clocks.delete(rest); tell([rest]) }, Math.min(Math.max(ms, 1_000), 2_000_000_000)))
+        }
       }
       let hearing = false
       async function hear() {
         if (hearing) return
         hearing = true
         // Until when all that is open is known to be true. The server says what was touched since.
-        let heard = Date.now(), day = new Date().toDateString(), minute = Math.floor(heard / 60_000)
+        let heard = Date.now(), day = new Date().toDateString()
         while (open.size) {
           const stop = new AbortController()
           // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
@@ -228,11 +258,8 @@ priv const CLIENT: str = """
               const today = new Date().toDateString()
               // What is late or due today has changed, and nobody did it. A computer that slept over night hears so on a new line.
               if (day !== today) tell(["*"])
-              // So has what goes by the time alone, such as what was set aside until nine, and that is asked for again each minute.
-              else if (minute !== Math.floor(Date.now() / 60_000)) tell(["clock"])
               day = today
               heard = Date.now()
-              minute = Math.floor(heard / 60_000)
               clearTimeout(silence)
               silence = setTimeout(() => stop.abort(), 45_000)
               const lines = (rest + part.value).split("\\n")
@@ -252,7 +279,7 @@ priv const CLIENT: str = """
         // `paid` is until when it has asked ahead of its turn.
         let busy = false, again = false, last = "", paid = 0, wake = () => {}
         // Whoever does something sees at once what came of it.
-        const entry = { rests: ["*"], hurry: () => { paid = 0; wake() }, ask: async () => {
+        const entry = { rests: ["*"], missed: false, hurry: () => { paid = 0; wake() }, ask: async () => {
           if (busy) { again = true; return }
           busy = true
           do {
@@ -260,11 +287,13 @@ priv const CLIENT: str = """
             const early = paid - Date.now() - 3 * TURN
             if (early > 0) await new Promise<void>((next) => { wake = next; setTimeout(next, early) })
             if (!open.has(entry)) break
-            paid = Math.max(paid, Date.now()) + TURN
             again = false
+            if (last && hidden()) { entry.missed = true; break }
+            paid = Math.max(paid, Date.now()) + TURN
             try {
               const answer = await ask()
               entry.rests = answer.rests
+              timed(answer.rests)
               // The next day the same answer looks another way: what was due is late, and today is yesterday.
               const text = new Date().toDateString() + JSON.stringify(answer)
               if (open.has(entry) && text !== last) { last = text; show(answer) }
@@ -281,7 +310,12 @@ priv const CLIENT: str = """
         open.add(entry)
         void entry.ask()
         void hear()
-        return () => void open.delete(entry)
+        return () => {
+          open.delete(entry)
+          if (open.size) return
+          for (const one of clocks.values()) clearTimeout(one)
+          clocks.clear()
+        }
       }
       return {
         call, act, find, change, watch,

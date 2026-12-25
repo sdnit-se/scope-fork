@@ -35,6 +35,8 @@ test "the inbox shows what waits for me, late first, and nobody else's" {
             let box = inbox_of(sven)?
             assert [one.late for one in box.items] == [true, true, false, false, false] && box.unread == 5 && box.missing.is_empty()
             for kind in ["task", "mark", "deal", "application", "submission"] { assert box.rests.contains(kind) }
+            // It is another one when tomorrow's task is late, and nobody has to look each minute until then.
+            assert box.rests.filter({ one => one.starts_with("clock") }) == ["clock:${inbox_item(sven, "Tomorrow")?.due ?? ""}"]
             assert inbox_item(sven, "Tomorrow")?.about == "Åsa · Fjell" && inbox_item(sven, "Tomorrow")?.state == "To do" && inbox_item(sven, "Tomorrow")?.person == .Some(asa) && inbox_item(sven, "Should have closed")?.about == "Fjell"
             // Who a task is about may be in the trash, and the task is still to be done.
             let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(asa), trash: .Some(true) }]))?
@@ -66,6 +68,7 @@ test "what is read, set aside or dismissed is so for me alone, and comes back wh
             assert whats(sven)? == "Call her"
             let _ = tried(sven, "inbox.mark", scope.inbox.Mark { until: .Some(hours(2)?), ..call.clone() })?
             assert whats(sven)? == "" && inbox_item(sven, "Call her")?.until.is_some()
+            assert inbox_of(sven)?.rests.contains("clock:${inbox_item(sven, "Call her")?.until ?? ""}")
             let _ = tried(sven, "inbox.mark", scope.inbox.Mark { back: true, ..call.clone() })?
             assert whats(sven)? == "Call her" && count(sql"SELECT FROM mark")? == "1"
             // What was put away comes back even when it has become something that is not for these days, and goes when it is done.

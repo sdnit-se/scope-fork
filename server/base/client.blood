@@ -150,10 +150,12 @@ priv const CLIENT: str = """
         const looks = steps.every((step) => LOOKS.has(step.do))
         if (!looks) known.clear()
         const send = () => fetch(base + "/do", { method: "POST", headers, body, keepalive: leaves && body.length < 30_000 })
-        let response = await send().catch(() => undefined)
+        let began = Date.now(), response = await send().catch(() => undefined)
         for (const wait of [300, 1500]) {
-          if (response && response.status < 500) break
+          // What the server gave up after seconds, such as too much at once, takes as long the next time, and all who save wait for it.
+          if (response && (response.status < 500 || Date.now() - began >= 2_000)) break
           await new Promise((next) => setTimeout(next, wait))
+          began = Date.now()
           response = await send().catch(() => response)
         }
         if (!looks) known.clear()

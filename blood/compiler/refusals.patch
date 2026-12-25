@@ -1,8 +1,8 @@
 diff --git a/compiler/drive/test_run/exec/run.blood b/compiler/drive/test_run/exec/run.blood
-index 46a42296..b6dfc2ed 100644
+index ed97878..4c58ffa 100644
 --- a/compiler/drive/test_run/exec/run.blood
 +++ b/compiler/drive/test_run/exec/run.blood
-@@ -871,7 +871,7 @@ priv struct K2WaveRefusals {
+@@ -947,7 +947,7 @@ priv struct K2WaveRefusals {
  /// Under `h.fail_fast`, `picks` must be in ascending pick order with no earlier picks pending;
  /// only the contiguous leading prefix of verified-refused picks is recorded so later refusals
  /// are never published ahead of an earlier runtime failure.
@@ -11,7 +11,7 @@ index 46a42296..b6dfc2ed 100644
      mut disk: blood.drive_core.Disk,
      owner: blood.store_v2.Session,
      pin: blood_core.PublishFence,
-@@ -990,6 +990,39 @@ priv fn k2_record_wave_refusals(
+@@ -1066,6 +1066,39 @@ priv fn k2_record_wave_refusals(
      K2WaveRefusals { recorded, attrs, single_cause, gate_complete }
  }
  
@@ -52,10 +52,10 @@ index 46a42296..b6dfc2ed 100644
  priv struct K2DirtyCohortEnv {
      pin: blood_core.PublishFence
 diff --git a/compiler/query/session/observe.blood b/compiler/query/session/observe.blood
-index 0cccbaaa..ae576b1e 100644
+index 8818247..5bd2cd2 100644
 --- a/compiler/query/session/observe.blood
 +++ b/compiler/query/session/observe.blood
-@@ -674,6 +674,27 @@ pub fn QuerySession.member_refusal_causes(
+@@ -917,6 +917,27 @@ pub fn QuerySession.member_refusal_causes(
      out
  }
  

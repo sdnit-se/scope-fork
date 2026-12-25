@@ -181,6 +181,19 @@ it('leaves rows where they are while a card is dragged', async () => {
   expect(shown()).toEqual(['new', 'a']);
 });
 
+it('drags nothing but the row that was pressed', async () => {
+  const rowOf = (id: string) => document.querySelector(`[data-row="${id}"]`)!;
+  fireEvent.pointerDown(rowOf('a'));
+  // It gives back whether nobody has kept it from happening.
+  expect(fireEvent.dragStart(rowOf('b'))).toBe(false);
+  fireEvent.click(rowOf('a'));
+  await passes(20);
+  fireEvent.pointerDown(rowOf('a'));
+  expect(fireEvent.dragStart(rowOf('a'))).toBe(true);
+  fireEvent.dragEnd(rowOf('a'));
+  await passes(20);
+});
+
 it('lets rows go once the mouse moves without a button, when nobody has told that a card was let go', async () => {
   const row = document.querySelector('[data-row="a"]')!;
   fireEvent.pointerDown(row);

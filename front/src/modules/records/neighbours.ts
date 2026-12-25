@@ -1,6 +1,13 @@
 import { type createStore, useAtom, useAtomValue } from 'jotai';
 import { useEffect } from 'react';
-import { type Kind, type Linked, type Neighbours, scope, useAnswer, type Where } from 'scope';
+import {
+  type Kind,
+  type Linked,
+  type Neighbours,
+  scope,
+  useAnswer,
+  type Where,
+} from 'scope';
 
 import { type Came, cameFrom, useViews } from '@/lists/useList';
 import { both, orderOf } from '@/lists/view';

@@ -17,7 +17,7 @@ import { Breadcrumb } from '@/records/page/Breadcrumb';
 import { RecordPage } from '@/records/page/RecordPage';
 import { Trashed } from '@/records/page/Trashed';
 import { Who } from '@/records/page/Who';
-import { useRow } from '@/records/seen';
+import { fieldsOfPage, useRow } from '@/records/seen';
 import { nameOf, type Row } from '@/records/values';
 import { SidePanelToggleButton } from '@/side-panel/components/SidePanelToggleButton';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
@@ -104,13 +104,7 @@ type RecordFrameProps = { kindName: string; id: string } & Own;
 /** A record by its kind and id, as a page or in the panel beside a list. It is read and stays true for as long as it is open. */
 export const RecordFrame = ({ kindName, id, ...own }: RecordFrameProps) => {
   const kind = useKind(kindName);
-  const { row, sorry } = useRow(
-    kindName,
-    id,
-    (kind?.fields ?? [])
-      .filter(({ type }) => type !== 'secret')
-      .map(({ name }) => name),
-  );
+  const { row, sorry } = useRow(kindName, id, kind ? fieldsOfPage(kind) : []);
 
   if (kind === undefined || row === null || (row === undefined && sorry)) {
     return <WorkspaceRouteUnavailable />;

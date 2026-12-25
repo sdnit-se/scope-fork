@@ -3,6 +3,9 @@ import { fits, type Book } from "./book.ts"
 import type { Came, Step } from "./pair.ts"
 import type { Types } from "./types.ts"
 
+/** Doors that only say that nothing is behind them any more. */
+const SHUT = /^\/(mcp|graphql|metadata|rest\/|marketing\/\*|platform\/\*|scope\/|s\/|admin-panel\/)/
+
 export class Seen {
   readonly all = new Set<string>()
   private readonly patterns: [RegExp, string, string][]
@@ -40,7 +43,7 @@ export class Seen {
     const of = (area: string) => areas.includes(area), out: Record<string, string[]> = { operations: [], doors: [], "fields never read": [], "fields never written": [], "parts of questions and answers": [], refusals: [] }
     for (const [name, does] of Object.entries(this.book.does)) if (of(does.area) && does.open !== "Inside" && !this.all.has(`does ${name}`)) out.operations.push(name)
     for (const area of areas) for (const door of this.book.areas[area].doors) {
-      const [method, path] = door.split(" "), like = new RegExp(`^door ${method} ${path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, "[^/?]+")}(\\?\\S*)? [23]`)
+      const [method, path] = door.split(" "), like = new RegExp(`^door ${method} ${path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, "[^/?]+").replace("/\\*rest", "/.+")}(\\?\\S*)? ${SHUT.test(path) ? "4" : "[23]"}`)
       if (![...this.all].some((one) => like.test(one))) out.doors.push(door)
     }
     for (const [name, field] of Object.entries(this.book.fields)) {

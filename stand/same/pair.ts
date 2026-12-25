@@ -35,6 +35,7 @@ export interface Step {
 }
 /** `lines` is what history says of it, in the words of the old one. */
 export interface Came { old?: Got; new?: Got; differs: Difference[]; ms: number; lines: Line[]; missing?: string }
+interface Job { id: string; does: string; state: string; tries: number; due?: string | null; at: string; why?: string }
 export interface Line { n: number; kind: string; id: string; call?: string; was?: Record<string, unknown>; now?: Record<string, unknown> }
 
 /** Where a list is in an answer, and what it is sorted by, by what was asked. */
@@ -230,9 +231,18 @@ export class Pair {
   /** What comes after a step: what is left to be done is done, history has lines about it, the open pages hear of it, and something may go out. */
   private async follows(loose = false): Promise<{ differs: Difference[]; lines: Line[] }> {
     const differs: Difference[] = []
-    await this.quiet()
-    const [jobs, told] = await Promise.all([this.both((side) => side.must<{ jobs: unknown[] }>("scope", "jobs")), Promise.all([this.told(this.old, 0), this.told(this.now, 1)])])
-    differs.push(...this.match.differs(told[0], told[1], "history", loose ? { sorted: () => [] } : {}), ...this.match.differs(jobs[0].jobs.filter(this.lasts), jobs[1].jobs.filter(this.lasts), "jobs", { sorted: () => ["state", "at"] }))
+    const told: [Line[], Line[]] = [[], []]
+    let jobs: Job[][] = []
+    // One of them may have a moment more to do, such as a letter that follows from a form.
+    for (const since = performance.now(); ; await wait(40)) {
+      await this.quiet()
+      const [left, ...more] = await Promise.all([this.both((side) => side.must<{ jobs: Job[] }>("scope", "jobs")), this.told(this.old, 0), this.told(this.now, 1)])
+      told[0].push(...more[0]); told[1].push(...more[1])
+      jobs = left.map((one) => one.jobs.filter(this.lasts).map((it) => ({ ...it, ...(it.tries ? { due: it.due ? "later" : null } : {}) })))
+      const stand = (all: Job[]) => all.map((one) => `${one.does} ${one.state} ${one.tries}`).sort().join()
+      if ((told[0].length === told[1].length && stand(jobs[0]) === stand(jobs[1])) || performance.now() - since > 2_500) break
+    }
+    differs.push(...this.match.differs(told[0], told[1], "history", loose ? { sorted: () => [] } : {}), ...this.match.differs(jobs[0], jobs[1], "jobs", { sorted: () => ["state", "at"] }))
     const heard = told[0].map((one) => one.kind), alike = () => this.old.news.size === this.now.news.size && [...this.old.news].every((one) => this.now.news.has(one)) && heard.every((one) => this.old.news.has(one))
     for (const since = performance.now(); ; await wait(3)) {
       if (alike() && performance.now() - Math.max(this.old.heardAt, this.now.heardAt, since) > 15) break
@@ -251,7 +261,7 @@ export class Pair {
   }
 
   /** Whether a job is one that somebody left, and not a round that comes by itself. */
-  private lasts = (one: unknown) => !this.rounds.has((one as { does: string }).does) || (one as { state: string }).state === "unsure"
+  private lasts = (one: Job) => !this.rounds.has(one.does) || one.state === "unsure"
   rounds = new Set<string>()
 
   /** Lets a whole minute come if it is near, so that what is done each minute falls between two steps in both. */

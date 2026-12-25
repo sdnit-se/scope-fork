@@ -6,7 +6,8 @@
 //     ./same server/customers --seed=7     another day. The same number is the same day again
 //     ./same --seconds=600 server/mail     a longer one
 //     ./same teeth                         whether faults that are made on purpose are found, each of them
-//     ./same again FILE                    the steps in a file, such as one that a difference left in .look/same
+//     ./same again FILE                    the steps in a file, such as one that a difference left in .look/same, with all that is answered
+//     ./same again kleer:0                 the same for a flow, by its area and its place there
 //
 // `--with=today` holds today's Scope against itself, which finds what is wrong with this and not with a server. .look/same gets everything that
 // differed, each with the fewest steps that show it, and what was never met.
@@ -176,7 +177,8 @@ try {
   const seen = new Seen(book, types), left = [...tasks]
   let steps = 0
   if (replay) {
-    const { pair, end } = await start("again"), all: Step[] = JSON.parse(readFileSync(replay, "utf8"))
+    const { pair, end } = await start("again"), [flow, at = "0"] = replay.split(":")
+    const all: Step[] = flows[flow] ? await flows[flow][Number(at)](await (async () => { const work = new Work(new Chance(seed), pair.old, book, types, flow); await work.looks(); return work })()) : JSON.parse(readFileSync(replay, "utf8"))
     for (const step of all) { const came = await pair.does(step); console.log(`${step.who} ${shown(step.call?.steps ?? step.visit ?? step, 300)}\n   ${came.missing ?? `${came.old?.status ?? ""} ${came.old?.head.location ?? ""} ${shown(came.old?.body, 1500)}`}`); for (const one of came.differs) console.log(`   DIFFERS at ${one.at}: ${shown(one.old)}\n   and ${shown(one.new)} ${one.why ?? ""}`) }
     if (args.includes("--letters")) console.log((await pair.old.tell("letters") as { raw: string }[]).map((one) => one.raw).join("\n=====\n"))
     await end()

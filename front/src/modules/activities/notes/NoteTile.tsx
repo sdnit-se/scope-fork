@@ -6,7 +6,7 @@ import { LightButton } from 'twenty-ui/components/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { About } from '@/activities/About';
-import { plain } from '@/activities/plain';
+import { headOf, plain } from '@/activities/plain';
 import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
 import { useDateTimeFormat } from '@/localization/hooks/useDateTimeFormat';
 import { useDates } from '@/localization/hooks/useDates';
@@ -73,7 +73,8 @@ export const NoteTile = ({ note }: { note: Row }) => {
   const who =
     (note.origin_owner as string | null) ??
     (note.made_by as Linked | null)?.name;
-  const lines = plain(note.body as string | null);
+  const body = note.body as string | null;
+  const lines = plain(body);
   const isLong =
     lines.length > LINES || lines.join('\n').length > LETTERS;
   const text =
@@ -97,6 +98,12 @@ export const NoteTile = ({ note }: { note: Row }) => {
           .filter(Boolean)
           .join(' · ')}
       </StyledWhen>
+      {headOf(body).map((line) => (
+        <StyledWhen key={line}>{line}</StyledWhen>
+      ))}
+      {note.went === 'unsure' && (
+        <StyledWhen>{t`Outcome unknown`}</StyledWhen>
+      )}
       {Boolean(note.heading) && <StyledTitle>{String(note.title)}</StyledTitle>}
       {text !== '' && <StyledText>{text}</StyledText>}
       {isLong && !isWhole && (

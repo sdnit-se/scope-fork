@@ -1,4 +1,3 @@
-import { i18n } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
 import { useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -7,15 +6,8 @@ import { type Id, scope, useAnswer } from 'scope';
 import { through } from '~/areas/word';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
 import { toldBy, whyStopped } from '~/areas/audience/why';
+import { moment } from '~/areas/mailbox/mail';
 import { useDraft } from '~/areas/unsent';
-
-const moment = (iso: string | null) =>
-  iso === null
-    ? '—'
-    : new Date(iso).toLocaleString(i18n.locale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
 
 /** A time as `datetime-local` takes it, in the zone of the reader. */
 const local = (at: Date) =>

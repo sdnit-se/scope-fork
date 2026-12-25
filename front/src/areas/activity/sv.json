@@ -46,5 +46,6 @@
   "clicked in": "klickade i",
   "In progress": "Pågående",
   "kept the mail": "sparade mejlet",
-  "Outcome unknown": "Oklart om det gick iväg"
+  "Outcome unknown": "Oklart om det gick iväg",
+  "Attachments, not kept: {files}": "Bilagor, sparas inte: {files}"
 }

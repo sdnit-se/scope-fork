@@ -1,14 +1,14 @@
 /// The day that the sealing word becomes another.
 namespace scope
 
-priv const NEXT_WORD: str = "another word that is long enough too"
+priv const NEXT_WORD: Words = Words { word: "another word that is long enough too" }
 
 /// Starts Scope on this database with a word, and with the one before it when there is one, and says how that went.
-priv fn started_with(word: str, before: str = "", reach: Reach = .World) -> str needs { Db, Crypto, std.Log } {
+priv fn started_with(word: str, before: str = "", reach: Reach = .World) -> str needs { Db, host.Crypto, std.sys.Random, Outside, std.Log } {
     try {
         let key = naming_key(word, before)?
         // One that is refused has left its rounds too.
-        let went = try { provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key) } { settled_with(whole_book("", reach)?, key)? }; "up" } catch { e => said_no(e) }
+        let went = try { provide { Vault.Live(Words { word: word.clone(), before: before.clone(), names: key.clone() }) } { settled_with(whole_book("", reach)?, key)? }; "up" } catch { e => said_no(e) }
         no_nights()?
         went
     } catch { e => said_no(e) }
@@ -16,11 +16,11 @@ priv fn started_with(word: str, before: str = "", reach: Reach = .World) -> str 
 
 test "with a new word everything is sealed again, a program that has the old one steps aside, and a repeat is known by it all the same" {
     provide { Trying } {
-        provide { Db.Session(trial()?) } {
+        provide { Db.Session(trial()?), Outside.Nobody } {
             let (one, two, asa) = (new_id()?, new_id()?, new_id()?)
-            assert started_with(WORD) == "up"
-            let key = naming_key(WORD, "")?
-            let (letter, first): (Id, str) = provide { Vault.Live(WORD), Vault.Naming(key), Outside.Pretend } {
+            assert started_with(WORD.word) == "up"
+            let key = naming_key(WORD.word, "")?
+            let (letter, first): (Id, str) = provide { Vault.Live(Words { names: key.clone(), ..WORD }), Outside.Pretend } {
                 let _ = tried(olga()?, "change", these([Change.make("setting", one, [to("name", "a.key"), to("secret", "open sesame")]), Change.make("setting", two, [to("name", "b.key")]), Change.make("person", asa, [to("given", "Åsa")])]))?
                 // More of them than are read at a time.
                 let _ = as_scope([Change.make("sealed", new_id()?, [to("about", asa), to("text", "note $i")]) for i in 0u64..45])?
@@ -33,16 +33,16 @@ test "with a new word everything is sealed again, a program that has the old one
             let before = Db.ask(sql"SELECT max(n) FROM change")?
             let triggers = sql"SELECT string_agg(concat(tgname, ' ', tgenabled), ', ' ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'setting'::regclass AND NOT tgisinternal"
             let wears = Db.ask(triggers)?
-            assert started_with(NEXT_WORD, WORD) == "up" && started_with(NEXT_WORD, WORD) == "up" && started_with(NEXT_WORD) == "up"
+            assert started_with(NEXT_WORD.word, WORD.word) == "up" && started_with(NEXT_WORD.word, WORD.word) == "up" && started_with(NEXT_WORD.word) == "up"
             // The release found nothing new to bring, since every id is what it was, and history says nothing of it.
-            assert Db.ask(sql"SELECT max(n) FROM change")? == before && naming_key(NEXT_WORD, "")? == key && wears.contains("theirs D") && Db.ask(triggers)? == wears
+            assert Db.ask(sql"SELECT max(n) FROM change")? == before && naming_key(NEXT_WORD.word, "")? == key && wears.contains("theirs D") && Db.ask(triggers)? == wears
             // What a program with the old word would write now nobody could open, so it writes nothing and does no job.
-            provide { Vault.Live(WORD), Vault.Naming(key), Outside.Pretend } {
+            provide { Vault.Live(Words { names: key.clone(), ..WORD }), Outside.Pretend } {
                 assert refusal(olga()?, "change", these([Change.to("setting", two, [to("secret", "too late")])])) == "busy: Everything here is sealed with another word now than this Scope was started with. Try again in a moment."
                 assert !heard(whole_book()?, 0, "")?.outside && (try worked_off()).is_err()
             }
-            assert started_with(WORD) == "invalid: It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE." && started_with("a third word that is long enough as well", WORD).starts_with("invalid: ")
-            provide { Vault.Live(NEXT_WORD), Vault.Naming(key), Outside.Pretend } {
+            assert started_with(WORD.word) == "invalid: It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE." && started_with("a third word that is long enough as well", WORD.word).starts_with("invalid: ")
+            provide { Vault.Live(Words { names: key.clone(), ..NEXT_WORD }), Outside.Pretend } {
                 assert Vault.open(Secret.found(Db.ask(sql"SELECT secret FROM setting WHERE id = $one")?, "setting.secret:$one"))? == "open sesame"
                 for note in rows<SealedOne>(sql"SELECT id, text AS sealed FROM sealed")? { assert Vault.open(Secret.found(note.sealed, "sealed.text:${note.id}"))?.starts_with("note ") }
                 assert "${id_of("the same cause")}" == first
@@ -51,9 +51,9 @@ test "with a new word everything is sealed again, a program that has the old one
                 // What was never sealed by either stays as it is, and holds nobody up.
                 Db.say("BEGIN; ALTER TABLE setting DISABLE TRIGGER keep; UPDATE setting SET secret = 'AAAA' WHERE name = 'b.key'; ALTER TABLE setting ENABLE TRIGGER keep; COMMIT")?
             }
-            assert started_with(WORD, NEXT_WORD) == "up" && Db.ask(sql"SELECT secret FROM setting WHERE id = $two")? == "AAAA"
+            assert started_with(WORD.word, NEXT_WORD.word) == "up" && Db.ask(sql"SELECT secret FROM setting WHERE id = $two")? == "AAAA"
             // A copy that nothing leaves for the world is taken with any word, and what is sealed there stays shut.
-            assert started_with(NEXT_WORD, "", .Nowhere) == "up"
+            assert started_with(NEXT_WORD.word, "", .Nowhere) == "up"
             provide { Vault.Live(NEXT_WORD) } { assert (try Vault.open(Secret.found(Db.ask(sql"SELECT secret FROM setting WHERE id = $one")?, "setting.secret:$one"))).is_err() }
         }
     }
@@ -61,9 +61,9 @@ test "with a new word everything is sealed again, a program that has the old one
 
 test "whoever has only the word that was before makes no mark that counts, though the ids stay what they were" {
     provide { Trying } {
-        let (key, other) = (std.enc.hex_str(key_for(WORD, NAMES)), std.enc.hex_str(key_for(NEXT_WORD, NAMES)))
-        let then: (Vec<u8>, Vec<u8>) = provide { Vault.Live(WORD), Vault.Naming(key) } { (Vault.name("x"), Vault.sign("x")) }
-        provide { Vault.Live(NEXT_WORD), Vault.Before(WORD), Vault.Naming(key) } { assert Vault.name("x") == then.0 && Vault.sign("x") != then.1 && other != key }
+        let (key, other) = (std.enc.hex_str(key_for(WORD.word, NAMES)), std.enc.hex_str(key_for(NEXT_WORD.word, NAMES)))
+        let then: (Vec<u8>, Vec<u8>) = provide { Vault.Live(Words { names: key.clone(), ..WORD }) } { (Vault.name("x"), Vault.sign("x")) }
+        provide { Vault.Live(Words { before: WORD.word.clone(), names: key.clone(), ..NEXT_WORD }) } { assert Vault.name("x") == then.0 && Vault.sign("x") != then.1 && other != key }
         // Nor can whoever has the database, in which the key for ids stands in the open.
         assert then.0 != then.1
     }

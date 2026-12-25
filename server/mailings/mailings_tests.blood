@@ -33,7 +33,7 @@ priv fn copies(mailing: str) -> str needs { Db } fails { Refusal } {
 }
 
 /// The book of a Scope that has an address, since a link in a letter leads there.
-priv fn our_book() -> Book needs { Vault } fails { Refusal } { whole_book("https://crm.example.test")? }
+priv fn our_book() -> Book needs { Vault, Outside, Db } fails { Refusal } { whole_book("https://crm.example.test")? }
 
 /// Does all that is due, as a cell does, and says how many jobs that were.
 priv fn all_done() -> u64 needs { Db, Vault, Outside, std.Log } fails { Refusal } {

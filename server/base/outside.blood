@@ -63,11 +63,6 @@ pub fn Reach.mail_of(r: Reach, server: str) -> str fails { Refusal } {
     "${two.before}://${std.text.join([escaped(server_of(server)?.user), "@"], "")}${two.after}"
 }
 
-pub layer Outside.Shut: Outside {
-    fn web(_ask: Ask) -> Got fails { Refusal } { fail Refusal.new(.Broken, "Nothing outside is reached inside a transaction.") }
-    fn mail(_server: str, _password: str, _from: str, _to: Vec<str>, _message: Vec<u8>) -> str fails { Refusal } { fail Refusal.new(.Broken, "Nothing outside is reached inside a transaction.") }
-}
-
 /// The largest answer that is read.
 priv const LARGEST_ANSWER: u64 = 33_554_432
 

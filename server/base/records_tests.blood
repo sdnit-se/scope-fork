@@ -400,7 +400,7 @@ test "a secret is sealed as it is written, and is in no list, history, answer or
             assert Vault.open(sealed)? == "open sesame"
             // Moved to another record it does not open, and neither does it with another word.
             assert (try Vault.open(Secret { sealed: sealed.sealed.clone(), at: "setting.secret:$two" })).is_err()
-            provide { Vault.Live("another word that is long enough too") } { assert (try Vault.open(sealed)).is_err() }
+            provide { Vault.Live(Words { word: "another word that is long enough too" }) } { assert (try Vault.open(sealed)).is_err() }
             assert refusal(olga, "find", asking("setting", r#"{"where":{"field":"secret","is":"open sesame"}}"#)).contains("is secret")
             let second = called(olga, "change", these([Change.to("setting", one, [to("secret", "changed")])]))?
             assert refusal(olga, "undo", Undo { call: uuid(at(second, "id"))? }).starts_with("moved: Secret value is secret")

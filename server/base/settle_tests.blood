@@ -13,7 +13,7 @@ priv fn all_there() -> str needs { Db } fails { Refusal } {
 
 /// Looks from beside after everything that is said to the database: how much that was, and how often there was something to see.
 pub layer Db.Watched(place: pg.Config, said: std.sync.Atomic<u64>, seen: std.sync.Atomic<u64>): Db needs { Db, std.sys.Host } fails { Stopped } {
-    let beside: std.sync.Mutex<pg.Conn> = connected(place)?
+    let beside: std.sync.Mutex<Vec<pg.Conn>> = connected(place)?
     defer hang_up(move beside)
     fn ask(query: sql.Query) -> str fails { Refusal } {
         let answer = Db.ask(query)?
@@ -27,7 +27,7 @@ pub layer Db.Watched(place: pg.Config, said: std.sync.Atomic<u64>, seen: std.syn
     ..
 }
 
-priv fn look(beside: std.sync.Mutex<pg.Conn>, said: std.sync.Atomic<u64>, seen: std.sync.Atomic<u64>) needs { std.sys.Net, std.sys.Poll } fails { Refusal } {
+priv fn look(beside: std.sync.Mutex<Vec<pg.Conn>>, said: std.sync.Atomic<u64>, seen: std.sync.Atomic<u64>) needs { std.sys.Net, std.sys.Poll } fails { Refusal } {
     let _ = said.fetch_add(1, .AcqRel)
     let there = queried(beside, SOMETHING, []) catch { _ => fail Refusal.broken() }
     if !there.rows.is_empty() { let _ = seen.fetch_add(1, .AcqRel) }
@@ -40,7 +40,7 @@ priv const SOMETHING: str = "SELECT 1 FROM pg_class WHERE relnamespace = 'public
 test "a first start that is cut off at any statement leaves nothing, and a second one brings all" {
     provide { Trying } {
         let place = empty_one()?
-        provide { Db.Session(place), Vault.Live(WORD) } {
+        provide { Db.Session(place), Vault.Live(WORD), Outside.Nobody } {
             let book = whole_book()?
             let (said, seen): (std.sync.Atomic<u64>, std.sync.Atomic<u64>) = (std.sync.Atomic.new(0), std.sync.Atomic.new(0))
             settle_watched(book, place, said, seen)?
@@ -63,7 +63,7 @@ test "a first start that is cut off at any statement leaves nothing, and a secon
 }
 
 /// The book of the next release: other words and choices, a better type, a new field, a new kind, and one thing done in SQL.
-priv fn next_book(breaks: bool) -> Book needs { Vault } fails { Refusal } {
+priv fn next_book(breaks: bool) -> Book needs { Vault, Outside, Db } fails { Refusal } {
     let book = whole_book()?
     let brings: Vec<Brought> = []
     for one in book.brings {
@@ -327,7 +327,7 @@ test "nobody locks everybody out of the rights, by whatever road" {
 priv fn budget_field(id: Id, holds: Holds) -> Change { Change.make("field", id, [to("kind", "company"), to("name", "c_budget"), to("words", "Budget"), to("type", holds), to("closed", false)]) }
 
 test "a type that the release before cannot read makes it step aside" {
-    provide { Trying, Vault.Live(WORD) } {
+    provide { Trying, Db.Session(NO_DATABASE), Vault.Live(WORD), Outside.Nobody } {
         let known = Known.new()
         Ts.declare<Holds>(mut known)
         let told = "text prose email emails money number flag date time choice choices link any links data secret id"

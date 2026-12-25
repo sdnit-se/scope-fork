@@ -143,7 +143,7 @@ priv fn difference(one: str, other: str) -> str {
 }
 
 /// Asks everything as one role, changes all that is closed to it, and asks again. Each role is a test of its own, so that they go side by side.
-priv fn nothing_shows_to(role: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped, stand.Wrong, std.json.Bad, std.sys.IoError, std.Malformed } {
+priv fn nothing_shows_to(role: str) needs { std.sys.Host, std.Log, host.Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped, stand.Wrong, std.json.Bad, std.sys.IoError, std.Malformed } {
     provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
         let (ids, _) = marked()?
         // Everybody may see that they work here, so they come before the first question.

@@ -117,7 +117,7 @@ test "the one that stays can be given what no two may share, and one that is tak
 }
 
 test "every link to a record that can be merged can be led to another, or the merge would leave something behind" {
-    provide { Crypto } { provide { Vault.Live(WORD) } {
+    provide { Trying } { provide { Db.Session(NO_DATABASE), Vault.Live(WORD), Outside.Nobody } {
         let book = whole_book()?
         let merged: Set<str> = Set.new()
         for one in book.brings { if one.kind == "field" && one.path.ends_with(".merged_into") { let _ = merged.insert(one.path.split(".")[0].clone()) } }

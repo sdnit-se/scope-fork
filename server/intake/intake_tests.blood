@@ -16,7 +16,7 @@ priv fn visit_with(body: str, key: str = FORM_KEY, late: i64 = 0, headers: str =
 priv fn submission(id: str, source: str, fields: str) -> str { "{\"submissionId\":\"$id\",\"sourceFormId\":\"$source\",\"occurredAt\":\"2026-12-24T09:00:00+01:00\",\"pageUrl\":\"https://example.test/kontakt\",\"fields\":$fields}" }
 
 test "the signature is the one that the website makes" {
-    provide { Crypto } {
+    provide { Libcrypto, Crypto.OpenSsl, std.sys.Random.Live } {
         provide { Vault.Live(WORD) } { assert signature("1800000000", r#"{"submissionId":"test-0001"}"#, FORM_KEY) == "t=1800000000,v1=3b1d5b785cd79575d19a5e78b1bb54745f2eb46099252fff22ab68448d267103" }
     }
 }

@@ -5,12 +5,12 @@ priv fn a_letter(subject: str) -> scope.letters.Letter needs { Db } fails { Refu
 }
 
 /// Writes letters the way an operation does that somebody was given by name.
-priv fn write_letters(by: Actor, letters: Vec<scope.letters.Letter>) needs { Db, Vault } fails { Refusal } {
+priv fn write_letters(by: Actor, letters: Vec<scope.letters.Letter>) needs { Db, Vault, Outside } fails { Refusal } {
     let book = whole_book()?
     let w = worked(book, by, .None)?
     closed(try {
         opened(book, .Writes)?
-        provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
+        provide { Working.Live(w.clone()), Records.Live, Outside.WhenOut } {
             Working.turn(.None, true)
             scope.letters.write(letters)?
             let _ = followed(book, w)?
@@ -43,7 +43,7 @@ priv fn fate(letter: Id) -> str needs { Db, Vault } fails { Refusal } {
 }
 
 /// What comes of a report from the mail server that a letter arrived.
-priv fn reported(letter: Id, known: str) -> str needs { Db, Vault } fails { Refusal } {
+priv fn reported(letter: Id, known: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let book = whole_book()?
     let w = worked(book, Actor.scope(), .None)?
     let went = try closed(try {

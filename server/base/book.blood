@@ -100,19 +100,19 @@ pub fn Book.open(page: Walk, of: str = "", want: str = "", input: str = "", take
 }
 
 /// What there is to do, without what is kept and in which types: all that a call needs. A cell reads it once, when it starts.
-priv fn working_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } { read_through(.Names, address, reach)? }
+priv fn working_book(address: str = "", reach: Reach = .World) -> Book needs { Db, Vault, Outside } fails { Refusal } { read_through(.Names, address, reach)? }
 
-priv fn read_through(page: Walk, address: str, reach: Reach) -> Book needs { Vault } fails { Refusal } {
+priv fn read_through(page: Walk, address: str, reach: Reach) -> Book needs { Db, Vault, Outside } fails { Refusal } {
     let book = Book.open(page)
     book.address = address.clone()
     book.reach = reach.clone()
     book.word = Vault.words()[0].clone()
-    provide { Records.Shut, Outside.Shut } { areas(mut book)? }
+    provide { Working.Live(reading(address, reach)), Records.Live, Outside.WhenOut } { areas(mut book)? }
     book
 }
 
 /// The whole book, which takes some twenty times as long: for a database that is brought to this release, and for whoever wants to know the types.
-priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } {
+priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Db, Vault, Outside } fails { Refusal } {
     let book = read_through(.List, address, reach)?
     book.tell_choices()
     if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }

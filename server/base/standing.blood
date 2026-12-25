@@ -1,0 +1,114 @@
+/// Scope on something that gives it a database, time, chance and a way out as the services of `host`, and that asks it one thing at a time. That
+/// is all that whoever carries this program has to know of it.
+namespace scope
+
+/// Scope as it was started, and what it remembers between two questions.
+pub struct Standing { priv book: Book, priv words: Words, priv memory: std.sync.Mutex<Memory> }
+
+/// What came from outside, as it came.
+pub struct Request { pub method: str, pub path: str, pub query: str, pub head: str, pub body: Vec<u8> }
+
+pub struct Answered { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8> }
+
+/// Starts it at an address, with the word that it seals with, and with the one before when there is one.
+pub fn Standing.begun(home: str, word: str, before: str) -> Standing needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } fails { Refusal } {
+    let memory = std.sync.Mutex.new(Memory.empty())
+    let (book, words): (Book, Words) = provide { Db.Hosted(memory) } {
+        let words = Words { word: word.clone(), before: before.clone(), names: naming_key(word, before)? }
+        provide { Vault.Live(words), Outside.Hosted(.World) } {
+            let whole = whole_book(home)?
+            settled_with(whole, words.names)?
+            (working_book(home)?, words)
+        }
+    }
+    Standing { book, words, memory }
+}
+
+pub fn Standing.answers(s: Standing, r: Request) -> Answered needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } {
+    provide { Db.Hosted(s.memory) } {
+        provide { Vault.Live(without_the_one_before(s.words)), Outside.Hosted(s.book.reach) } {
+            let reply = replied(s.book, s.words.names, errand_of(s.book, r) ?? return Answered { status: 404, kind: JSON, head: [], body: std.bytes.of_str(std.json.encode(Refusal.new(.Unknown, "There is nothing at this address."))) })
+            Answered { status: if reply.status == EARLY { 401 } else { reply.status }, kind: reply.kind.clone(), head: reply.head.clone(), body: std.mem.take(mut reply.body) }
+        }
+    }
+}
+
+/// Does one thing that is due, if there is any, and says whether there was.
+pub fn Standing.works(s: Standing, outside: bool) -> bool needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } {
+    provide { Db.Hosted(s.memory) } { provide { Vault.Live(without_the_one_before(s.words)), Outside.Hosted(s.book.reach) } { !replied(s.book, s.words.names, .Job { outside }).body.is_empty() } }
+}
+
+/// What somebody wants who calls at an address.
+priv fn errand_of(book: Book, r: Request) -> Option<Errand> {
+    let id = ""
+    match (r.method, r.path) {
+        ("POST", "/do") => .Some(.Do { head: r.head.clone(), input: r.body.clone(), id }),
+        ("POST", "/mcp") => .Some(.Agent { head: r.head.clone(), input: r.body.clone(), id }),
+        ("GET", "/scope.ts") => .Some(.Types { head: r.head.clone() }),
+        ("GET", "/live") => .Some(.Listen { head: r.head.clone() }),
+        _ => {
+            for door in book.doors {
+                if door.method != r.method && !(door.method == "GET" && r.method == "HEAD") { continue }
+                if names_in(door.path, r.path) is .Some(names) { return .Some(.Visit { does: door.does.clone(), method: r.method.clone(), names, query: r.query.clone(), head: r.head.clone(), body: r.body.clone() }) }
+            }
+            .None
+        },
+    }
+}
+
+/// What stands in an address where the door's has names, or nothing when it is another address.
+priv fn names_in(door: str, path: str) -> Option<Vec<str>> {
+    let (wants, has, names): (Vec<str>, Vec<str>, Vec<str>) = (door.split("/"), path.split("/"), [])
+    for i in 0..wants.len() {
+        if wants[i].starts_with("*") { names.push(std.text.join(has.slice(std.num.min(i, has.len()), has.len()), "/")); return .Some(names) }
+        if i >= has.len() { return .None }
+        if wants[i].starts_with("{") { names.push(has[i].clone()) } else if wants[i] != has[i] { return .None }
+    }
+    if has.len() == wants.len() { .Some(names) } else { .None }
+}
+
+/// One question after the other goes to the host, and what it says goes on.
+pub layer Db.Hosted(memory: std.sync.Mutex<Memory>): Db needs { host.Database, std.Log } {
+    fn ask(query: sql.Query) -> str fails { Refusal } {
+        let (text, values) = query.build(.Sqlite) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
+        host.Database.text(text, values) catch { e => fail not_done(e) } ?? ""
+    }
+    fn say(text: str) fails { Refusal } { host.Database.all([host.Ask { text: text.clone(), values: [] }]) catch { e => fail not_done(e) } }
+    fn hurry(_soon: bool) {}
+    fn withheld() -> bool { false }
+    fn leave() {}
+    fn alive() -> bool { true }
+    fn refresh() {}
+    fn listens() -> bool fails { Refusal } { true }
+    fn heard() -> Option<str> fails { Refusal } { .None }
+    fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
+    fn remember(key: str, text: str) { memory.with({ mut k => k.keep(key, text) }) }
+    fn makes_room() -> bool { memory.with({ mut k => k.make_room() }) }
+    fn shaped(version: str) { memory.with({ mut k => k.shape(version) }) }
+}
+
+priv fn not_done(e: host.Refused) -> Refusal needs { std.Log } {
+    match e.why {
+        .Alike => Refusal { code: .Taken, sentence: e.said.clone(), constraint: .Some(e.said.clone()) },
+        .Link | .Rule => Refusal { code: .Invalid, sentence: e.said.clone(), constraint: .Some(e.said.clone()) },
+        .Empty => Refusal.on(e.said, "${e.said} cannot be empty."),
+        .Told => Refusal.new(.Invalid, e.said),
+        .TooMuch => Refusal.new(.Invalid, "That is too much at once. Ask for less at a time."),
+        .Wrong => logged("the database refused", e.said),
+    }
+}
+
+pub layer Outside.Hosted(reach: Reach): Outside needs { host.Web, std.Log } {
+    fn web(ask: Ask) -> Got fails { Refusal } {
+        if reach is .Nowhere { fail nowhere() }
+        let got = host.Web.ask(host.Request { method: http.method_name(ask.method).clone(), url: reach.of(ask.url), head: [(one.name.clone(), one.value.clone()) for one in ask.head], body: ask.body.clone(), seconds: ask.seconds }) catch {
+            host.Lost.Before => fail Refusal.new(.Busy, "The other server cannot be reached."),
+            host.Lost.Unsure => fail Refusal.new(if ask.harmless { .Busy } else { .Unsure }, "The other server gave no whole answer, so nobody knows whether it did it."),
+        }
+        let headers = http.ClientHeaders.new()
+        for one in got.head { headers.append(one.0, one.1) ?? () }
+        Got { status: got.status, body: got.body, headers }
+    }
+    fn rest(milliseconds: i64) { host.Web.rest(milliseconds.to_u64()) }
+    fn mail(_server: str, _password: str, _from: str, _to: Vec<str>, _message: Vec<u8>) -> str fails { Refusal } { fail Refusal.new(.Unset, "Mail leaves here through Amazon's door for the web.") }
+}

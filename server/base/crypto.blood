@@ -1,0 +1,69 @@
+/// What only a checked library may do, from the system's OpenSSL.
+namespace scope
+
+pub shareable extern service Libcrypto {
+    fn sha1() -> u64 = "EVP_sha1"
+    fn sha256() -> u64 = "EVP_sha256"
+    fn aes_256_gcm() -> u64 = "EVP_aes_256_gcm"
+    fn digest(@ptr data: [u8], n: u64, @ptr mut out: [u8], @ptr mut out_n: [u32], md: u64, engine: u64) -> i32 = "EVP_Digest"
+    fn hmac(md: u64, @ptr key: [u8], key_n: i32, @ptr data: [u8], n: u64, @ptr mut out: [u8], @ptr mut out_n: [u32]) -> u64 = "HMAC"
+    fn ctx_new() -> u64 = "EVP_CIPHER_CTX_new"
+    fn ctx_free(ctx: u64) = "EVP_CIPHER_CTX_free"
+    fn ctx_ctrl(ctx: u64, cmd: i32, n: i32, @ptr mut bytes: [u8]) -> i32 = "EVP_CIPHER_CTX_ctrl"
+    fn begin(ctx: u64, cipher: u64, engine: u64, @ptr key: [u8], @ptr nonce: [u8], seals: i32) -> i32 = "EVP_CipherInit_ex"
+    /// What only has to be the same again when it is opened.
+    fn bind(ctx: u64, out: u64, @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn update(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn finish(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32]) -> i32 = "EVP_CipherFinal_ex"
+}
+
+priv const GET_TAG: i32 = 0x10
+priv const SET_TAG: i32 = 0x11
+
+pub layer Crypto.OpenSsl: host.Crypto needs { Libcrypto } {
+    fn digest(how: host.Digest, data: [u8]) -> Vec<u8> {
+        let out: Vec<u8> = Vec.filled(64, 0)
+        let n: [u32; 1] = [0]
+        let _ = Libcrypto.digest(data, data.len(), mut out.items.slice_mut(0, 64), mut n, way(how), 0)
+        out.truncate(n[0].to_u64())
+        out
+    }
+    fn hmac(how: host.Digest, key: [u8], data: [u8]) -> Vec<u8> {
+        let out: Vec<u8> = Vec.filled(64, 0)
+        let n: [u32; 1] = [0]
+        let _ = Libcrypto.hmac(way(how), key, key.len().to_i32(), data, data.len(), mut out.items.slice_mut(0, 64), mut n)
+        out.truncate(n[0].to_u64())
+        out
+    }
+    fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8]) -> Vec<u8> {
+        let tag: Vec<u8> = Vec.filled(TAG, 0)
+        let sealed = ciphered(key, nonce, at, data, mut tag, true) ?? []
+        sealed.append_copy(tag)
+        sealed
+    }
+    fn unseal(key: [u8], nonce: [u8], at: [u8], sealed: [u8]) -> Option<Vec<u8>> {
+        let end = sealed.len() - TAG
+        let tag = std.slice.to_vec(sealed[end..])
+        ciphered(key, nonce, at, sealed[..end], mut tag, false)
+    }
+}
+
+priv fn way(how: host.Digest) -> u64 needs { Libcrypto } { if how is .Sha1 { Libcrypto.sha1() } else { Libcrypto.sha256() } }
+
+/// AES-256-GCM one way or the other.
+priv fn ciphered(key: [u8], nonce: [u8], at: [u8], data: [u8], mut tag: Vec<u8>, seals: bool) -> Option<Vec<u8>> needs { Libcrypto } {
+    let ctx = Libcrypto.ctx_new()
+    defer Libcrypto.ctx_free(ctx)
+    let n: [i32; 1] = [0]
+    let room = data.len() + TAG
+    let out: Vec<u8> = Vec.filled(room, 0)
+    let last: Vec<u8> = Vec.filled(TAG, 0)
+    if Libcrypto.begin(ctx, Libcrypto.aes_256_gcm(), 0, key, nonce, if seals { 1 } else { 0 }) != 1 { return .None }
+    if Libcrypto.bind(ctx, 0, mut n, at, at.len().to_i32()) != 1 { return .None }
+    if Libcrypto.update(ctx, mut out.items.slice_mut(0, room), mut n, data, data.len().to_i32()) != 1 { return .None }
+    if !seals && Libcrypto.ctx_ctrl(ctx, SET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    if Libcrypto.finish(ctx, mut last.items.slice_mut(0, TAG), mut n) != 1 { return .None }
+    if seals && Libcrypto.ctx_ctrl(ctx, GET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    out.truncate(data.len())
+    .Some(out)
+}

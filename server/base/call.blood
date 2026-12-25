@@ -128,7 +128,7 @@ priv fn allowed(book: Book, name: str, by: Actor, inside: bool) -> Does needs { 
 /// Whether a role was given an operation by name.
 priv fn may(by: Actor, name: str) -> bool needs { Db } fails { Refusal } { Db.ask(sql"SELECT granted(${listed(by.roles)}, ${by.narrow}, $name)")? == "t" }
 
-priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool) -> str needs { Db, Vault } fails { Refusal } {
+priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let (asked, w) = (std.json.encode(call.steps), asker.clone())
     if writes {
         w.by = still(asker.by, inside)?
@@ -138,7 +138,7 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
         if call.part_of is .Some(whole) { own(w, whole)? }
     }
     let (answers, seen): (Vec<str>, u64) = ([], 0)
-    provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
+    provide { Working.Live(w.clone()), Records.Live, Outside.WhenOut } {
         for step in call.steps {
             let does = allowed(book, step.name, w.by, inside)?
             if does.how is .Sends {
@@ -244,19 +244,18 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
         if marks { let _ = Db.ask(sql"UPDATE call SET began = '{}' WHERE id = ${w.call}")? }
         taken
     }, true)?
-    let send = Book.open(.Send, does.area, step.name, "", taken)
-    let went = try { provide { Records.Shut } { areas(mut send)? } }
-    if went is .Err(e) {
+    let went = try went_out(w, Book.open(.Send, does.area, step.name, "", taken))
+    let answer = match move went { .Ok(answer) => answer, .Err(e) => {
         // Surely nothing happened, unless it says otherwise. Then the mark stays.
         if marks && !(e.code is .Unsure) { let _ = closed(try { opened(book, .Writes)?; Db.ask(sql"UPDATE call SET began = NULL WHERE id = ${w.call}")? }, true)? }
-        fail e.clone()
-    }
+        fail e
+    } }
     // What has happened has happened, so when somebody else holds up all writing this waits for longer than others do.
     let why = Refusal.new(.Unsure, "It was done, but that could not be written down.")
     for _ in 0..20 {
         let kept = try closed(try {
             opened(book, .Writes)?
-            let kept = Kept { answers: "[${part_done(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, does.area, step.name, send.answer, taken), true)?}]" }
+            let kept = Kept { answers: "[${part_done(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, does.area, step.name, answer, taken), true)?}]" }
             remember(w, .None, std.json.encode(step), kept)?
             kept.answers.clone()
         }, true)
@@ -274,9 +273,9 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
 priv const SECOND_PART: u64 = 1_000_000
 
 /// Runs one part of an operation, and what follows from it.
-priv fn part_done(book: Book, w: Work, move run: Book, writes: bool) -> str needs { Db, Vault } fails { Refusal } {
+priv fn part_done(book: Book, w: Work, move run: Book, writes: bool) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let does = book.operation(run.want) ?? fail Refusal.broken()
-    provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
+    provide { Working.Live(w.clone()), Records.Live, Outside.WhenOut } {
         Working.turn(.None, !(does.open is .Everybody))
         areas(mut run)?
         if writes { let _ = followed(book, w)? }
@@ -298,14 +297,19 @@ priv fn attended(book: Book, by: Actor, does: str, visit: str) -> str needs { Db
 priv fn beyond_here(book: Book, w: Work, does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let of = (book.operation(does) ?? fail Refusal.broken()).area.clone()
     let taken = looked_first(book, w, Book.open(.Take, of, does, input))?
-    let send = Book.open(.Send, of, does, "", taken)
-    provide { Records.Shut } { areas(mut send)? }
-    looked_first(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, of, does, send.answer, taken))?
+    let answer = went_out(w, Book.open(.Send, of, does, "", taken))?
+    looked_first(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, of, does, answer, taken))?
+}
+
+/// Runs the part of an operation that reaches outside, and gives what came back.
+priv fn went_out(w: Work, move run: Book) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    provide { Working.Live(Work { side: .Out, ..w.clone() }), Records.Live, Outside.WhenOut } { areas(mut run)? }
+    run.answer.clone()
 }
 
 /// Runs one part of an operation where nothing can be written. Strangers come here, so only what gets as far as writing, and is
 /// there to write, waits for its turn among those who do.
-priv fn looked_first(book: Book, w: Work, run: Book) -> str needs { Db, Vault } fails { Refusal } {
+priv fn looked_first(book: Book, w: Work, run: Book) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let looked = try closed(try { opened(book, .Reads)?; part_done(book, w, run.clone(), false)? }, true)
     if !Db.withheld() || book.operation(run.want) is .Some(does) && does.how is .Reads | .Asks { return looked? }
     let wrote = try closed(try { opened(book, .Writes, .Some(w.by.clone()))?; part_done(book, w, run.clone(), true)? }, true)

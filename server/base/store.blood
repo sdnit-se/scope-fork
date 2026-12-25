@@ -80,10 +80,14 @@ priv const SETTINGS: str = """
 priv const SOON: str = "SET LOCAL statement_timeout = '2s'"
 priv const SOON_IN_ALL: u64 = 2_500 * MILLISECOND
 
+/// For whoever only wants to know what the book says.
+priv const NO_DATABASE: pg.Config = pg.Config { host: "", user: "", database: "" }
+
+/// One whose `config` names no host has no connection and answers nothing.
 pub layer Db.Session(config: pg.Config): Db
     needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } fails { Stopped }
 {
-    let conn: std.sync.Mutex<pg.Conn> = connected(config)?
+    let conn: std.sync.Mutex<Vec<pg.Conn>> = connected(config)?
     defer hang_up(move conn)
     let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, listens: false, news: [], withheld: false, worn: false, until: std.u64.MAX, version: "", texts: Map.new(), kept: Map.new() })
 
@@ -98,7 +102,7 @@ pub layer Db.Session(config: pg.Config): Db
     fn withheld() -> bool { memory.with({ mut k => { let was = k.withheld; k.withheld = false; was } }) }
     fn say(text: str) fails { Refusal } { said(conn, text) catch { e => fail refused(e) } }
     fn leave() { memory.with({ mut k => k.left = true }) }
-    fn alive() -> bool { !memory.with({ k => k.left }) && taken_in(conn, memory).is_ok() }
+    fn alive() -> bool { !memory.with({ k => k.left }) && (try taken_in(conn, memory)).is_ok() }
     fn refresh() {
         if !memory.with({ mut k => std.mem.replace(mut k.worn, false) }) { return }
         // Where there is no new one to be had, the old one does.
@@ -110,7 +114,7 @@ pub layer Db.Session(config: pg.Config): Db
         already
     }
     fn heard() -> Option<str> fails { Refusal } {
-        if taken_in(conn, memory) is .Err(e) { fail refused(e) }
+        taken_in(conn, memory) catch { e => fail refused(e) }
         memory.with({ mut k => if k.news.is_empty() { .None } else { .Some(k.news.remove(0) ?? "") } })
     }
     fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
@@ -130,12 +134,9 @@ pub layer Db.Session(config: pg.Config): Db
 }
 
 /// Keeps the next news that has come. To ask whether the connection is good brings news too, and none may be lost.
-priv fn taken_in(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>) -> Result<(), pg.Error> needs { std.sys.Net, std.sys.Poll } {
-    match conn.with({ mut c => try c.poll_notification() }) {
-        .Ok(.Some(one)) => .Ok(memory.with({ mut k => k.news.push(one.payload.clone()) })),
-        .Ok(.None) => .Ok(()),
-        .Err(e) => .Err(e),
-    }
+priv fn taken_in(conn: std.sync.Mutex<Vec<pg.Conn>>, memory: std.sync.Mutex<Memory>) needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    let heard = conn.with({ mut c => if c.is_empty() { fail pg.Error.Closed } else { c[0].poll_notification()? } })
+    if heard is .Some(one) { memory.with({ mut k => k.news.push(one.payload.clone()) }) }
 }
 
 /// Of a colleague there is one text for each kind, 57 of them in December 2026.
@@ -202,12 +203,12 @@ priv fn for_anybody(text: str, mut params: Vec<pg.Param>) -> str {
     out
 }
 
-priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, query: sql.Query) -> str needs { std.sys.Net, std.sys.Poll, std.Log } fails { Refusal } {
+priv fn asked(conn: std.sync.Mutex<Vec<pg.Conn>>, memory: std.sync.Mutex<Memory>, query: sql.Query) -> str needs { std.sys.Net, std.sys.Poll, std.Log } fails { Refusal } {
     let (text, values) = query.build(.Postgres) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
     let params: Vec<pg.Param> = [param(value) for value in values]
     let text = for_anybody(text, mut params)
     if text.len() > LONGEST_ASKED { fail Refusal.new(.Invalid, "That is too much for one question. Ask for less at a time.") }
-    if !memory.with({ mut k => k.has_room(text) }) { conn.with({ mut c => c.clear_stmt_cache() }) }
+    if !memory.with({ mut k => k.has_room(text) }) { conn.with({ mut c => for one in mut c { one.clear_stmt_cache() } }) }
     let result = queried(conn, text, params) catch { e => {
         if e is .Server(why) && why.code == ONLY_LOOKS { memory.with({ mut k => k.withheld = true }) }
         fail refused(e)
@@ -220,12 +221,12 @@ priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, que
 /// PostgreSQL's code for a write where nothing may be written.
 priv const ONLY_LOOKS: str = "25006"
 
-priv fn queried(conn: std.sync.Mutex<pg.Conn>, text: str, params: [pg.Param]) -> pg.QueryResult needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
-    conn.with({ mut c => c.query(text, params, std.hash.fnv1a(text), if text.len() > LONG { .None } else { .Auto })? })
+priv fn queried(conn: std.sync.Mutex<Vec<pg.Conn>>, text: str, params: [pg.Param]) -> pg.QueryResult needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    conn.with({ mut c => (if c.is_empty() { fail pg.Error.Closed } else { c[0].query(text, params, std.hash.fnv1a(text), if text.len() > LONG { .None } else { .Auto })? }) })
 }
 
-priv fn said(conn: std.sync.Mutex<pg.Conn>, text: str) needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
-    conn.with({ mut c => { let _ = c.simple_query(text)? } })
+priv fn said(conn: std.sync.Mutex<Vec<pg.Conn>>, text: str) needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    conn.with({ mut c => if c.is_empty() { fail pg.Error.Closed } else { let _ = c[0].simple_query(text)? } })
 }
 
 /// PostgreSQL reads a value from its text as the type its place in the question has.
@@ -269,16 +270,21 @@ priv fn refused(e: pg.Error) -> Refusal needs { std.Log } {
 
 priv fn unavailable(e: pg.Error) -> Stopped { Stopped { exit: UNAVAILABLE, why: "the database cannot be used: ${reason(e)}" } }
 
-priv fn connected(config: pg.Config) -> std.sync.Mutex<pg.Conn>
+priv fn connected(config: pg.Config) -> std.sync.Mutex<Vec<pg.Conn>>
     needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Stopped }
 {
-    std.sync.Mutex.new(connection(config)?)
+    if config.host.is_empty() { return std.sync.Mutex.new(Vec.new_linear<pg.Conn>()) }
+    let one = connection(config)?
+    let line: Vec<pg.Conn> = Vec.new_linear()
+    line.push_linear(move one)
+    std.sync.Mutex.new(move line)
 }
 
-priv fn renewed(conn: std.sync.Mutex<pg.Conn>, config: pg.Config) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Stopped } {
+priv fn renewed(conn: std.sync.Mutex<Vec<pg.Conn>>, config: pg.Config) needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Stopped } {
     conn.with({ mut c => {
-        let old = std.mem.replace(mut c, connection(config)?)
-        old.close()
+        let new = connection(config)?
+        if (try c.pop_linear()).ok() is .Some(old) { old.close() }
+        c.push_linear(move new)
     } })
 }
 
@@ -293,7 +299,7 @@ priv fn connection(config: pg.Config) -> pg.Conn
     conn
 }
 
-priv fn hang_up(move conn: std.sync.Mutex<pg.Conn>) needs { std.sys.Net, std.sys.Poll } { conn.into_inner().close() }
+priv fn hang_up(move conn: std.sync.Mutex<Vec<pg.Conn>>) needs { std.sys.Net, std.sys.Poll } { for one in move conn.into_inner() { one.close() } }
 
 priv fn reason(e: pg.Error) -> str {
     match e {

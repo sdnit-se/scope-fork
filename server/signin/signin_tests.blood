@@ -38,7 +38,7 @@ priv fn with_google() needs { Db, Vault, Outside } fails { Refusal } { let _ = a
 
 priv fn session_from(page: Page) -> str { put_in(page, SESSION) }
 
-priv fn who_is(cookies: str) -> str needs { Db, Vault } fails { Refusal } {
+priv fn who_is(cookies: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let by = caller(whole_book("https://scope.example.test")?, "Cookie: $cookies", "GET") catch { Refusal { .. } => return "nobody" }
     if by.member is .Some(id) { "$id" } else { "nobody" }
 }

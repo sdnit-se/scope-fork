@@ -101,6 +101,11 @@ pub fn moment() -> str needs { Records } fails { Refusal } {
 @derive(std.Json)
 pub struct Moment { pub now: str }
 
+/// In a transaction nothing outside is reached. While something is on its way out there is none, so nothing can be read or written, and no lock
+/// is held. And where the book is only read, nothing is done at all.
+@derive(Copy)
+priv enum Side { Within, Out, Reading }
+
 /// One call at work: who asked, and why it writes as Scope when it does.
 priv struct Work {
     by: Actor,
@@ -115,6 +120,7 @@ priv struct Work {
     /// Whether what runs now may write as Scope.
     free: bool = false,
     made: u64 = 0,
+    side: Side = .Within,
 }
 
 /// Whose rights count for what is written now.
@@ -125,68 +131,59 @@ priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails
     Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), leaves: " ${std.text.join([one.name.clone() for one in book.does if !(one.how is .Reads)], " ")} ", rule: .None }
 }
 
+/// There is one of these for all that is done, and it asks where the work is. With another layer for what is on its way out, Blood would make all of
+/// Scope once more for it.
 pub layer Records.Live: Records needs { Db, Vault, Working } {
-    fn find(ask: Find) -> Found fails { Refusal } { rows_found(hand(Working.now()), Working.now().by, ask)? }
-    fn beside(ask: Beside) -> Neighbours fails { Refusal } { neighbours(hand(Working.now()), Working.now().by, ask)? }
-    fn total(ask: Total) -> Totals fails { Refusal } { added_up(hand(Working.now()), Working.now().by, ask)? }
-    fn search(ask: Search) -> Hits fails { Refusal } { searched(Working.now().by, ask)? }
-    fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(Working.now().by, ask)? }
-    fn kinds() -> Vec<Kind> fails { Refusal } { shapes(Working.now().by)? }
-    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { if changes.is_empty() { 0 } else { apart({ => try written(Working.now(), changes) })? } }
-    fn erase(id: Id) fails { Refusal } { erased(Working.now(), [id])? }
-    fn erase_all(ids: Vec<Id>) fails { Refusal } { erased(Working.now(), ids)? }
-    fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(Working.now(), calls)? }
-    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(Working.now(), id, part, bytes)? }
-    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(Working.now()), id, part)? }
-    fn know(query: sql.Query) -> str fails { Refusal } { looked_up(query)? }
+    fn find(ask: Find) -> Found fails { Refusal } { let w = at_home()?; rows_found(hand(w), w.by, ask)? }
+    fn beside(ask: Beside) -> Neighbours fails { Refusal } { let w = at_home()?; neighbours(hand(w), w.by, ask)? }
+    fn total(ask: Total) -> Totals fails { Refusal } { let w = at_home()?; added_up(hand(w), w.by, ask)? }
+    fn search(ask: Search) -> Hits fails { Refusal } { searched(at_home()?.by, ask)? }
+    fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(at_home()?.by, ask)? }
+    fn kinds() -> Vec<Kind> fails { Refusal } { shapes(at_home()?.by)? }
+    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { let w = at_home()?; if changes.is_empty() { 0 } else { apart({ => try written(w, changes) })? } }
+    fn erase(id: Id) fails { Refusal } { erased(at_home()?, [id])? }
+    fn erase_all(ids: Vec<Id>) fails { Refusal } { erased(at_home()?, ids)? }
+    fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(at_home()?, calls)? }
+    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(at_home()?, id, part, bytes)? }
+    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(at_home()?), id, part)? }
+    fn know(query: sql.Query) -> str fails { Refusal } { let _ = at_home()?; looked_up(query)? }
     fn acting(why: str) fails { Refusal } {
-        if !Working.now().free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
+        if !at_home()?.free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
         Working.acting(why)
     }
     fn following(why: str) fails { Refusal } {
-        if !Working.now().free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
+        if !at_home()?.free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
         Working.following(why)
     }
-    fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(Working.now(), does, input, why, when)? }
-    fn job(id: Id, again: bool) fails { Refusal } { job_turned(id, again)? }
-    fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
-    fn unsay(ids: Vec<Id>, mails: Option<str>, names: Option<str>, plain: Option<str>) fails { Refusal } { unsaid(ids, mails, names, plain)? }
-    fn by() -> Actor { Working.now().by }
-    fn address() -> str { Working.now().home }
-    fn abroad(url: str) -> str { Working.now().reach.of(url) }
-    fn fresh() -> Id fails { Refusal } { id_of("${Working.now().call}:${Working.made()}") }
-    fn id_for(why: str) -> Id fails { Refusal } { id_of(why) }
+    fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(at_home()?, does, input, why, when)? }
+    fn job(id: Id, again: bool) fails { Refusal } { let _ = at_home()?; job_turned(id, again)? }
+    fn forget() fails { Refusal } { let _ = at_home()?; calls_forgotten()?; texts_joined()? }
+    fn unsay(ids: Vec<Id>, mails: Option<str>, names: Option<str>, plain: Option<str>) fails { Refusal } { let _ = at_home()?; unsaid(ids, mails, names, plain)? }
+    fn by() -> Actor { let w = Working.now(); if w.side is .Within { w.by } else { Actor.scope() } }
+    fn address() -> str { let w = Working.now(); if w.side is .Within { w.home } else { "" } }
+    fn abroad(url: str) -> str { let w = Working.now(); if w.side is .Within { w.reach.of(url) } else { "" } }
+    fn fresh() -> Id fails { Refusal } { id_of("${at_home()?.call}:${Working.made()}") }
+    fn id_for(why: str) -> Id fails { Refusal } { let _ = at_home()?; id_of(why) }
 }
 
-/// While something is on its way out there is no transaction, so nothing can be read or written, and no lock is held.
-pub layer Records.Shut: Records {
-    fn find(_ask: Find) -> Found fails { Refusal } { fail shut() }
-    fn beside(_ask: Beside) -> Neighbours fails { Refusal } { fail shut() }
-    fn total(_ask: Total) -> Totals fails { Refusal } { fail shut() }
-    fn search(_ask: Search) -> Hits fails { Refusal } { fail shut() }
-    fn told(_ask: Since) -> Vec<Told> fails { Refusal } { fail shut() }
-    fn kinds() -> Vec<Kind> fails { Refusal } { fail shut() }
-    fn put(_changes: Vec<Change>) -> u64 fails { Refusal } { fail shut() }
-    fn erase(_id: Id) fails { Refusal } { fail shut() }
-    fn erase_all(_ids: Vec<Id>) fails { Refusal } { fail shut() }
-    fn undo(_calls: Vec<Id>) -> u64 fails { Refusal } { fail shut() }
-    fn store(_id: Id, _part: u64, _bytes: Vec<u8>) fails { Refusal } { fail shut() }
-    fn stored(_id: Id, _part: u64) -> Vec<u8> fails { Refusal } { fail shut() }
-    fn know(_query: sql.Query) -> str fails { Refusal } { fail shut() }
-    fn acting(_why: str) fails { Refusal } { fail shut() }
-    fn following(_why: str) fails { Refusal } { fail shut() }
-    fn leave(_does: str, _input: str, _why: str, _when: Option<str>) fails { Refusal } { fail shut() }
-    fn job(_id: Id, _again: bool) fails { Refusal } { fail shut() }
-    fn forget() fails { Refusal } { fail shut() }
-    fn unsay(_ids: Vec<Id>, _mails: Option<str>, _names: Option<str>, _plain: Option<str>) fails { Refusal } { fail shut() }
-    fn by() -> Actor { Actor.scope() }
-    fn address() -> str { "" }
-    fn abroad(_url: str) -> str { "" }
-    fn fresh() -> Id fails { Refusal } { fail shut() }
-    fn id_for(_why: str) -> Id fails { Refusal } { fail shut() }
+/// The call at work, when there is a transaction for it to work in.
+priv fn at_home() -> Work needs { Working } fails { Refusal } {
+    let w = Working.now()
+    if !(w.side is .Within) { fail Refusal.new(.Broken, "An operation reads and writes before and after it reaches outside, never while it does.") }
+    w
 }
 
-priv fn shut() -> Refusal { Refusal.new(.Broken, "An operation reads and writes before and after it reaches outside, never while it does.") }
+/// What an operation reaches outside with, which it may only while it sends.
+pub layer Outside.WhenOut: Outside needs { Outside, Working } {
+    fn web(ask: Ask) -> Got fails { Refusal } { on_its_way_out()?; Outside.web(ask)? }
+    fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } { on_its_way_out()?; Outside.mail(server, password, from, to, message)? }
+    ..
+}
+
+priv fn on_its_way_out() needs { Working } fails { Refusal } { if !(Working.now().side is .Out) { fail Refusal.new(.Broken, "Nothing outside is reached inside a transaction.") } }
+
+/// Nobody's work, for reading the book.
+priv fn reading(home: str, reach: Reach) -> Work { Work { by: Actor.scope(), call: Id { uuid: std.Uuid.nil() }, home: home.clone(), reach: reach.clone(), rule: .None, side: .Reading } }
 
 /// Does something whole or not at all, so that an operation may go on after a refusal that it expected.
 priv fn apart<T>(work: () -> Result<T, Refusal> from {}, looks: bool = false) -> T needs { Db } fails { Refusal } {

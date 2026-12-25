@@ -2,38 +2,6 @@
 /// costs its caller an answer and nobody else anything.
 namespace scope
 
-@derive(bind.Pack)
-priv enum Errand {
-    /// Bring the database to this release, and say which doors there are.
-    Settle,
-    /// Have a call done. `head` is the header as it came, and `id` what the call goes by when it has no id of its own, so that it
-    /// can be sent again.
-    Do { head: str, input: Vec<u8>, id: str },
-    /// Answer an agent that speaks MCP.
-    Agent { head: str, input: Vec<u8>, id: str },
-    /// Everything there is to do and every kind, as TypeScript.
-    Types { head: str },
-    /// Whether the caller may hear that things change.
-    Listen { head: str },
-    /// Do what stands behind a door. `names` are what stood in the address, as it came.
-    Visit { does: str, method: str, names: Vec<str>, query: str, head: str, body: Vec<u8> },
-    /// Read more of a file, for a visitor who has the beginning.
-    More { head: str, rest: Rest },
-    /// Wait for news after a line of history, or of jobs in trouble that stand otherwise than this.
-    Hear { after: u64, trouble: str },
-    /// Get ready for those who work here.
-    Ready,
-    /// Do the next job that is due, of those that reach outside or of the others.
-    Job { outside: bool },
-}
-
-/// Whether another cell may take it up when nobody knows how far the first one came. What only looks may be done twice, and a call is done
-/// once by its id. A door has none.
-priv fn Errand.goes_again(e: Errand) -> bool { e is .Do | .Agent | .Types | .Listen | .More }
-
-@derive(bind.Pack)
-priv struct Reply { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8>, pub rest: Option<Rest> }
-
 @derive(Copy, Eq, Show)
 priv enum Lost { Crashed, Late, Unavailable }
 
@@ -57,7 +25,7 @@ pub layer Cells.Live(program: str): Cells needs { std.sys.Process, std.sys.Clock
     let shunned: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
 
     fn send(errand: Errand, deadline: u64) -> Reply fails { Lost } {
-        let (frame, again) = (framed(errand), errand.goes_again())
+        let (frame, again) = (framed(errand), goes_again(errand))
         loop {
             if std.sys.Clock.now() >= deadline { fail .Late }
             let (cell, fresh) = match move idle.with({ mut cells => (try cells.pop_linear()).ok() }) {
@@ -141,8 +109,7 @@ priv fn framed<T: bind.Pack>(value: T) -> Vec<u8> {
     out
 }
 
-/// The largest answer that a caller gets, and the largest thing that crosses the pipe with it.
-priv const LARGEST_REPLY: u64 = 16_000_000
+/// The largest thing that crosses the pipe, which is the largest answer and what goes with it.
 priv const LARGEST_FRAME: u64 = 16_777_216
 
 priv fn unframed<T: bind.Pack>(bytes: [u8]) -> Option<T> fails { std.Malformed, bind.TooLarge } {

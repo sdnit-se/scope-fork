@@ -11,7 +11,7 @@
 ///     }
 namespace scope
 
-priv bundle Trying = { std.sys.Host, std.Log.Null, std.Log.Trouble, Crypto, Ssl, Trials.Dropped }
+priv bundle Trying = { std.sys.Host, std.Log.Null, std.Log.Trouble, Libcrypto, Crypto.OpenSsl, Ssl, Trials.Dropped }
 
 /// Says what went wrong, which only shows when a test fails.
 pub layer std.Log.Trouble: std.Log needs { std.Log } {
@@ -24,7 +24,7 @@ pub layer std.Log.Trouble: std.Log needs { std.Log } {
     ..
 }
 
-priv const WORD: str = "a word for trials that is long enough"
+priv const WORD: Words = Words { word: "a word for trials that is long enough" }
 
 /// The databases of one test, which end with it.
 priv service Trials { fn made(name: str); }
@@ -50,12 +50,12 @@ priv fn trials_at() -> pg.Config needs { std.sys.Env } fails { Stopped } {
 }
 
 /// A new database with the whole book in it.
-priv fn trial() -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } { new_trial(true)? }
+priv fn trial() -> pg.Config needs { std.sys.Host, std.Log, host.Crypto, Trials } fails { Stopped, Refusal } { new_trial(true)? }
 
 /// A new database with nothing in it.
-priv fn empty_one() -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } { new_trial(false)? }
+priv fn empty_one() -> pg.Config needs { std.sys.Host, std.Log, host.Crypto, Trials } fails { Stopped, Refusal } { new_trial(false)? }
 
-priv fn new_trial(whole: bool) -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } {
+priv fn new_trial(whole: bool) -> pg.Config needs { std.sys.Host, std.Log, host.Crypto, Trials } fails { Stopped, Refusal } {
     let config = trials_at()?
     let name = made_there(config, whole) catch {
         Stopped { exit, .. } if exit == UNAVAILABLE => {
@@ -74,12 +74,12 @@ priv fn new_trial(whole: bool) -> pg.Config needs { std.sys.Host, std.Log, Crypt
 
 /// A copy of the first database, which is made once for all that would make the same: it is named after the program's own floor, which `try` puts
 /// into SCOPE_TRIAL_BASE, and after all that the areas bring. Without `try` each run makes one, named after the place of the program.
-priv fn made_there(config: pg.Config, whole: bool) -> str needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
+priv fn made_there(config: pg.Config, whole: bool) -> str needs { std.sys.Host, std.Log, host.Crypto } fails { Stopped, Refusal } {
     let run = "${std.hash.fnv1a(std.sys.Process.self_path() ?? "")}"
     provide { Db.Session(config) } {
         let from = "template1"
         if whole {
-            let book = provide { Vault.Live(WORD) } { whole_book()? }
+            let book = provide { Vault.Live(WORD), Outside.Nobody } { whole_book()? }
             from = "base_${std.sys.Env.var_non_empty("SCOPE_TRIAL_BASE") ?? run}_${brought(book)}"
             if !is_there(from)? {
                 Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306, hashtext('$from'))")?
@@ -102,6 +102,12 @@ priv fn made_there(config: pg.Config, whole: bool) -> str needs { std.sys.Host, 
     }
 }
 
+/// Where nobody is there to be asked.
+pub layer Outside.Nobody: Outside {
+    fn web(_ask: Ask) -> Got fails { Refusal } { fail nowhere() }
+    fn mail(_server: str, _password: str, _from: str, _to: Vec<str>, _message: Vec<u8>) -> str fails { Refusal } { fail nowhere() }
+}
+
 /// All in a book that shapes a database.
 priv fn brought(book: Book) -> u64 {
     let all = ["${one.kind} ${one.path} ${one.added} ${one.set.text()}" for one in book.brings]
@@ -115,7 +121,7 @@ priv fn new_name() -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT 'tr
 
 priv fn is_there(database: str) -> bool needs { Db } fails { Refusal } { !Db.ask(sql"SELECT 1 FROM pg_database WHERE datname = $database")?.is_empty() }
 
-priv fn first_database(config: pg.Config, book: Book, name: str) needs { std.sys.Host, std.Log, Crypto, Db } fails { Refusal } {
+priv fn first_database(config: pg.Config, book: Book, name: str) needs { std.sys.Host, std.Log, host.Crypto, Db } fails { Refusal } {
     // Those before the latest are of programs that nobody tries any more, and whoever was killed has left databases behind.
     let old = Db.ask(sql"""
         SELECT string_agg(datname, ' ') FROM (SELECT datname, row_number() OVER (PARTITION BY left(datname, 4) ORDER BY oid DESC) AS nr FROM pg_database d WHERE datname ~ '^(base|(trial|prove)_[0-9]{10})_' AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname)) x

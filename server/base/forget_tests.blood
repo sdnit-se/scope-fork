@@ -2,7 +2,7 @@
 namespace scope
 
 test "every kind that somebody's words may stand in says whose they are, or they could not be found for the one who asks" {
-    provide { Crypto } { provide { Vault.Live(WORD) } {
+    provide { Trying } { provide { Db.Session(NO_DATABASE), Vault.Live(WORD), Outside.Nobody } {
         let forgot = nobody_said_whose(whole_book()?)
         std.test.assert_msg(forgot.is_empty(), "These do not say `whose` they are where their kind is declared: ${std.text.join(forgot, "; ")}")
         // The test has teeth only if it finds one that has forgotten.

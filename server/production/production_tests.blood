@@ -37,7 +37,7 @@ test "settings are filled in from files, and what holds already is left as it is
             assert Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'zone'")? == "Europe/Stockholm" && Vault.open(secret[0])? == "hush"
             // Nothing is written twice, and a secret that was sealed with another word gives way.
             assert filled(folder)? == "0 settings were filled in."
-            provide { Vault.Live("another word that is just as long as it") } { assert filled(folder)? == "1 settings were filled in." }
+            provide { Vault.Live(Words { word: "another word that is just as long as it" }) } { assert filled(folder)? == "1 settings were filled in." }
             // A name that no area asks for may be the company's own, or a mistake, so it is said.
             for (name, text) in [("key.of-ours", "one"), ("key.of-ours.secret", "two")] { std.sys.write_text("$folder/$name", text)? }
             assert filled(folder)? == "3 settings were filled in. Scope itself asks for none that is called key.of-ours."

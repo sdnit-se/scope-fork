@@ -112,8 +112,10 @@ it('says what a line is called, where it leads and its colour', () => {
     to: '/objects/companies?viewId=v1',
     color: 'red',
   });
+  expect(shown('companies')).not.toHaveProperty('kindWords');
   expect(shown('view')).toMatchObject({
     label: 'v1',
+    kindWords: 'Företag',
     to: '/objects/companies?viewId=v1',
     color: 'blue',
   });
@@ -125,6 +127,7 @@ it('says what a line is called, where it leads and its colour', () => {
   });
   expect(shown('loved')).toMatchObject({
     label: 'Nordkraft',
+    kindWords: 'Företag',
     to: '/object/company/c1',
   });
   expect(shown('closed')).toBeUndefined();

@@ -55,6 +55,7 @@ export default {
       kind: 'person',
       place: 'records',
       shown: true,
+      at: 7,
       when: ({ kind, isSelectAll }) =>
         !isSelectAll && kind?.may.includes('change') === true,
       usePress: useStop,

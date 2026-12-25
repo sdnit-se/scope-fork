@@ -81,7 +81,7 @@ test "every saving of a text can be taken back for a week, and is then one line 
             // An import wrote two notes, and one of them is written on: nothing is taken back, and it is said.
             let both = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported")]), Change.to("note", two, [to("body", "Imported")])]))?, "id")
             let on = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported, and written on")])]))?, "id")
-            assert undone(sven, both)? == "moved: Somebody has changed Text since." && Db.ask(sql"SELECT string_agg(body, '|' ORDER BY body) FROM note")? == "Imported|Imported, and written on"
+            assert undone(sven, both)? == "moved: Somebody has changed Body since." && Db.ask(sql"SELECT string_agg(body, '|' ORDER BY body) FROM note")? == "Imported|Imported, and written on"
             assert undone(sven, on)? == "done"
             // What was thrown away and taken back by hand is not thrown away again by the button that stood there meanwhile, and that is said.
             let thrown = at(called(sven, "change", these([Change { trash: .Some(true), ..Change.to("note", two, []) }]))?, "id")

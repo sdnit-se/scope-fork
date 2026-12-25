@@ -32,6 +32,7 @@ const AboveThePage = ({ button, hidesText }: Shown) => {
       keys={keys}
       Icon={button.Icon}
       isAtWork={isAtWork}
+      isMain={button.isMain}
       onClick={press}
     />
   );

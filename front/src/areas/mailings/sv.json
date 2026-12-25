@@ -64,12 +64,10 @@
   "Only a test": "Bara ett test",
   "Only to ourselves": "Bara till oss själva",
   "Name of the sender": "Avsändarens namn",
-  "Went to the list": "Gick till listan",
   "Name of the list then": "Listans namn då",
   "People it was for": "Antal personer",
   "Goes at": "Går iväg",
   "Stopped by": "Stoppat av",
-  "Have gone": "Har gått iväg",
   "Complained": "Anmälda",
   "Said no afterwards": "Avregistrerade efteråt",
   "How it went, from another program": "Hur det gick, från ett annat system",
@@ -108,5 +106,8 @@
   "What has become of earlier letters cannot be fetched, so no mailing goes until it can.": "Det går inte att hämta hur det gick för tidigare brev, så inga utskick går förrän det går.",
   "Nobody gets the same mailing twice.": "Ingen får samma utskick två gånger.",
   "Scheduled": "Planerat",
-  "Canceled": "Stoppat"
+  "Canceled": "Stoppat",
+  "From address": "Från-adress",
+  "Delivered": "Levererad",
+  "Complaints": "Klagomål"
 }

@@ -46,6 +46,7 @@ export const NavigationMenuItemFolderContent = ({
           >
             <NavigationDrawerItem
               label={line.label}
+              secondaryLabel={line.kindWords}
               Icon={() => (
                 <NavigationMenuItemIcon
                   item={navigationMenuItem}

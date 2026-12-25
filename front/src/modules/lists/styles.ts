@@ -134,7 +134,7 @@ export const headClass = css`
     flex-shrink: 0;
   }
 
-  /* The name takes all the room that the arrow beside it leaves. */
+  /* The name takes all the room there is, and the funnel covers its end while somebody is there. */
   & > button[data-name] {
     align-self: stretch;
     background: none;
@@ -154,9 +154,22 @@ export const headClass = css`
     white-space: nowrap;
   }
 
-  & > button[data-sorted],
-  & > button[data-tested] {
+  & > button[data-test] {
+    background: ${themeCssVariables.background.secondary};
+    opacity: 0;
+    position: absolute;
+    right: ${themeCssVariables.spacing[2]};
+  }
+
+  & > button[data-test][data-tested] {
     color: ${themeCssVariables.color.blue};
+  }
+
+  &:hover > button[data-test],
+  & > button[data-test][data-tested],
+  & > button[data-test]:focus-visible,
+  & > button[data-test][aria-expanded='true'] {
+    opacity: 1;
   }
 `;
 

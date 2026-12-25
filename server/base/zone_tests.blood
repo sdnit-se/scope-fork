@@ -94,7 +94,7 @@ test "a stretch is counted from now on the clock that somebody has" {
         ("2027-10-30T00:30:00.000000Z", "now", "+1 days", "2027-10-31T01:30:00.000000Z"), ("2027-10-31T01:30:00.000000Z", "day", "+1 days", "2027-10-31T23:00:00.000000Z"),
         ("2027-01-31T11:00:00.000000Z", "now", "+1 months", "2027-02-28T11:00:00.000000Z"), ("2028-02-29T11:00:00.000000Z", "now", "+1 years", "2029-02-28T11:00:00.000000Z"),
         ("2027-03-31T11:00:00.000000Z", "now", "-1 months", "2027-02-28T12:00:00.000000Z"),
-        // Which PostgreSQL has twelve seconds after the minute, since Stockholm had a time of its own then. Farther away than a year can be written there is an end.
+        // Which PostgreSQL has twelve minutes earlier, since Stockholm had a time of its own then. Farther away than a year can be written there is an end.
         ("2026-12-17T13:00:00.123456Z", "day", "-90000 days", "1780-07-18T23:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "year", "+99999 years", "9999-12-31T23:59:59.999999Z"), ("2026-12-17T13:00:00.123456Z", "now", "-99999 months", "0000-01-01T00:00:00.000000Z"),
     ] { std.test.assert_msg(start_of("Europe/Stockholm", now, what, after) == want, "$what $after at $now is ${start_of("Europe/Stockholm", now, what, after)}") }
     // Where midnight is what the night to summer time lacks, the day begins at one, and the next one at midnight all the same. PostgreSQL had that at one too.
@@ -128,6 +128,6 @@ test "what is done each night is next at that time where the company is, once in
 
 test "a moment is written as others want to have it" {
     let at = "2026-12-05T16:04:47.123456Z"
-    assert letter_date(at) == "Sat, 05 Dec 2026 16:04:47 +0000" && amazon_stamp(at) == "20261205T160447Z" && seconds_of(at) == 1_796_486_687 && swedish_month(at) == "december"
+    assert letter_date(at) == "Sat, 05 Dec 2026 16:04:47 +0000" && amazon_stamp(at) == "20261205T160447Z" && seconds_of(at) == 1_796_486_687 && swedish_month(at) == "december" && micros_between(at, moment_after(at, "250 milliseconds")) == 250_000
     for (text, want) in [("2026-12-25T17:04:47+01:00", "2026-12-25T16:04:47.000000Z"), ("2026-12-25T16:04:47.123Z", "2026-12-25T16:04:47.123000Z"), ("2026-12-25", "")] { assert (moment_of(text) ?? "") == want }
 }

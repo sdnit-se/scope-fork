@@ -41,8 +41,18 @@ priv fn clock_steps(zone: str, from: i64, to: i64) -> Vec<ClockStep> {
     let .Some(start) = zone_at(zone) else { return [ClockStep { at: std.i64.MIN, ahead: 0 }] }
     let out: Vec<ClockStep> = [ClockStep { at: std.i64.MIN, ahead: AHEAD[numeral(start)] }]
     clock_lines(start + 1, ZONES.find_from("\n", start) ?? ZONES.len(), from, to, mut out)
-    out.sort_by { a, b => a.at.cmp(b.at) }
     out
+}
+
+/// They come nearly in order, so each of them finds its place soon.
+priv fn put_in_order(mut all: Vec<ClockStep>, step: ClockStep) {
+    all.push(step)
+    let i = all.len() - 1
+    while all[i - 1].at > step.at {
+        all[i] = all[i - 1]
+        i -= 1
+    }
+    all[i] = step
 }
 
 /// The same from one place in the table to another. Six signs say what happens once a year: in which year first and last, on which day, when, and
@@ -64,7 +74,7 @@ priv fn clock_lines(start: u64, end: u64, from: i64, to: i64, mut out: Vec<Clock
                 let since = std.time.days_from_civil(std.time.Date { year: year.to_i32(), month, day })
                 // The first such weekday then or later.
                 let wait = if weekday == 7 { 0 } else { (weekday - weekday_of(since) + 7) % 7 }
-                out.push(ClockStep { at: (since + wait) * 86_400 + TIMES[numeral(at + 4)], ahead: AHEAD[numeral(at + 5)] })
+                put_in_order(mut out, ClockStep { at: (since + wait) * 86_400 + TIMES[numeral(at + 4)], ahead: AHEAD[numeral(at + 5)] })
             }
         }
         at += 6
@@ -120,13 +130,22 @@ priv fn micros_of(text: str) -> i64 {
     std.time.days_from_civil(date) * A_DAY + ((part_of(text, 11, 2) * 60 + part_of(text, 14, 2)) * 60 + part_of(text, 17, 2)) * A_SECOND + part_of(text, 20, 6)
 }
 
+/// Seconds since 1970 as a day and a time, `2026-12-25T16:04:47`.
+priv fn second_text(at: i64) -> str {
+    let day = std.i64.div_floor(at, 86_400)
+    let second = at - day * 86_400
+    let time = std.time.TimeOfDay { hour: std.time.Hour((second / 3_600).to_u8()), minute: std.time.Minute((second / 60 % 60).to_u8()), second: std.time.Second((second % 60).to_u8()), nano: std.time.Nano(0) }
+    let out = std.time.format_date(std.time.civil_from_days(day))
+    out.push("T")
+    out.push(std.time.format_time(time))
+    out
+}
+
 /// What lies before the year 0 or after 9999 is the first or the last moment that such a text can say.
 priv fn moment_text(micros: i64) -> str {
     let kept = std.num.clamp(micros, -719_528 * A_DAY, 2_932_897 * A_DAY - 1)
-    let day = std.i64.div_floor(kept, A_DAY)
-    let (second, rest) = ((kept - day * A_DAY) / A_SECOND, (kept - day * A_DAY) % A_SECOND)
-    let time = std.time.TimeOfDay { hour: std.time.Hour((second / 3_600).to_u8()), minute: std.time.Minute((second / 60 % 60).to_u8()), second: std.time.Second((second % 60).to_u8()), nano: std.time.Nano(0) }
-    "${std.time.format_date(std.time.civil_from_days(day))}T${std.time.format_time(time)}.${"${A_SECOND + rest}"[1..]}Z"
+    let second = std.i64.div_floor(kept, A_SECOND)
+    "${second_text(second)}.${"${A_SECOND + kept - second * A_SECOND}"[1..]}Z"
 }
 
 /// `+3 days`, `-1 month` or `90 seconds`, as months, days and microseconds. Each of them is counted in a way of its own.
@@ -136,6 +155,7 @@ priv fn stretch_of(words: str) -> (i64, i64, i64) {
     assert read.is_some()
     let count = read ?? 0
     match parts[1] {
+        "millisecond" | "milliseconds" => (0, 0, count * 1_000),
         "second" | "seconds" => (0, 0, count * A_SECOND),
         "minute" | "minutes" => (0, 0, count * 60 * A_SECOND),
         "hour" | "hours" => (0, 0, count * 3_600 * A_SECOND),
@@ -214,6 +234,9 @@ pub fn moment_of(text: str) -> str fails { std.Malformed } { moment_text(std.i64
 /// Whole seconds since 1970.
 pub fn seconds_of(at: str) -> i64 { std.i64.div_floor(micros_of(at), A_SECOND) }
 
+/// How long it is from one moment to another, in microseconds.
+pub fn micros_between(from: str, to: str) -> i64 { micros_of(to) - micros_of(from) }
+
 /// As it stands in a mail: `Fri, 25 Dec 2026 16:04:47 +0000`.
 pub fn letter_date(at: str) -> str {
     let date = std.time.civil_from_days(std.i64.div_floor(micros_of(at), A_DAY))
@@ -244,7 +267,7 @@ pub fn next_time(every: str, zone: str, now: str) -> str {
 
 /// The day there of a moment in SQL. The text is the same each time, so a question with it is kept ready. What is asked for stands in it once, however
 /// long it is. Most moments have the day there that they are kept with, which their hour tells, and only the others look for the step that they come
-/// after. Before 1970 and after 2060 the clock goes on as it did then.
+/// after. Before 1970 the clock stands as it did when that began, and after 2060 as when that is over.
 pub fn local_day(zone: str, at: sql.Query) -> sql.Query {
     let all = clock_steps(zone, FIRST_YEAR, LAST_YEAR)
     let (least, most): (i64, i64) = (0, 0)
@@ -253,12 +276,19 @@ pub fn local_day(zone: str, at: sql.Query) -> sql.Query {
         let step = all[all.len() - 1 - i]
         least = std.num.min(least, step.ahead)
         most = std.num.max(most, step.ahead)
-        let minutes: str = "${step.ahead / 60}${if step.ahead % 60 == 0 { "" } else { ".5" }}"
-        steps.push(if i + 1 == all.len() { " ELSE $minutes END" } else { " WHEN a >= '${moment_text(step.at * A_SECOND)[..19]}' THEN $minutes" })
+        if i + 1 < all.len() {
+            steps.push(" WHEN a >= '")
+            // The beginning of a moment is enough, and nearly always it is the hour.
+            let enough: u64 = if step.at % 3_600 == 0 { 13 } else { 19 }
+            steps.push(second_text(step.at)[..enough])
+            steps.push("' THEN ")
+        } else { steps.push(" ELSE ") }
+        steps.push_i64(step.ahead / 60)
+        if step.ahead % 60 != 0 { steps.push(".5") }
     }
     if least == 0 && most == 0 { return sql"substr($at, 1, 10)" }
     let (from, to) = (100 + (3_599 - least) / 3_600, 123 - (3_599 + most) / 3_600)
-    let ahead: str = if all.len() == 1 { steps[6..steps.len() - 4].clone() } else { "CASE$steps" }
+    let ahead: str = if all.len() == 1 { steps[6..].clone() } else { "CASE$steps END" }
     let text: str = "SELECT CASE WHEN substr(a, 12, 2) BETWEEN '${"$from"[1..]}' AND '${"$to"[1..]}' THEN substr(a, 1, 10) ELSE date(substr(a, 1, 19), $ahead || ' minutes') END"
     sql"(${sql.frag(text)} FROM (SELECT $at AS a))"
 }

@@ -15,7 +15,6 @@ import { useRow } from '@/records/seen';
 import { VIEWS } from '@/start/questions';
 import { StyledSaid } from '~/areas/dashboards/Chart';
 import { type Table as TableBlock } from '~/areas/dashboards/layout';
-import { word } from '~/areas/word';
 
 const StyledFrame = styled.div`
   background: ${themeCssVariables.background.primary};
@@ -87,7 +86,7 @@ export const Table = ({ table, still }: TableProps) => {
     );
   if (!view)
     return sorry ? (
-      <StyledSaid role="alert">{word(sorry)}</StyledSaid>
+      <StyledSaid role="alert">{sorry}</StyledSaid>
     ) : (
       <Waiting />
     );

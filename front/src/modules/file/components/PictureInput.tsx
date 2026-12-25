@@ -5,7 +5,6 @@ import { useToast } from 'twenty-ui/components/feedback';
 
 import { dropPicture, setPicture } from '@/file/pictures';
 import { SettingsImageInput } from '@/settings/components/SettingsImageInput';
-import { word } from '~/areas/word';
 
 type PictureInputProps = {
   /** The record that the picture is of, or the setting that holds the company's logo. */
@@ -29,7 +28,7 @@ export const PictureInput = ({ of, picture, disabled }: PictureInputProps) => {
     await work().catch((e) => {
       if (sending.current?.signal.aborted) return;
       setSorry(failed);
-      enqueueToast({ status: 'error', children: word(sentence(e)) });
+      enqueueToast({ status: 'error', children: sentence(e) });
     });
     setBusy(false);
     sending.current = null;

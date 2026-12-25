@@ -256,7 +256,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     try {
       await work();
     } catch (error) {
-      setSorry(word(sentence(error)));
+      setSorry(sentence(error));
     } finally {
       setBusy(false);
     }
@@ -379,7 +379,6 @@ const Steps = ({ kind, onClose }: ImportProps) => {
 
                 return !stopped.current;
               },
-              (refusal) => word(refusal.sentence),
             ),
           ),
         );
@@ -753,7 +752,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
                   const { why } = await takeBack(kept.parts, remain);
                   setSorry(
                     why
-                      ? `${word(why.sentence)} ${t`The rows that were saved together with it stay.`}`
+                      ? `${why} ${t`The rows that were saved together with it stay.`}`
                       : t`All of it is taken back.`,
                   );
                 })

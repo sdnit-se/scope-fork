@@ -2,7 +2,6 @@ import {
   type Change,
   type Field,
   type Kind,
-  type Refusal,
   Refused,
   scope,
 } from 'scope';
@@ -336,7 +335,6 @@ export const save = async (
   whole: string,
   /** Called after every part. When it says `false` nothing more is sent. */
   onKept: (kept: Kept) => boolean,
-  sentence: (refusal: Refusal) => string,
 ): Promise<Kept> => {
   const kept: Kept = { saved: 0, refused: [], parts: [] };
   for (const some of parts(changes, TOGETHER)) {
@@ -366,7 +364,7 @@ export const save = async (
           const half = Math.ceil(left.length / 2);
           const under: Kept[] = [];
           for (const one of [left.slice(0, half), left.slice(half)])
-            under.push(await save(one, whole, () => true, sentence));
+            under.push(await save(one, whole, () => true));
           kept.saved += under[0].saved + under[1].saved;
           kept.refused.push(...under[0].refused, ...under[1].refused);
           kept.parts.push(...under[0].parts, ...under[1].parts);
@@ -374,7 +372,7 @@ export const save = async (
           continue;
         }
         const { nr } = left[Math.max(at, 0)];
-        kept.refused.push({ nr, why: sentence(error.refusal) });
+        kept.refused.push({ nr, why: error.message });
         left = left.filter((one) => one.nr !== nr);
         id = crypto.randomUUID();
       }
@@ -392,9 +390,9 @@ export const save = async (
 export const takeBack = async (
   parts: Part[],
   onBack: (left: Part[]) => void,
-): Promise<{ left: Part[]; why?: Refusal }> => {
+): Promise<{ left: Part[]; why?: string }> => {
   let left = parts;
-  let why: Refusal | undefined;
+  let why: string | undefined;
   for (const part of parts.toReversed()) {
     for (let waited = 0; ; waited++) {
       try {
@@ -408,7 +406,7 @@ export const takeBack = async (
           await pause(waited);
           continue;
         }
-        why = error.refusal;
+        why = error.message;
         break;
       }
     }

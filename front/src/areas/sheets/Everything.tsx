@@ -124,7 +124,7 @@ export default function Everything() {
       setSaid(
         signal.aborted
           ? t`It was stopped, and the file is not whole.`
-          : word(sentence(error)),
+          : sentence(error),
       );
     } finally {
       setNow(undefined);

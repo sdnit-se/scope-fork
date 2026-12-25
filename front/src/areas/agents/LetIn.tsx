@@ -7,7 +7,6 @@ import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { Frame } from '~/areas/signin/Frame';
-import { word } from '~/areas/word';
 
 const StyledSorry = styled.p`
   color: ${themeCssVariables.color.red};
@@ -83,7 +82,7 @@ export const LetIn = () => {
   if (!agent)
     return (
       <Frame title={t`Let an agent in`}>
-        {sorry && <StyledSorry role="alert">{word(sorry)}</StyledSorry>}
+        {sorry && <StyledSorry role="alert">{sorry}</StyledSorry>}
       </Frame>
     );
 
@@ -110,7 +109,7 @@ export const LetIn = () => {
         {t`You are sent on to`} <StyledHost>{agent.host}</StyledHost>.{' '}
         {t`You can end it at any time in your settings.`}
       </span>
-      {sorry && <StyledSorry role="alert">{word(sorry)}</StyledSorry>}
+      {sorry && <StyledSorry role="alert">{sorry}</StyledSorry>}
       <MainButton onClick={() => void letIn()} disabled={busy} fullWidth>
         {t`Let it in`}
       </MainButton>

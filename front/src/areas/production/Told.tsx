@@ -5,7 +5,6 @@ import { Section } from 'twenty-ui/components/layout';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 
-import { word } from '~/areas/word';
 
 type Lost = { at: string; call: string; does: string; code: string };
 
@@ -33,7 +32,7 @@ export const Told = ({ className }: { className: string }) => {
     void scope
       .set('wrong', id, { looked_at: new Date().toISOString() })
       .catch((error) =>
-        enqueueToast({ status: 'error', children: word(sentence(error)) }),
+        enqueueToast({ status: 'error', children: sentence(error) }),
       );
 
   return (

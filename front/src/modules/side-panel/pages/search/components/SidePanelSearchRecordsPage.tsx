@@ -107,7 +107,7 @@ export const SidePanelSearchRecordsPage = () => {
         loading={isLooking && hits.length === 0}
         noResults={hits.length === 0}
       >
-        {sorry && <SidePanelGroup heading={word(sorry)}>{null}</SidePanelGroup>}
+        {sorry && <SidePanelGroup heading={sorry}>{null}</SidePanelGroup>}
         {hits.length > 0 && (
           <SidePanelGroup heading={t`Results`}>
             {hits.map((item) => {

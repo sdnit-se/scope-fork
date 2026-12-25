@@ -12,7 +12,6 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { Composer } from '~/areas/mailbox/Composer';
 import { inGmail, moment, type Thread, written } from '~/areas/mailbox/mail';
 import { State } from '~/areas/mailbox/State';
-import { word } from '~/areas/word';
 
 const ORIGINAL = 'message/rfc822';
 
@@ -38,7 +37,7 @@ const Contact = ({ thread }: { thread: Thread }) => {
       })
       .then(
         () => setSorry(undefined),
-        (e) => setSorry(word(sentence(e))),
+        (e) => setSorry(sentence(e)),
       );
   };
 
@@ -203,7 +202,7 @@ const Written = ({ one, files }: { one: Reply; files: Kept }) => {
   const settle = (arrived: boolean) =>
     scope.act('reply.settle', { reply: one.id, arrived }).then(
       () => setSorry(undefined),
-      (e) => setSorry(word(sentence(e))),
+      (e) => setSorry(sentence(e)),
     );
   const said: Record<string, string> = {
     waiting: t`Sending to ${to}`,
@@ -343,7 +342,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   const mark = (done: boolean) =>
     scope.set('thread', id, { done_at: done ? thread.latest : null }).then(
       () => setSorry(undefined),
-      (e) => setSorry(word(sentence(e))),
+      (e) => setSorry(sentence(e)),
     );
   const actions = (
     <>

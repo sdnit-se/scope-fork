@@ -19,7 +19,7 @@ const SignIn = soon(
 /** Whoever is in has nothing to do at the pages before that, and comes to the first one, with what those had to say. */
 const Inside = ({ children }: PropsWithChildren) => {
   const { enqueueToast } = useToast();
-  const [sorry] = useState(() => {
+  const [reason] = useState(() => {
     if (!BEFORE.test(window.location.pathname)) return null;
     const { sorry } = told();
     window.history.replaceState(null, '', '/');
@@ -27,9 +27,9 @@ const Inside = ({ children }: PropsWithChildren) => {
   });
 
   useEffect(() => {
-    if (sorry) enqueueToast({ status: 'error', children: word(sorry) });
+    if (reason) enqueueToast({ status: 'error', children: word(reason) });
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [sorry]);
+  }, [reason]);
 
   return children;
 };

@@ -12,7 +12,6 @@ import { Picker, type Picked } from '@/records/Picker';
 import { useMake } from '@/records/useMake';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { word } from '~/areas/word';
 
 /** Beside the people that are picked, or all that a list of people shows: the mailing list that they are put on. */
 export default function AddToList() {
@@ -43,7 +42,7 @@ export default function AddToList() {
       });
       closeSidePanelMenu();
     } catch (error) {
-      enqueueToast({ status: 'error', children: word(sentence(error)) });
+      enqueueToast({ status: 'error', children: sentence(error) });
       setBusy(false);
     }
   };

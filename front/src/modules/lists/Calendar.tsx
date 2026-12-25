@@ -12,7 +12,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { fieldOf } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
-import { useSorry } from '@/records/useSave';
+import { doneState, useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
@@ -176,7 +176,8 @@ export const Calendar = () => {
     if (changes.length === 0) return;
     setMoved({ ids, to: day.toString(), since: rows });
     try {
-      await scope.change(changes);
+      const { id: call } = await scope.change(changes);
+      store.set(doneState, (was) => [...was, call]);
     } catch (error) {
       setMoved(undefined);
       sorry(error, kind.name);

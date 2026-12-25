@@ -154,6 +154,16 @@ export const allAs = (field: Field, all: string[]): Values => {
   return { [field.name]: all[0] ?? null };
 };
 
+/** What to save for nothing to stand in a field any more, with all that is shown in it. What is not written there cannot be emptied there. */
+export const emptied = (kind: Kind, field: Field): Values | undefined => {
+  if (field.needed || isAbout(field)) return undefined;
+  const names = isMade(field) ? partsOf(field).slice(1) : [field.name, lookOf(field).more ?? field.name];
+
+  return Object.fromEntries(
+    names.filter((name) => fieldOf(kind, lookOf(fieldOf(kind, name) ?? field).through ?? name)?.sets).map((name) => [name, null]),
+  );
+};
+
 /** What a record is called. */
 export const nameOf = (
   kind: Kind | undefined,

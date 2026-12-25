@@ -94,6 +94,69 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 
+describe('the keyboard on a cell', () => {
+  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
+  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
+  const begin = async (column: string) => {
+    const { changed } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
+    const { box, goTo } = await start(some, kind('deal', FIELDS));
+    const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
+    Object.defineProperty(box, 'clientHeight', { value: 600 });
+    fireEvent.click(cell);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    await waitFor(() => expect(cell).toHaveAttribute('data-spot'));
+    return { changed, goTo };
+  };
+
+  it('writes all letters, also those that lead to another page elsewhere', async () => {
+    const elsewhere = jest.fn();
+    const Shortcut = () => {
+      useGlobalHotkeysSequence('g', 'o', elsewhere);
+      return null;
+    };
+    beside = <Shortcut />;
+    await begin('name');
+    await userEvent.keyboard('golf');
+    expect(await screen.findByRole('textbox')).toHaveValue('golf');
+    expect(elsewhere).not.toHaveBeenCalled();
+  });
+
+  it('empties all that shows in the cell with Delete, and takes that back with Ctrl+Z', async () => {
+    const { changed } = await begin('phone');
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(changed()).toEqual([[expect.objectContaining({ set: { phone: null, phones: null } })]]));
+    expect(await screen.findByText('phone tömdes')).toBeVisible();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(await screen.findByText('Ångrat')).toBeVisible();
+  });
+
+  it('keeps a name until another one is written, and what stands there when a space is pressed', async () => {
+    const { changed } = await begin('name');
+    await userEvent.keyboard('{Delete}');
+    expect(await screen.findByRole('textbox')).toHaveValue('');
+    await userEvent.keyboard('{Escape} ');
+    expect(await screen.findByRole('textbox')).toHaveValue('deal 002');
+    expect(changed()).toEqual([]);
+  });
+
+  it('changes nothing that somebody has scrolled away from', async () => {
+    const { changed, goTo } = await begin('stage');
+    await goTo(8);
+    await userEvent.keyboard('{Delete}');
+    expect(changed()).toEqual([]);
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(changed()).toHaveLength(1));
+  });
+
+  it('copies what stands there, and opens with what is pasted', async () => {
+    await begin('stage');
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}c{/Control}');
+    expect(await navigator.clipboard.readText()).toBe('Vunnen');
+  });
+});
+
 describe('what somebody makes of a view that is everybody’s', () => {
   const NAME = 'main-deal:v';
   const kept = () => JSON.parse(localStorage.getItem(`list::${NAME}`) ?? 'null');

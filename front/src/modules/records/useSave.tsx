@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { useStore } from 'jotai';
+import { atom, useStore } from 'jotai';
 import { createContext, useCallback, useContext, useRef } from 'react';
 import { Refused, scope, sentence } from 'scope';
 import { AppPath } from 'twenty-shared/types';
@@ -13,6 +13,9 @@ import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { lookOf, type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { word } from '~/areas/word';
+
+/** The calls of what somebody has done since they opened the list before them, the latest last, for Ctrl+Z to take back one by one. */
+export const doneState = atom<string[]>([]);
 
 export type Made = { kind: string; id: string; values?: Values };
 
@@ -169,6 +172,7 @@ const useSaving = () => {
             ),
           saw,
         );
+        store.set(doneState, (was) => [...was, call]);
 
         return true;
       } catch (error) {

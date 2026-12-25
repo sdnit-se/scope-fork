@@ -5,7 +5,6 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { UndecoratedLink } from '@/ui/navigation/link/components/UndecoratedLink/UndecoratedLink';
-import { word } from '~/areas/word';
 
 /** Things under each other in a frame, a `Row` each. */
 export const Rows = styled.ul`
@@ -119,7 +118,7 @@ export const useDo = () => {
     const went = await what().then(
       () => true,
       (error) => {
-        enqueueToast({ status: 'error', children: word(sentence(error)) });
+        enqueueToast({ status: 'error', children: sentence(error) });
         return false;
       },
     );

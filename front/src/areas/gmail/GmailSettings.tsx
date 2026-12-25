@@ -16,7 +16,6 @@ import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLay
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
-import { word } from '~/areas/word';
 
 const Row = styled.div`
   align-items: center;
@@ -56,7 +55,7 @@ export default function GmailSettings() {
   const connect = (purpose: Purpose) =>
     scope.act('gmail.connect', { purpose }).then(
       ({ answer }) => window.location.assign(answer.url),
-      (error) => setSorry(word(sentence(error))),
+      (error) => setSorry(sentence(error)),
     );
 
   const outcome = query.get('gmail');
@@ -147,7 +146,7 @@ export default function GmailSettings() {
                   onConfirmClick={() =>
                     scope
                       .act('gmail.disconnect', { connection: one.id })
-                      .then(undefined, (error) => setSorry(word(sentence(error))))
+                      .then(undefined, (error) => setSorry(sentence(error)))
                   }
                 />
               )}

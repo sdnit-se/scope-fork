@@ -124,6 +124,9 @@ export const momentIn = (text: string): string | undefined => {
   return new Date(`${day}T${at.toString()}`).toISOString();
 };
 
+const isId = (text: string) =>
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text);
+
 export const plain = (text: string) =>
   text
     .normalize('NFKD')
@@ -147,7 +150,7 @@ export const isCurrencies = (heading: string, cells: string[]) => {
 
 /**
  * Where each column goes by what its heading says, no two to the same place. What is only called an amount is that, and not its currency. A
- * column that says a currency and not of what goes with the amount, when there is one alone.
+ * column that says a currency and not of what goes with the amount, when there is one alone. The ids of another program are none here.
  */
 export const meantBy = (
   headings: string[],
@@ -156,8 +159,10 @@ export const meantBy = (
   rows: string[][] = [],
 ) => {
   const taken = new Set<string>();
-  const goes = headings.map((heading) => {
+  const goes = headings.map((heading, column) => {
     const said = plain(heading);
+    const cells = rows.map((row) => (row[column] ?? '').trim()).filter(Boolean);
+    const isOthers = cells.length > 0 && !cells.some(isId);
     const place = all.find((one) => {
       const { field, part, by } = one;
       const id = idOf(one);
@@ -166,7 +171,12 @@ export const meantBy = (
           ? [called(one), id]
           : [called(one), id, field.name, field.words, called({ field })];
 
-      return !taken.has(id) && said !== '' && names.map(plain).includes(said);
+      return (
+        !taken.has(id) &&
+        said !== '' &&
+        names.map(plain).includes(said) &&
+        !((by ?? field).type === 'id' && isOthers)
+      );
     });
     if (place) taken.add(idOf(place));
 
@@ -187,9 +197,7 @@ export const meantBy = (
       ),
   );
 
-  return lacks.length === 1 && at >= 0
-    ? goes.with(at, idOf(lacks[0]))
-    : goes;
+  return lacks.length === 1 && at >= 0 ? goes.with(at, idOf(lacks[0])) : goes;
 };
 
 /** The choice that a cell means, by its value or by how it is called. */
@@ -259,9 +267,11 @@ export type Read = {
 /** What a cell means for its place. Nothing at all when it is empty, and `wrong` when it cannot be that. */
 export const read = (
   cell: string,
-  { field, part }: Place,
+  { field: to, part, by }: Place,
   { word, choices }: Meant,
 ): Read => {
+  // What a link is found by is written as the field that has it: a company by its web address, and a colleague by their e-mail.
+  const field = by ?? to;
   const country = field.country as CountryCode | undefined;
   const text = cell.replace(/^‍/, '').trim();
   if (text === '') return {};
@@ -275,6 +285,8 @@ export const read = (
     return kept(/^([A-Z]{3}|KR)$/.test(code) ? code : undefined);
   }
   switch (field.type) {
+    case 'id':
+      return kept(isId(text) ? text : undefined);
     case 'money':
       return amountIn(text) ?? { wrong: true };
     case 'number':

@@ -230,7 +230,7 @@ export default function Dashboard() {
   const at = all.findIndex((one) => one.id === id);
 
   const tell = (error: unknown) =>
-    enqueueToast({ status: 'error', children: word(sentence(error)) });
+    enqueueToast({ status: 'error', children: sentence(error) });
   const stop = () => {
     setDraft(() => undefined);
     setPicked(undefined);
@@ -478,7 +478,7 @@ export default function Dashboard() {
           <StyledSaid>{t`This dashboard is gone, or closed to you.`}</StyledSaid>
         ) : row === undefined ? (
           sorry ? (
-            <StyledSaid role="alert">{word(sorry)}</StyledSaid>
+            <StyledSaid role="alert">{sorry}</StyledSaid>
           ) : (
             <Waiting />
           )

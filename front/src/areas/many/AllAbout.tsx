@@ -163,7 +163,7 @@ export default function AllAbout() {
       enqueueToast({ status: 'success', children: t`${name} is erased for good.` });
       navigate('/objects/people', { replace: true });
     } catch (error) {
-      setWrong(word(sentence(error)));
+      setWrong(sentence(error));
       setIsSure(false);
     }
     setBusy(undefined);
@@ -187,7 +187,7 @@ export default function AllAbout() {
     >
       <PageTitle title={t`Everything about ${name}`} />
       <div className={page}>
-        {(sorry ?? wrong) && <p role="alert">{word(sorry ?? wrong ?? '')}</p>}
+        {(sorry ?? wrong) && <p role="alert">{sorry ?? wrong}</p>}
         {all && <p>{t`What is closed to you is not shown here, but it goes too if the person is erased. Let somebody who may see everything take the file that the person is given.`}</p>}
         {Object.entries(ends()).map(([end, { title, text }]) => {
           const those = parts.filter((part) => part.ends === end);

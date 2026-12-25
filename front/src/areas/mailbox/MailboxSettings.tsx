@@ -14,7 +14,6 @@ import { SettingsPageContainer } from '@/settings/components/SettingsPageContain
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
-import { word } from '~/areas/word';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 const StyledRow = styled.div`
@@ -42,7 +41,7 @@ const Mailbox = ({ one }: { one: Shared }) => {
   const tried = (what: Promise<unknown>) =>
     what.then(
       () => setSorry(undefined),
-      (e) => setSorry(word(sentence(e))),
+      (e) => setSorry(sentence(e)),
     );
   const save = async () => {
     if (name !== undefined && name.trim() !== (one.name ?? ''))
@@ -131,7 +130,7 @@ const MailboxSettings = () => {
           setAddress('');
           setSorry(undefined);
         },
-        (e) => setSorry(word(sentence(e))),
+        (e) => setSorry(sentence(e)),
       );
 
   return (

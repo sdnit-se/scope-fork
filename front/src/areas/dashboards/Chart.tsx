@@ -128,7 +128,7 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
     );
   if (groups === undefined || part.groups === undefined)
     return sorry || part.sorry ? (
-      <StyledSaid role="alert">{word(sorry ?? part.sorry ?? '')}</StyledSaid>
+      <StyledSaid role="alert">{sorry ?? part.sorry}</StyledSaid>
     ) : (
       <Waiting />
     );

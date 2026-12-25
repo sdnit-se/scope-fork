@@ -170,7 +170,7 @@ const Form = ({
   const during = async (work: () => Promise<unknown>) => {
     setBusy(true);
     await work().catch((e) =>
-      enqueueToast({ status: 'error', children: word(sentence(e)) }),
+      enqueueToast({ status: 'error', children: sentence(e) }),
     );
     setBusy(false);
   };

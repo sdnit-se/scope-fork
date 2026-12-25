@@ -151,6 +151,13 @@ describe('the keyboard on a cell', () => {
     expect(changed()).toEqual([]);
   });
 
+  it('goes back to a cell that somebody has scrolled away from, with all that they type', async () => {
+    const { goTo } = await begin('name');
+    await goTo(8);
+    await userEvent.keyboard('golf');
+    expect(await screen.findByDisplayValue('golf')).toHaveFocus();
+  });
+
   it('changes nothing that somebody has scrolled away from', async () => {
     const { changed, goTo } = await begin('stage');
     await goTo(8);
@@ -158,6 +165,15 @@ describe('the keyboard on a cell', () => {
     expect(changed()).toEqual([]);
     await userEvent.keyboard('{Delete}');
     await waitFor(() => expect(changed()).toHaveLength(1));
+  });
+
+  it('goes on in the cell that is pressed next, and saves the one before', async () => {
+    const { changed } = await begin('name');
+    await userEvent.keyboard('New');
+    await userEvent.click(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
+    expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'New' } })]]);
+    expect(document.querySelector('[data-cell][data-spot]')!.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 005');
   });
 
   it('copies what stands there, and opens with what is pasted', async () => {

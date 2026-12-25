@@ -60,6 +60,7 @@ const CaseOf = ({ id }: { id: Id }) => {
     ],
     where: { field: 'id', is: id },
   })?.[0];
+  const mayLift = useKind('hold')?.may.includes('trash') === true;
   const holds = useFind('hold', {
     fields: ['why', 'made_at', 'made_by'],
     where: { field: 'held', is: id },
@@ -148,17 +149,19 @@ const CaseOf = ({ id }: { id: Id }) => {
             {hold.made_by?.name}{' '}
             <ReceivedTime value={hold.made_at ?? ''} exact />
           </small>
-          <div className="actions">
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void does(() =>
-                  scope.change([{ kind: 'hold', id: hold.id, trash: true }]),
-                )
-              }
-            >{t`Lift the hold`}</Button>
-          </div>
+          {mayLift && (
+            <div className="actions">
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void does(() =>
+                    scope.change([{ kind: 'hold', id: hold.id, trash: true }]),
+                  )
+                }
+              >{t`Lift the hold`}</Button>
+            </div>
+          )}
         </div>
       ))}
       {holds?.length === 0 && (

@@ -294,7 +294,7 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         outcome.push(scope.to("task", task))
         if person is .Some(who) { about.push((task, who)) }
         if begun is .Some(deal) { about.push((task, deal)) }
-    }
+    } else if one.task is .Some(task) { changes.push(scope.Change.to("task", task, [scope.to("state", "done")])) }
     for (item, target) in about { changes.push(scope.Change.make("about", scope.Records.id_for("about:$item:$target")?, [scope.to("item", item), scope.to("target", target)])) }
     // Nobody has to do anything about a sign-up for the newsletter, nor about what came before Scope.
     outcome.push(scope.to("state", if one.old || one.sort == "newsletter" { "done" } else { "open" }))

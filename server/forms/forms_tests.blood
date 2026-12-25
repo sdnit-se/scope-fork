@@ -310,9 +310,16 @@ test "a submission is given to a colleague and becomes a deal once" {
 test "what the old website had stored is written down, and nobody has to do anything" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let _ = website()?
+            let sven = website()?
             form_sent("visit-0001", "site:contact", r#"{"email":"kim@example.test","name":"Kim"}"#, "\"historical\":{\"storedAt\":\"2025-01-01T00:00:00Z\"},")?
             assert Db.ask(sql"SELECT concat_ws(' ', (SELECT state FROM submission), (SELECT count(*) FROM person), (SELECT count(*) FROM note), (SELECT count(*) FROM task), (SELECT count(*) FROM letter))")? == "done 1 1 0 0"
+            // Of one that was held somebody has to look at the form, and once it is mended nothing more.
+            for (state, after) in [("retired", "held todo"), ("active", "done done")] {
+                let _ = tried(olga()?, "change", these([Change.to("form", uuid(Db.ask(sql"SELECT id FROM form")?)?, [to("state", state)])]))?
+                if state == "retired" { form_sent("visit-0002", "site:contact", r#"{"email":"bo@example.test","name":"Bo"}"#, "\"historical\":{\"storedAt\":\"2025-01-01T00:00:00Z\"},")? } else { let _ = tried(sven, "change", these([Change.to("submission", form_id("visit-0002")?, [to("state", "new")])]))? }
+                let _ = worked_off()?
+                assert Db.ask(sql"SELECT s.state || ' ' || k.state FROM submission s JOIN task k ON k.id = s.task")? == after
+            }
         }
     }
 }

@@ -269,9 +269,24 @@ describe('addresses', () => {
     await userEvent.type(box(), 'asa@fjell');
     pressed.mockClear();
     await elsewhere();
+    await elsewhere();
     document.removeEventListener('click', pressed);
     expect(left).toEqual([]);
     expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [email, 'asa@fjell'],
+    [field('chance', { type: 'number' }), 'some'],
+  ])('let go of what is wrong when somebody has seen that and presses beside it again', async (one, typed) => {
+    const { box, left, elsewhere } = open(one);
+    await userEvent.type(box(), typed);
+    await elsewhere();
+    const later = Date.now() + 2_000;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
+    await elsewhere();
+    clock.mockRestore();
+    expect(left).toEqual([{ by: 'escape' }]);
   });
 
   it('go on with the keyboard after each of them', async () => {

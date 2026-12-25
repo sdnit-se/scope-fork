@@ -10,6 +10,7 @@ const NULL = 0, WHOLE = 1, REAL = 2, TEXT = 3, BYTES = 4
 const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, BROKE_OFF = 4, KNOWS = 8
 const STAYS = 0, AGAIN = 2, GOES_OUTSIDE = 3
 const none = new Uint8Array()
+const BROKEN = { code: "broken", sentence: "Something went wrong on the server. It has been logged." }
 // An instance never gives memory back, so one that has grown beyond this is let go when its errand has ended.
 const LARGE = 32 * 1024 * 1024
 
@@ -151,6 +152,7 @@ const answered = (status, headers, body) => { const head = lines(headers); retur
 const errand = (kind, body, knows) => joined(Uint8Array.of(kind | (knows ? KNOWS : 0)), knows?.length ?? 0, knows ?? none, body)
 
 class Undone extends Error {}
+class BrokeOff extends Error {}
 
 export class Company extends DurableObject {
   // One errand from beginning to end: a transaction, and when it wants something done outside, that and another transaction.
@@ -170,14 +172,13 @@ export class Company extends DurableObject {
     let answer
     try {
       storage.transactionSync(() => {
-        answer = scope.call(errand(kind, body, knows))
+        try { answer = scope.call(errand(kind, body, knows)) } catch (e) { broke(e, scope); throw new BrokeOff() }
         if (answer[0] !== STAYS && answer[0] !== GOES_OUTSIDE) throw new Undone()
       })
     } catch (e) {
       if (!(e instanceof Undone)) {
         // What broke off left its instance as it stood, so the next errand gets a new one.
         this.scope = undefined
-        broke(e, scope)
         throw e
       }
       return answer[0] === AGAIN ? this.whole(kind, body, answer.subarray(7)) : answer
@@ -191,7 +192,12 @@ export class Company extends DurableObject {
 
   async fetch(request) {
     const { pathname, search } = new URL(request.url), head = writes.encode(`${request.method} ${pathname}${search} HTTP/1.1\n${reads.decode(lines(request.headers))}`)
-    const answer = await this.done(ASKED, joined(head.length, head, new Uint8Array(await request.arrayBuffer())))
+    let answer
+    try { answer = await this.done(ASKED, joined(head.length, head, new Uint8Array(await request.arrayBuffer()))) } catch (e) {
+      // It would break off again, so nobody is to ask again, as the door does when the object itself has gone.
+      if (e instanceof BrokeOff) return Response.json(BROKEN, { status: 500 })
+      throw e
+    }
     const look = new DataView(answer.buffer), status = look.getUint16(1, true), end = 7 + look.getUint32(3, true)
     const headers = reads.decode(answer.subarray(7, end)).split("\n").filter(Boolean).map((line) => line.split(/: (.*)/s, 2))
     if (status !== 101) return new Response([204, 304].includes(status) ? null : answer.subarray(end), { status, headers })

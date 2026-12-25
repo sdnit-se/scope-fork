@@ -309,7 +309,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
             <StyledLeft>
               {wasMade
                 ? t`What you wrote here before has been created, though no answer came.`
-                : t`You wrote something here before that was never created.`}
+                : t`You wrote something here before that was never created.`}{' '}
               {isMore && t`What you wrote after that is not saved.`}
               {wasMade && (
                 <LightButton

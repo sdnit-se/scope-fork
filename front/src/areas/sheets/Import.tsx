@@ -20,7 +20,9 @@ import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 import { download } from '~/areas/sheets/download';
 import { opened } from '~/areas/sheets/opened';
 import {
+  withoutCurrency,
   changeOf,
+  currenciesLeftOut,
   type Kept,
   type Known,
   type Line,
@@ -30,6 +32,7 @@ import {
   save,
   type Sheet,
   takeBack,
+  usualIn,
 } from '~/areas/sheets/prepare';
 import {
   choiceIn,
@@ -299,7 +302,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     }
     setSorry(undefined);
     setData({ headings, rows });
-    setGoes(meantBy(headings, all, called));
+    setGoes(meantBy(headings, all, called, rows));
     setChoices({});
     setStep('match');
   };
@@ -598,6 +601,10 @@ const Steps = ({ kind, onClose }: ImportProps) => {
 
   if (step === 'look') {
     const drawn = (only ? bad : lines).filter(({ nr }) => !left.has(nr));
+    const amount = withoutCurrency(places)[0];
+    const currency = amount && usualIn(amount.field);
+    const [leftOut] = currenciesLeftOut(data, places);
+    const heading = data.headings[leftOut];
 
     return (
       <Frame
@@ -623,6 +630,12 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             t`${bad.length} rows cannot be saved as they are. Correct them here, or they are left out.`}
         </p>
         {said}
+        {currency && (
+          <p>{t`An amount that names no currency is saved in ${currency}, or in the one that the record has.`}</p>
+        )}
+        {leftOut !== undefined && (
+          <p role="alert">{t`The column ${heading} says which currency the amounts are in, and is left out. Those in another than ${currency} are marked. Go back and choose where the column goes.`}</p>
+        )}
         {bad.length > 0 && (
           <StyledCheck>
             <Checkbox checked={only} onCheckedChange={setOnly} />

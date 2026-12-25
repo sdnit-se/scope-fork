@@ -11,6 +11,7 @@ import { isCalled } from '@/records/numbers';
 import { lookOf } from '@/records/values';
 import {
   idOf,
+  isCurrencies,
   type Meant,
   namesIt,
   type Place,
@@ -40,16 +41,46 @@ export type Sentences = {
 };
 
 /** The currency of an amount that names none. */
-const usualIn = (field: Field) => lookOf(field).currency ?? 'SEK';
+export const usualIn = (field: Field) => lookOf(field).currency ?? 'SEK';
+
+/** The amounts whose currency no column gives. */
+export const withoutCurrency = (places: (Place | undefined)[]) =>
+  places.filter(
+    (place) =>
+      place?.part === 'amount' &&
+      !places.some(
+        (one) => one?.part === 'currency' && one.field === place.field,
+      ),
+  );
+
+/** The columns that say a currency and are left out, while there are amounts that lack one. */
+export const currenciesLeftOut = (
+  { headings, rows }: Sheet,
+  places: (Place | undefined)[],
+) =>
+  withoutCurrency(places).length === 0
+    ? []
+    : places.flatMap((place, column) =>
+        !place &&
+        isCurrencies(
+          headings[column] ?? '',
+          rows.map((row) => row[column] ?? ''),
+        )
+          ? [column]
+          : [],
+      );
 
 /** Reads every row by where its columns go. */
 export const readRows = (
-  { rows }: Sheet,
+  { headings, rows }: Sheet,
   places: (Place | undefined)[],
   choices: Record<number, Record<string, string | null>>,
   meant: Omit<Meant, 'choices'>,
-): Line[] =>
-  rows.map((cells, nr) => {
+): Line[] => {
+  const leftOut = currenciesLeftOut({ headings, rows }, places);
+  const lacking = withoutCurrency(places);
+
+  return rows.map((cells, nr) => {
     const says = new Map<string, unknown>();
     const wrong = new Set<number>();
     const named = new Map<number, string[]>();
@@ -61,7 +92,12 @@ export const readRows = (
       });
       if (it.wrong) wrong.add(column);
       else if (it.value !== undefined) says.set(idOf(place), it.value);
-      if (it.named?.length) named.set(column, it.named);
+      // What stands beside it in a column that is left out is not passed over, or 10 000 EUR would be as many kronor.
+      const beside = lacking.includes(place)
+        ? leftOut.flatMap((at) => cells[at]?.trim().toUpperCase() || [])
+        : [];
+      const words = [...(it.named ?? []), ...beside];
+      if (it.value !== undefined && words.length > 0) named.set(column, words);
     });
     // An amount that names its currency is in that, also where the record has another. It is not read as if it were in the one that the row says.
     for (const [column, all] of named) {
@@ -69,7 +105,8 @@ export const readRows = (
       const at = `${field.name}.currency`;
       const own = says.get(at);
       const currency = String(own ?? usualIn(field));
-      if (!all.every((one) => isCalled(one, currency))) wrong.add(column);
+      if (!all.every((one) => one === currency || isCalled(one, currency)))
+        wrong.add(column);
       // Kronor may be Norwegian where the record is, which is not known here.
       else if (own === undefined)
         says.set(at, all.includes(currency) ? currency : all[0]);
@@ -77,6 +114,7 @@ export const readRows = (
 
     return { nr, id: crypto.randomUUID(), says, wrong };
   });
+};
 
 const parts = <T>(all: T[], size: number) =>
   Array.from({ length: Math.ceil(all.length / size) }, (_, at) =>

@@ -132,15 +132,31 @@ export const plain = (text: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-/** Where each column goes by what its heading says, no two to the same place. What is only called an amount is that, and not its currency. */
+const CURRENCIES = ['SEK', 'EUR', 'USD', 'NOK', 'DKK', 'GBP'];
+
+/** Whether a column says which currency the amounts beside it are in: by its heading, or since nothing but such codes stands in it. */
+export const isCurrencies = (heading: string, cells: string[]) => {
+  const said = cells.map((cell) => cell.trim()).filter((cell) => cell !== '');
+
+  return (
+    /^(valuta|currency)( ?(kod|code))?$/.test(plain(heading)) ||
+    (said.every((cell) => /^[A-Z]{3}$/.test(cell)) &&
+      said.some((cell) => CURRENCIES.includes(cell)))
+  );
+};
+
+/**
+ * Where each column goes by what its heading says, no two to the same place. What is only called an amount is that, and not its currency. A
+ * column that says a currency and not of what goes with the amount, when there is one alone.
+ */
 export const meantBy = (
   headings: string[],
   all: Place[],
   called: (place: Place) => string,
+  rows: string[][] = [],
 ) => {
   const taken = new Set<string>();
-
-  return headings.map((heading) => {
+  const goes = headings.map((heading) => {
     const said = plain(heading);
     const place = all.find((one) => {
       const { field, part, by } = one;
@@ -156,6 +172,24 @@ export const meantBy = (
 
     return place && idOf(place);
   });
+  const lacks = all.filter(
+    (one) =>
+      one.part === 'currency' &&
+      !taken.has(idOf(one)) &&
+      taken.has(idOf({ ...one, part: 'amount' })),
+  );
+  const at = headings.findIndex(
+    (heading, column) =>
+      !goes[column] &&
+      isCurrencies(
+        heading,
+        rows.map((row) => row[column] ?? ''),
+      ),
+  );
+
+  return lacks.length === 1 && at >= 0
+    ? goes.with(at, idOf(lacks[0]))
+    : goes;
 };
 
 /** The choice that a cell means, by its value or by how it is called. */
@@ -235,8 +269,12 @@ export const read = (
   const kept = (value: unknown): Read =>
     value === undefined ? { wrong: true } : { value };
 
-  if (part === 'currency')
-    return kept(/^[a-z]{3}$/i.test(text) ? text.toUpperCase() : undefined);
+  if (part === 'currency') {
+    const said = text.toUpperCase();
+    const code = { '€': 'EUR', EURO: 'EUR', KRONOR: 'KR' }[said] ?? said;
+
+    return kept(/^([A-Z]{3}|KR)$/.test(code) ? code : undefined);
+  }
   switch (field.type) {
     case 'money':
       return amountIn(text) ?? { wrong: true };

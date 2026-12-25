@@ -1,10 +1,12 @@
-import { type Field } from 'scope';
+import { type Field, type Kind } from 'scope';
 
 import {
   dayIn,
+  idOf,
   meantBy,
   momentIn,
   numberIn,
+  placesIn,
   read,
   severalIn,
 } from '~/areas/sheets/read';
@@ -20,6 +22,8 @@ const field = (type: Field['type'], more: Partial<Field> = {}): Field => ({
   sets: true,
   ...more,
 });
+const kind = (name: string, fields: Field[]) =>
+  ({ name, words: name, label: 'name', may: ['make'], fields }) as Kind;
 const meant = {
   word: (text: string) => ({ Won: 'Vunnen' })[text] ?? text,
   country: 'SE' as const,
@@ -40,6 +44,49 @@ it('has a column called as an amount go there, and never guesses at a currency o
       [one.field.words, one.part, one.by?.words].filter(Boolean).join(' '),
     ),
   ).toEqual(['amount.amount', undefined, undefined, 'firm.id', undefined]);
+});
+
+it.each([
+  ['Valuta', ['EUR', 'SEK', '']],
+  ['Currency code', ['']],
+  // No heading that is known, and nothing but such codes.
+  ['Val', ['EUR', '', 'CHF']],
+])('has a column called %s go with the amount', (heading, cells) => {
+  const deal = kind('deal', [field('text'), field('money', { name: 'amount' })]);
+  const goes = meantBy(
+    ['amount', heading, 'Land'],
+    placesIn(deal, [deal]),
+    idOf,
+    cells.map((cell) => ['10 000', cell, 'SWE']),
+  );
+  expect(goes).toEqual(['amount.amount', 'amount.currency', undefined]);
+});
+
+it('leaves out a currency that could belong to two amounts, or to none', () => {
+  const two = kind('deal', [
+    field('money', { name: 'amount' }),
+    field('money', { name: 'cost' }),
+  ]);
+  const places = placesIn(two, [two]);
+  const goes = (...headings: string[]) => meantBy(headings, places, idOf);
+  expect(goes('amount', 'cost', 'Valuta')).toEqual([
+    'amount.amount',
+    'cost.amount',
+    undefined,
+  ]);
+  expect(goes('Summa', 'Valuta')).toEqual([undefined, undefined]);
+  expect(goes('cost', 'Valuta')).toEqual(['cost.amount', 'cost.currency']);
+});
+
+it('reads a currency by its code and as people write it', () => {
+  const it = { field: field('money'), part: 'currency' as const };
+  expect(['eur', '€', 'Euro', 'kr', 'dollar'].map((cell) => read(cell, it, meant))).toEqual([
+    { value: 'EUR' },
+    { value: 'EUR' },
+    { value: 'EUR' },
+    { value: 'KR' },
+    { wrong: true },
+  ]);
 });
 
 describe('read', () => {

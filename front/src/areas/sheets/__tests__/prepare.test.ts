@@ -123,6 +123,25 @@ describe('an import', () => {
     ).toEqual({ kind: 'company', id: 'new', make: true, set: { name: 'X' } });
   });
 
+  it('marks an amount whose currency stands in a column that is left out, unless it is the usual one', () => {
+    const lines = readRows(
+      {
+        headings: ['Belopp', 'Valuta'],
+        rows: [
+          ['10 000', 'EUR'],
+          ['10 000', 'SEK'],
+          ['10 000', ''],
+          ['850 kr', 'kr'],
+          ['', 'EUR'],
+        ],
+      },
+      [places[2], undefined],
+      {},
+      { word: (text) => text, country: 'SE' },
+    );
+    expect(lines.map(({ wrong }) => [...wrong])).toEqual([[0], [], [], [], []]);
+  });
+
   it.each([
     ['850 kr', undefined, 'SEK'],
     ['850 kr', 'NOK', 'NOK'],

@@ -4,6 +4,8 @@ import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Field, scope } from 'scope';
+import { LightButton } from 'twenty-ui/components/input';
+import { IconPlus } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -145,6 +147,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
     return rest.toSpliced(moving.at, 0, ...moving.ids.flatMap((id) => seen(store, id) ?? []));
   }, [rows, many, moving, part.key, store]);
   const isMore = (rows?.length ?? 0) > many;
+  const onNew = mayBegin(kind) && !trashed ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part)) : undefined;
 
   const end = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -195,11 +198,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
         groups={groups}
         onHold={onHold}
         onCarry={onCarry}
-        onNew={
-          mayBegin(kind) && !trashed
-            ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part))
-            : undefined
-        }
+        onNew={onNew}
       />
       <div ref={cards}>
         {shown.map(({ id }, n) => (
@@ -227,6 +226,11 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
           <button ref={end} type="button" onClick={() => setMany(many + MORE)} style={{ background: 'none', border: 0, color: 'var(--t-font-color-tertiary)', cursor: 'pointer', font: 'inherit', padding: 8, width: '100%' }}>
             {t`Load more`}
           </button>
+        )}
+        {onNew && !isMore && (
+          <LightButton emphasis="subtle" size="sm" startIcon={<IconPlus />} onClick={onNew}>
+            {t`New`}
+          </LightButton>
         )}
       </div>
     </Lane>

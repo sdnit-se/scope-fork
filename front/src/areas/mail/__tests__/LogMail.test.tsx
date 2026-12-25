@@ -6,14 +6,61 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import LogMail from '../LogMail';
 
+const server = {
+  asked: [] as { name: string; input: unknown }[],
+  reads: null as string | null,
+};
+const hit = {
+  id: 'm1',
+  thread: 't1',
+  from: 'Kim',
+  to: '',
+  subject: 'The boat',
+  begins: '',
+};
+const opened = {
+  mails: [
+    {
+      mail: { id: 'm1', subject: 'The boat', to: [], cc: [], files: [] },
+      direction: 'received',
+    },
+  ],
+  found_in: 'Gmail',
+  links: [
+    { id: 'c1', kind: 'company', name: 'Boats', why: 'open', usual: true },
+  ],
+  strangers: [
+    { address: 'ola@boats.test', name: 'Ola Ek', company: 'c1' },
+    { address: 'eva@other.test', name: 'Eva Al', company: 'c2' },
+  ],
+};
+
 jest.mock('scope', () => ({
   sentence: (error: Error) => error.message,
   scope: {
-    act: async () => ({
-      answer: { reads: null, no_reading: 'Gmail is not connected.', to: [] },
-    }),
+    act: async (name: string, input: unknown) => {
+      server.asked.push({ name, input });
+
+      return {
+        answer: {
+          'mail.begin': {
+            reads: server.reads,
+            no_reading: 'Gmail is not connected.',
+            to: ['kim@boats.test'],
+          },
+          'mail.search': { hits: [hit] },
+          'mail.open': opened,
+          'mail.log': { kept: 1, again: 0, linked: 0, people: 2 },
+        }[name],
+      };
+    },
   },
 }));
+
+beforeEach(() => {
+  server.asked = [];
+  server.reads = null;
+});
 
 const beside = (record: string) =>
   render(
@@ -39,4 +86,34 @@ it('still has the mail that was pasted when somebody has looked at another page,
   expect(await screen.findByLabelText('The source of the mail')).toHaveValue(
     'Subject: The boat',
   );
+});
+
+it('makes a contact at the company that stands there, and at none when it says so', async () => {
+  const user = userEvent.setup();
+  server.reads = 'sven@example.test';
+  beside('c1');
+  await user.click(
+    await screen.findByRole('button', { name: 'Pick the mail: The boat' }),
+  );
+  for (const [address, company] of [
+    ['ola@boats.test', 'Boats'],
+    ['eva@other.test', 'No company'],
+  ]) {
+    await user.click(
+      await screen.findByLabelText(`Make a contact of ${address}`),
+    );
+    expect(screen.getAllByLabelText('Company').at(-1)).toHaveDisplayValue(
+      company,
+    );
+  }
+  await user.click(screen.getByRole('button', { name: 'Keep the mail' }));
+  expect(server.asked.at(-1)).toMatchObject({
+    name: 'mail.log',
+    input: {
+      people: [
+        { address: 'ola@boats.test', company: 'c1' },
+        { address: 'eva@other.test', company: null },
+      ],
+    },
+  });
 });

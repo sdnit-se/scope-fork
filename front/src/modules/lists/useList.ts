@@ -149,6 +149,8 @@ export type List = {
   isTried: boolean;
   /** Whether anything at all is, such as the columns or the groups. */
   isOther: boolean;
+  /** Whether a link brought them here, and what it asks is still shown. */
+  isLed: boolean;
   mayKeep: boolean;
   tryOut: (tried: Tried) => void;
   /** Changes a view that is somebody's own, and one that is everybody's only for whoever does it. */
@@ -192,6 +194,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
       setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
     const asked = { ...view.ask, where: both(view.ask.where, said) };
     const isOwn = kept.owner !== null;
+    const isLed = before !== undefined;
     const within = withinShown(kind, view);
     const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
@@ -209,11 +212,12 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
       order: orderOf(kind, order),
       isTried,
       isOther: isTried || (['columns', 'groups', 'looks'] as const).some((one) => !same(view[one], kept[one])),
+      isLed,
       mayKeep,
       tryOut,
       set: ({ columns, groups, looks, ...rest }) => {
         const change = { ...rest, ...(columns && { columns }), ...(groups !== undefined && { groups }), ...(looks && { looks }) };
-        const isForOnce = before !== undefined && (groups !== undefined || looks !== undefined);
+        const isForOnce = isLed && (groups !== undefined || looks !== undefined);
         if (mayKeep && isOwn && !isForOnce) void save('view', kept.id, change);
         else tryOut(change as Tried);
       },

@@ -1,11 +1,11 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
 import { NumberFormat } from '@/localization/constants/NumberFormat';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { Bar } from '@/lists/Bar';
-import { ListContext, useList, useListOf } from '@/lists/useList';
+import { led, ListContext, type Tried, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { WorkspaceSurfaceContext } from '@/ui/layout/contexts/WorkspaceSurfaceContext';
@@ -26,7 +26,7 @@ const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'm
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
   const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null });
-  const asked: { where?: unknown; columns?: unknown } = {};
+  const asked: { where?: unknown; columns?: unknown; tried?: (change: (was: Tried) => Tried) => void } = {};
   const Said = () => {
     const { where, view, set } = useList();
     Object.assign(asked, { where, columns: view.columns });
@@ -42,6 +42,7 @@ const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'm
   );
   const { store, World } = around([deal, kind('company', [field('name')])]);
   store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({ ...was, numberFormat: NumberFormat.SPACES_AND_COMMA }));
+  asked.tried = (change) => store.set(triedIn(`place:${view.id}`), change);
   render(<Above />, { wrapper: World });
   return asked;
 };
@@ -92,6 +93,22 @@ it('takes away one test after the other when both are on one field', async () =>
   await userEvent.click(screen.getAllByTestId('remove-icon-amount')[0]);
   expect(asked.where).toEqual({ field: 'amount', to: 5000 });
   await userEvent.click(screen.getByTestId('remove-icon-amount'));
+  expect(asked.where).toBeUndefined();
+});
+
+it('is back where somebody was before a link once they take its last test away', async () => {
+  const asked = start({});
+  act(() => asked.tried!((was) => led({ ...was, where: { field: 'stage', is: ['won'] } }, { where: { all: [{ field: 'name', has: 'net' }, { field: 'amount', from: 1000 }] } }, null)));
+  await userEvent.click(await screen.findByTestId('remove-icon-name'));
+  expect(asked.where).toEqual({ field: 'amount', from: 1000 });
+  await userEvent.click(screen.getByTestId('remove-icon-amount'));
+  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
+  // The page of the trash leads here too.
+  act(() => asked.tried!((was) => led(was, { where: null, trashed: true, order: ['trashed_at'] }, null)));
+  await userEvent.click(await screen.findByTestId('remove-icon-Raderad'));
+  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
+  expect(screen.queryByTestId('remove-icon-Raderad')).toBeNull();
+  await userEvent.click(screen.getByTestId('remove-icon-stage'));
   expect(asked.where).toBeUndefined();
 });
 

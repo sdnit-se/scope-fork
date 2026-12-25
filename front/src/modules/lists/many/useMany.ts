@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { type Change, scope } from 'scope';
 
 import { see } from '@/records/seen';
-import { doneState, useSorry } from '@/records/useSave';
+import { doneState, through, useSorry } from '@/records/useSave';
 import { type Row, type Values } from '@/records/values';
 import { partsOf } from '@/lists/many/parts';
 import { type Target } from '@/lists/many/target';
@@ -62,7 +62,7 @@ export const useMany = () => {
   );
 
   return {
-    set: (target: Target, set: Values) => change(target, { set }, (count) => plural(count, { one: '# record updated', other: '# records updated' })),
+    set: (target: Target, set: Values) => change(target, { set: through(store, target.kind, set) }, (count) => plural(count, { one: '# record updated', other: '# records updated' })),
     trash: (target: Target) => change(target, { trash: true }, (count) => plural(count, { one: '# record deleted', other: '# records deleted' })),
     restore: (target: Target) => change(target, { trash: false }, (count) => plural(count, { one: '# record restored', other: '# records restored' })),
     /** Deletes them for good, with their history. A record on legal hold stops the hundred that it is in, and is named. */

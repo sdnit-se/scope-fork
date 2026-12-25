@@ -142,11 +142,51 @@ async function hurries(who: string, answer: number, beside: boolean, grown = fal
   await context.close()
 }
 
+/**
+ * Somebody who writes and saves before the form has come to its boxes: each answer takes two seconds, and so does what the page still has to
+ * fetch, such as the box for a text. They save with the keys, or with a press on the button. What was typed is there, and once.
+ */
+async function saves_at_once(who: string) {
+  const context = await lets_in(who); await settle(context)
+  const page: Page = await context.newPage(), act = acts(context), { type, keys } = blind(page, 20)
+  page.setDefaultTimeout(20_000)
+  let late = 0
+  await page.route(/\/do$|\/assets\//, async (one) => { await wait(late); await one.continue().catch(() => {}) })
+  const n = String(Math.floor(Math.random() * 1e6)).padStart(6, "0")
+  const tries: [string, string, (called: string) => Promise<void>, (called: string) => Meant][] = [
+    ["notes", "note", async (called) => { await type(called); await keys("Enter"); await type("Tre åäö, tack.") }, (title) => ({ title, body: "Tre åäö, tack." })],
+    ["tasks", "task", async (called) => { await type(called); await keys("Enter"); await type("Ring först.") }, (title) => ({ title, body: "Ring först." })],
+    ["people", "person", async (called) => { await type(`Eva ${called}`); await keys("Tab"); await type(`${called}@holm.example.test`); await keys("Tab"); await type(`0705${n}`); await keys("Tab"); await type("älvsjö h"); await keys("Enter"); await type("VD") }, (called) => ({ family: called, email: `${called.toLowerCase()}@holm.example.test`, phone: `+46705${n}`, company: "Älvsjö Handel AB", title: "VD" })],
+    ["companies", "company", async (called) => { await type(called); await keys("Enter"); await type(`${called}.example.test`) }, (name) => ({ name, domain: `${name.toLowerCase()}.example.test` })],
+    ["deals", "deal", async (called) => { await type(called); await keys("Tab"); await type("lövberga b"); await keys("Enter", "Tab", "Tab"); await type("99 500") }, (name) => ({ name, company: "Lövberga Bygg AB", amount: 99_500 })],
+  ]
+  for (const [list, kind, writes, meant] of tries) for (const by of ["Keys", "Press"]) {
+    const called = `${by}${kind}${n}`, what = `${who} saves a ${kind} at once, with ${by === "Keys" ? "Ctrl+Enter" : "a press"}`
+    late = 0
+    try {
+      await page.goto(`/objects/${list}`); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(500)
+      late = 2_000
+      await page.getByRole("button", { name: "Skapa ny post" }).last().click()
+      await writes(called)
+      if (by === "Keys") await keys("Control+Enter")
+      else await page.getByRole("button", { name: /^Skapa/ }).last().click()
+      const label = kind === "person" ? "family" : kind === "note" || kind === "task" ? "title" : "name", is = meant(called), read = async () => (await act("find", { kind, fields: Object.keys(is), where: { field: label, is: called }, limit: 5 })).rows
+      let rows = await read()
+      for (let tries = 0; tries < 30 && rows.length === 0; tries++) { await wait(1_000); rows = await read() }
+      await wait(1_000); rows = await read()
+      const stored = rows.map((row: any) => Object.fromEntries(Object.keys(is).map((field) => [field, row[field]?.name ?? row[field]?.amount ?? row[field] ?? null])))
+      if (JSON.stringify(stored) === JSON.stringify([is])) held++
+      else { lost++; console.log(`${what}\n   stored ${JSON.stringify(stored)}\n   meant  ${JSON.stringify([is])}`) }
+    } catch (error) { lost++; console.log(`${what} stopped: ${(error as Error).message.slice(0, 400)}`) }
+  }
+  await context.close()
+}
+
 await begin()
 await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", slow, false)), hurries("colleague", 0, true).then(() => hurries("colleague", slow, true))])
 // The same in a company that has worked with Scope for years, where whoever sells may often do more than a seller.
 await grow()
-await Promise.all([hurries("admin", 0, false, true).then(() => hurries("admin", slow, false, true)), hurries("colleague", 0, true, true)])
+await Promise.all([hurries("admin", 0, false, true).then(() => hurries("admin", slow, false, true)), hurries("colleague", 0, true, true), saves_at_once("seller")])
 await browser.close()
 console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)
 process.exit(lost > 0 ? 1 : 0)

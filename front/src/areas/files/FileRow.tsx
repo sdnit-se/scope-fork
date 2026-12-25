@@ -146,7 +146,11 @@ export const FileRow = ({ file, canChange, divider, onShow }: FileRowProps) => {
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
                 if (event.key === 'Enter') rename();
-                if (event.key === 'Escape') setTyped(undefined);
+                if (event.key === 'Escape') {
+                  // The box itself would only put the old name back.
+                  event.stopPropagation();
+                  setTyped(undefined);
+                }
               }}
             />
           </Card.Control>

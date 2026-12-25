@@ -31,6 +31,11 @@ it.each([
   [1250000, '# ##0 "kr"', '1250000 kr'],
   [0.1 + 0.2, undefined, '0.3'],
   [0.125, '0%', '12.5%'],
+  // As text these could be two numbers, and the cell holds one.
+  [124.375, '#,##0.00', '124.3750'],
+  [-1.125, undefined, '-1.1250'],
+  [0.12125, '0%', '12.1250%'],
+  [1543.125, undefined, '1543.125'],
   [467012345678, undefined, '467012345678'],
   // The day that Excel writes when nobody has chosen how.
   [46367, 'm/d/yy', '2026-12-11'],
@@ -65,6 +70,7 @@ it.each([
   [850_123, '#,##0, "tkr"', 850_123, ['KR']],
   [1_234_567, '0.0,,"M€"', 1_234_567, ['€']],
   [850_123, '#,##0,', 850_123, []],
+  [124.375, '#,##0.00 "kr"', 124.375, ['KR']],
   // What the cell holds is the amount, whatever the format leaves out of it.
   [850_000, '#,##0, "kr"', 850_000, ['KR']],
   [850_000, '[>=1000000]0.0,,"Mkr";[>=1000]#,##0,"tkr";0 "kr"', 850_000, ['KR']],

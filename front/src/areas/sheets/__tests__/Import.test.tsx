@@ -159,3 +159,30 @@ it('saves the second of two when the first is left out', async () => {
     { name: 'Fjäll AB', domain: 'fjell.example' },
   ]);
 });
+
+it('saves what was corrected last while the answer for another cell is on its way', async () => {
+  await bring('name;domain', 'Fjäll;fjell.example', 'Berg;n/a');
+  await look();
+  let answer = () => {};
+  jest.spyOn(scope, 'act').mockReturnValue(
+    new Promise((resolve) => {
+      answer = () => resolve({ answer: { rows: [], rests: [] } } as never);
+    }) as never,
+  );
+  const correct = async (was: string, text: string) => {
+    const box = screen.getByDisplayValue(was);
+    await userEvent.clear(box);
+    await userEvent.type(box, `${text}{Enter}`);
+  };
+  await correct('n/a', 'berg.example');
+  await correct('Fjäll', 'Fjällen');
+  answer();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Spara 2 rader' }),
+  );
+  await screen.findByText('Importen är klar');
+  expect(sent.map(({ set }) => set)).toEqual([
+    { name: 'Fjällen', domain: 'fjell.example' },
+    { name: 'Berg', domain: 'berg.example' },
+  ]);
+});

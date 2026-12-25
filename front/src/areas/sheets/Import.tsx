@@ -246,6 +246,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   const [whole] = useState(() => crypto.randomUUID());
   const stopped = useRef(false);
   const known = useRef<Known>(new Map());
+  const turn = useRef(Promise.resolve());
 
   const many = word(kind.words);
   const all = useMemo(() => placesIn(kind, kinds), [kind, kinds]);
@@ -330,8 +331,9 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     ].filter((one) => one !== '' && !choiceIn(one, field.choices ?? [], word));
   };
 
-  const check = (sheetNow = data, leftNow = left) =>
-    go(async () => {
+  /** One after the other, or the answer for a cell that was corrected first would put back what another held before. */
+  const check = (sheetNow = data, leftNow = left) => {
+    const next = async () => {
       const read = readRows(sheetNow, places, choices, { word });
       setLines(
         await matched(
@@ -350,7 +352,9 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         ),
       );
       setStep('look');
-    });
+    };
+    turn.current = turn.current.then(() => go(next));
+  };
 
   const correct = (nr: number, column: number, value: string) => {
     if ((data.rows[nr][column] ?? '') === value) return;
@@ -358,7 +362,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
       at === nr ? Object.assign([...row], { [column]: value }) : row,
     );
     setData({ ...data, rows });
-    void check({ ...data, rows });
+    check({ ...data, rows });
   };
 
   const leaveOrTake = (nr: number) => {
@@ -366,7 +370,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     if (!next.delete(nr)) next.add(nr);
     setLeft(next);
     // The other one of two that are the same may be right now.
-    void check(data, next);
+    check(data, next);
   };
 
   const isGood = ({ wrong, why }: Line) => wrong.size === 0 && !why;
@@ -535,7 +539,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
               disabled={places.every((place) => !place)}
               onClick={() => {
                 known.current = new Map();
-                void check();
+                check();
               }}
             >{t`Next`}</Button>
           </>

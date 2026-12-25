@@ -113,8 +113,11 @@ test "what somebody did twice they take back twice, and never what somebody else
             // What Tove wants it to be is what the first of these made of it, and still hers.
             let (one, two) = (moves(sven, deal, "meeting", .None)?, moves(sven, deal, "won", .None)?)
             let hers = moves(tove, deal, "meeting", .None)?
-            for call in [two, one] { assert undone(sven, call)? == "moved: Somebody has changed Sales stage since." && Db.ask(stage)? == "meeting" }
-            assert undone(tove, hers)? == "done" && Db.ask(stage)? == "won"
+            for call in [two, one.clone()] { assert undone(sven, call)? == "moved: Somebody has changed Sales stage since." && Db.ask(stage)? == "meeting" }
+            // Nor when he has written over it and taken that back.
+            let three = moves(sven, deal, "won", .None)?
+            assert undone(sven, three)? == "done" && undone(sven, one)? == "moved: Somebody has changed Sales stage since." && Db.ask(stage)? == "meeting"
+            assert undone(tove, hers)? == "moved: Somebody has changed Sales stage since."
             // An import wrote it twice and Tove once between, so to take the import back would take hers away.
             let import = new_id()?
             let _ = [moves(sven, deal, "qualification", .Some(import))?, moves(tove, deal, "negotiation", .None)?, moves(sven, deal, "lost", .Some(import))?]

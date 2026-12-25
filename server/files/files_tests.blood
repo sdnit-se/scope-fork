@@ -159,6 +159,11 @@ test "a person, a colleague and the company have one picture each, and the one b
             assert come(nobody, "logo.get", ask).bytes == b"GIF89a logo" && fetched(nobody, logo).status == 404
             let _ = tried(olga, "picture.drop", scope.files.DropPicture { of: setting })?
             assert come(nobody, "logo.get", ask).status == 302
+            // Whoever made a person does not throw them away with a picture that somebody else has given them.
+            let person = new_id()?
+            let made = called(sven, "change", these([Change.make("person", person, [to("given", "Åsa")])]))?
+            let _ = tried(olga, "file.done", done_with(sent_in(olga, "asa.gif", std.bytes.of_str("GIF89a asa"))?, person, 10, true))?
+            assert undone(sven, at(made, "id"))?.starts_with("moved")
         }
     }
 }

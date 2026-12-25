@@ -202,6 +202,10 @@ export const read = (root: Node, flow: Flow): Rich => flowed(scan(root, { live: 
 
 function trimmedEdges(inline: readonly Inline[]): Inline[] {
   const out = [...inline];
+
+  // It only holds an empty line open, or stands before the end of a paragraph.
+  while (out.at(-1)?.t === 'break') out.pop();
+
   const first = out[0];
 
   if (first?.t === 'text') out[0] = { ...first, text: first.text.trimStart() };
@@ -219,7 +223,8 @@ export function readPasted(html: string, flow: Flow): Rich {
     .replace(/<link\b[^>]*>/gi, '')
     .replace(/(<[a-z][^>]*?\s)style(\s*=)/gi, `$1${PASTED_STYLE}$2`);
 
-  const blocks = normal(scan(new DOMParser().parseFromString(inert, 'text/html').body, { pasted: true }).blocks).map((block) => ({ list: block.list, inline: trimmedEdges(block.inline) }));
+  const kept = (one: Inline): Inline => (flow === 'blocks' || one.t === 'break' ? one : { ...one, marks: { ...one.marks, bold: false, link: null } });
+  const blocks = normal(scan(new DOMParser().parseFromString(inert, 'text/html').body, { pasted: true }).blocks).map((block) => ({ list: block.list, inline: trimmedEdges(block.inline).map(kept) }));
 
   return flowed(normal(blocks).filter((block) => block.inline.length > 0), flow);
 }

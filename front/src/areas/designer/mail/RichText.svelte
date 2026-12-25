@@ -267,9 +267,6 @@
         event.preventDefault();
         control.toggle(event.inputType === 'formatBold' ? 'bold' : 'italic');
         break;
-      case 'insertFromDrop':
-        event.preventDefault();
-        break;
       default:
         if (event.inputType.startsWith('format')) event.preventDefault();
     }
@@ -318,6 +315,7 @@
     oninput={input}
     onbeforeinput={beforeinput}
     onpaste={paste}
+    ondrop={(event) => event.preventDefault() /* Else the browser takes away the words that somebody drags, and they come nowhere. */}
     oncompositionstart={() => (composing = true)}
     oncompositionend={(event) => {
       composing = false;

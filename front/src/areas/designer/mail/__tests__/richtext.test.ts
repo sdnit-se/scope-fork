@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { t } from '../../lib/text.ts';
-import { readPastedText } from '../richdom.ts';
+import { readPasted, readPastedText } from '../richdom.ts';
 import { item, para, run } from './examples.ts';
 import { type Inline, PLAIN, bodyText, changeField, lengthOf, lineText, linkAddress, linkAround, marksIn, plainText, replace, replaceWithBlocks, setLink, split, toggleList, toggleMark, typedAddress, wordsOf } from '../richtext.ts';
 
@@ -114,4 +114,12 @@ test('a pasted list keeps its first bullet in an empty text, and joins the block
 
 test('lines pasted where one line is written are joined by a space, not run together', () => {
   assert.deepEqual(readPastedText('Hello\nworld', 'line').map((block) => block.inline.map((one) => (one.t === 'text' ? one.text : one.t)).join('')), ['Hello world']);
+});
+
+test('an empty line of another mail program is the room between two paragraphs, and a line break in one stays', () => {
+  assert.deepEqual(readPasted('<div>Hello</div><div><br></div><div>One<br>two<br></div><br><p>Bye</p>', 'blocks'), [para(run('Hello')), para(run('One'), { t: 'break' }, run('two')), para(run('Bye'))]);
+});
+
+test('what is pasted where no word can be bold or a link is neither, since nobody could take that away there', () => {
+  assert.deepEqual(readPasted('<h1><a href="https://company.example"><b>Our</b> <i>news</i></a></h1>', 'line'), [para(run('Our '), run('news', { italic: true }))]);
 });

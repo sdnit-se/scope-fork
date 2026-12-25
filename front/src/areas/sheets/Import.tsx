@@ -34,6 +34,7 @@ import {
 import {
   choiceIn,
   idOf,
+  meantBy,
   type Place,
   placesIn,
   plain,
@@ -298,37 +299,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     }
     setSorry(undefined);
     setData({ headings, rows });
-    // A heading goes where it says, once.
-    const taken = new Set<string>();
-    setGoes(
-      headings.map((heading) => {
-        const said = plain(heading);
-        const place = all.find((one) => {
-          const id = idOf(one);
-
-          return (
-            !taken.has(id) &&
-            said !== '' &&
-            [called(one), one.field.name, one.field.words, id]
-              .filter(
-                (name) =>
-                  !one.part ||
-                  (name !== one.field.words && name !== one.field.name),
-              )
-              .filter(
-                (name) =>
-                  !one.by ||
-                  (name !== one.field.words && name !== one.field.name),
-              )
-              .map(plain)
-              .includes(said)
-          );
-        });
-        if (place) taken.add(idOf(place));
-
-        return place && idOf(place);
-      }),
-    );
+    setGoes(meantBy(headings, all, called));
     setChoices({});
     setStep('match');
   };

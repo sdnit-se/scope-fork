@@ -3,7 +3,7 @@ import { sv } from 'date-fns/locale';
 
 import {
   beautifyPastDateRelativeToNow,
-  hasDatePassed,
+  isBeforeToday,
   parseDate,
 } from '~/utils/date-utils';
 import { speak } from '@/localization/language';
@@ -74,58 +74,6 @@ describe('beautifyPastDateRelativeToNow', () => {
   });
 });
 
-describe('hasDatePassed', () => {
-  it('should log an error and return false when passed an invalid date string', () => {
-    const result = hasDatePassed('invalid-date-string');
-
-    expect(logError).toHaveBeenCalledWith(
-      Error('Invalid date passed to formatPastDate: "invalid-date-string"'),
-    );
-    expect(result).toEqual(false);
-  });
-
-  it('should log an error and return false when passed NaN', () => {
-    const result = hasDatePassed(NaN);
-
-    expect(logError).toHaveBeenCalledWith(
-      Error('Invalid date passed to formatPastDate: "NaN"'),
-    );
-    expect(result).toEqual(false);
-  });
-
-  it('should log an error and return false when passed invalid Date object', () => {
-    const result = hasDatePassed(new Date(NaN));
-
-    expect(logError).toHaveBeenCalledWith(
-      Error('Invalid date passed to formatPastDate: "Invalid Date"'),
-    );
-    expect(result).toEqual(false);
-  });
-
-  it('should return true when passed past date', () => {
-    const now = new Date();
-    const pastDate = subDays(now, 1);
-
-    const result = hasDatePassed(pastDate);
-    expect(result).toEqual(true);
-  });
-
-  it('should return false when passed future date', () => {
-    const now = new Date();
-    const futureDate = addDays(now, 1);
-
-    const result = hasDatePassed(futureDate);
-    expect(result).toEqual(false);
-  });
-
-  it('should return false when passed current date', () => {
-    const now = new Date();
-
-    const result = hasDatePassed(now);
-    expect(result).toEqual(false);
-  });
-});
-
 describe('Swedish tests', () => {
   beforeAll(() => speak('sv-SE'));
   afterAll(() => speak('en'));
@@ -160,5 +108,19 @@ describe('Swedish tests', () => {
       const result = beautifyPastDateRelativeToNow(pastDate, sv);
       expect(result).toBe('tre dagar sedan');
     });
+  });
+});
+
+describe('isBeforeToday', () => {
+  afterEach(() => jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z')));
+
+  it('ends a day at midnight where the reader is', () => {
+    // The first minute of New Year's Day in Stockholm.
+    const due = '2026-12-31T23:00:00+00:00';
+    jest.setSystemTime(new Date('2027-01-01T22:59:00Z'));
+    expect(isBeforeToday(due, 'Europe/Stockholm')).toBe(false);
+    expect(isBeforeToday(due, 'America/New_York')).toBe(true);
+    jest.setSystemTime(new Date('2027-01-01T23:01:00Z'));
+    expect(isBeforeToday(due, 'Europe/Stockholm')).toBe(true);
   });
 });

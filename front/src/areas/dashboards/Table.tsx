@@ -8,9 +8,9 @@ import { Board } from '@/lists/Board';
 import { Calendar } from '@/lists/Calendar';
 import { Table as Rows } from '@/lists/Table';
 import { ListContext, useListOf } from '@/lists/useList';
-import { type View, VIEW_FIELDS, viewOf } from '@/lists/view';
+import { sortOf, type View, VIEW_FIELDS, viewOf } from '@/lists/view';
 import { Waiting } from '@/records/page/Waiting';
-import { useKind } from '@/records/kinds';
+import { fieldOf, useKind } from '@/records/kinds';
 import { useRow } from '@/records/seen';
 import { StyledSaid } from '~/areas/dashboards/Chart';
 import { type Table as TableBlock } from '~/areas/dashboards/layout';
@@ -90,7 +90,9 @@ export const Table = ({ table, still }: TableProps) => {
     ) : (
       <Waiting />
     );
-  if (!kind)
+  // The first ten by what is closed to somebody would be any ten, below a title that says which they are.
+  const [first] = view.ask.order ?? [];
+  if (!kind || (first !== undefined && !fieldOf(kind, sortOf(first).field)))
     return (
       <StyledSaid>{t`This shows something that is closed to you, or that is gone.`}</StyledSaid>
     );

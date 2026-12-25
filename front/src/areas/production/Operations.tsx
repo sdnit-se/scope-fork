@@ -11,16 +11,10 @@ import { themeCssVariables as theme } from 'twenty-ui/theme';
 
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
+import { moment } from '~/areas/mailbox/mail';
 import { PlannedPause } from '~/areas/production/PlannedPause';
 import { Told } from '~/areas/production/Told';
 import { word } from '~/areas/word';
-
-/** A day and a time as the reader writes them. */
-const moment = (iso: string) =>
-  new Date(iso).toLocaleString(i18n.locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
 
 /** Bytes in words that say how much it is. */
 const size = (bytes: number) => {

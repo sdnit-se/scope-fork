@@ -1,7 +1,12 @@
 import { Temporal } from 'temporal-polyfill';
 
 /** What the reading of a day rests on: which day it is, and whether the reader writes Christmas Eve as 12/24. */
-export type Reader = { today: Temporal.PlainDate; isMonthFirst: boolean };
+export type Reader = {
+  today: Temporal.PlainDate;
+  isMonthFirst: boolean;
+  /** For when something was: the last day that can be meant without its year. */
+  latest?: Temporal.PlainDate;
+};
 
 /** What somebody typed. `null` is nothing at all, and `undefined` something that is none, or that could be two. */
 type Read<T> = T | null | undefined;
@@ -30,15 +35,24 @@ const dayOf = (year: number, month: number, day: number) => {
   }
 };
 
-/** The one of these days that is closest to today, for one that was written without its year. */
-const nearest = (today: Temporal.PlainDate, month: number, day: number) =>
-  [-1, 0, 1]
-    .flatMap((years) => dayOf(today.year + years, month, day) ?? [])
-    .toSorted(
-      (a, b) =>
-        Math.abs(today.until(a).days) - Math.abs(today.until(b).days),
-    )
-    .at(0);
+/**
+ * The day that somebody means who leaves out its year. What is more than two months gone is to come, such as the end of June for a deal that
+ * they write in December.
+ */
+const withoutYear = (
+  { today, latest }: Reader,
+  month: number,
+  day: number,
+) => {
+  const days = [-1, 0, 1].flatMap(
+    (years) => dayOf(today.year + years, month, day) ?? [],
+  );
+  const { compare } = Temporal.PlainDate;
+
+  return latest === undefined
+    ? days.find((one) => compare(one, today.subtract({ months: 2 })) >= 0)
+    : days.findLast((one) => compare(one, latest) <= 0);
+};
 
 const yearOf = (digits: string) =>
   digits.length === 2 ? 2000 + Number(digits) : Number(digits);
@@ -46,8 +60,9 @@ const yearOf = (digits: string) =>
 /** A day in the ways that people here write one: 2026-12-24, 261224, 24/12, 24.12.2026, 24 dec or imorgon. */
 export const dayFrom = (
   typed: string,
-  { today, isMonthFirst }: Reader,
+  reader: Reader,
 ): Read<Temporal.PlainDate> => {
+  const { today, isMonthFirst } = reader;
   const text = typed.trim().toLowerCase().replace(/\s+/g, ' ');
   if (text === '') return null;
   if (text in NAMED) return today.add({ days: NAMED[text] });
@@ -67,7 +82,7 @@ export const dayFrom = (
     const day = Number(said[1] ?? said[4]);
 
     return said[5] === undefined
-      ? nearest(today, month, day)
+      ? withoutYear(reader, month, day)
       : dayOf(Number(said[5]), month, day);
   }
 
@@ -83,7 +98,7 @@ export const dayFrom = (
   ).map(Number);
 
   return year === undefined
-    ? nearest(today, month, day)
+    ? withoutYear(reader, month, day)
     : dayOf(yearOf(year), month, day);
 };
 
@@ -123,9 +138,14 @@ export const momentFrom = (
   const text = typed.trim().replace(/\s+/g, ' ');
   if (text === '') return null;
 
-  const day = dayFrom(text, reader);
-  // 24 dec 2026 is a day with its year, and not one at 20:26.
-  if (day && /(^\d{4}.*|\b\d{4})$/.test(text))
+  const last = /\b\d{4}$/.exec(text)?.[0];
+  // 24 dec 2026 is a day with its year, and not one at 20:26, but 24 dec 1930 is one at half past seven in the evening.
+  const isTimed =
+    last !== undefined &&
+    timeFrom(last) !== undefined &&
+    Math.abs(Number(last) - now.year) > 3;
+  const day = isTimed ? undefined : dayFrom(text, reader);
+  if (day && (last !== undefined || /^\d{4}/.test(text)))
     return day.toPlainDateTime(now.toPlainTime());
 
   const readings = [

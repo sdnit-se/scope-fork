@@ -30,6 +30,28 @@ it('says when, who and what it was above all of the text, and gives it no title 
   );
 });
 
+it('says of a mail that was kept who wrote it, to whom and what came with it, and when nobody knows whether it went', () => {
+  const card = show({
+    heading: 'Email: Båten',
+    title: 'Båten',
+    body: [
+      '**From:** Ola Ek \\<<ola@new.example>\\>\\',
+      '**To:** <sven@example.test>, Eva Ö \\<<eva@example.test>\\>\\',
+      '**Cc:** <kim@boats.example>\\',
+      '**Sent:** 2026-12-21 09:00\\',
+      '**Attachments (not stored):** offert\\_1.pdf (20 kB)\\',
+      '**Logged from:** Gmail\n\n---\n\nHej\\',
+      'Är den klar?',
+    ].join('\n'),
+    went: 'unsure',
+  });
+
+  expect(card).toHaveTextContent('Ola Ek → sven@example.test, Eva Ö, kim@boats.example');
+  expect(card).toHaveTextContent('Bilagor, sparas inte: offert_1.pdf (20 kB)');
+  expect(card).toHaveTextContent('Oklart om det gick iväg');
+  expect(card).toHaveTextContent(/Hej Är den klar\?$/);
+});
+
 it('shows the beginning of what is very long, and the rest when somebody asks', async () => {
   show({ body: Array.from({ length: 50 }, (_, n) => `line ${n}`).join('\n') });
   expect(screen.queryByText(/line 49/)).toBeNull();

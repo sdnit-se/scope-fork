@@ -17,19 +17,19 @@ const choices = [{ is: 'open', words: 'Öppen' }, { is: 'won', words: 'Vunnen' }
 const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('place', { type: 'number' })]);
 const view = viewOf({ id: 'v', name: 'All', looks: 'board', ask: { kind: 'deal', order: ['place'] }, columns: [{ field: 'name' }], groups: { by: 'stage' } });
 
-const start = async () => {
+const start = async (of = deal, shown = view, groups = choices.map(({ is }) => ({ key: is, count: 1 })), rowsIn = (where: string): object[] => (where.includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', place: 1 }] : [{ id: 'b', name: 'Nets', stage: 'won', place: 1 }])) => {
   jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
     void ask().then(hear);
     return () => {};
   }) as unknown as typeof scope.watch);
   const asked = jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => ({
-    answer: does === 'total' ? { groups: choices.map(({ is }) => ({ key: is, count: 1 })) } : { rests: [], rows: JSON.stringify(ask.where).includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', place: 1 }] : [{ id: 'b', name: 'Nets', stage: 'won', place: 1 }] },
+    answer: does === 'total' ? { groups } : { rests: [], rows: rowsIn(JSON.stringify(ask.where)) },
   })) as unknown as typeof scope.act);
   const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: 'the call', changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
-  const { store, World } = around([deal]);
+  const { store, World } = around([of]);
   store.set(focusStackState.atom, [{ focusId: PageFocusId.RecordIndex, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: DEFAULT_GLOBAL_HOTKEYS_CONFIG }]);
   const List = () => (
-    <ListContext.Provider value={useListOf('place', deal, [view], view)}>
+    <ListContext.Provider value={useListOf('place', of, [shown], shown)}>
       <Board />
     </ListContext.Provider>
   );
@@ -55,6 +55,15 @@ it('takes back the last card that was moved with Ctrl+Z, and leaves alone one th
   expect(changed.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'a', set: expect.objectContaining({ stage: 'won' }), from: { stage: 'open' } })]);
   await userEvent.keyboard('{Control>}z{/Control}');
   await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'the call' }));
+});
+
+it('keeps the hour of what is dragged to another day', async () => {
+  const task = kind('task', [field('name'), field('due', { type: 'time' })]);
+  const byDay = viewOf({ ...view, id: 'days', ask: { kind: 'task' }, groups: { by: 'due', per: 'day' } });
+  const rowsIn = (where: string) => (where.includes('"from":"2026-10-24"') ? [{ id: 'a', name: 'Boats', due: '2026-10-24T12:00:00+00:00' }] : [{ id: 'b', name: 'Nets', due: '2026-10-26T08:00:00+00:00' }]);
+  const { changed, drop } = await start(task, byDay, ['2026-10-24', '2026-10-26'].map((key) => ({ key, count: 1 })), rowsIn);
+  await drop('a', '2026-10-26');
+  expect(changed.mock.calls[0][0]).toEqual([{ kind: 'task', id: 'a', set: { due: '2026-10-26T12:00:00Z' }, from: { due: '2026-10-24T12:00:00+00:00' } }]);
 });
 
 /** The list of a board on which somebody has chosen which columns show. */

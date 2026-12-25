@@ -104,6 +104,8 @@ priv fn not_held(name: str, here: str) -> str {
 
 priv fn records_compared(r: Ready, at: u64, filled: bool, eyes: Eyes, mut c: Compared) needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
+    // Whoever has a window of the old program open goes on being seen there until it sleeps, signs out there, or in. That is nothing to go back for.
+    if eyes is .After && s.more.open && !s.more.adds { return }
     let (name, table) = (literal(s.name), quoted(s.kind))
     let ids: Vec<str> = if !filled { [] } else { read(if eyes is .Last { New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM stands WHERE source = $name", [])? } else { Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])? })? }
     let new: Vec<str> = if eyes is .Last { read(New.ask(not_held(s.name, "$table n ON n.id = x.id"), [])?)? } else { ids.clone() }
@@ -149,12 +151,12 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, eyes: Eyes, mut c: Com
         let ours: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT h.record), '[]') FROM change h JOIN move.written w ON h.n > w.since AND h.n <= w.until AND h.kind = ANY (w.kinds) WHERE h.kind = ${literal(s.kind)}", [])?)?
         off = off.filter { one => !ours.contains(one.id) }
     }
-    // Whoever has written in one here since has left a line of history after the one at which this changed hands. When something was last used has none.
+    // Whoever has written in one here since has left a line of history after the one at which this changed hands.
     if eyes is .After && !off.is_empty() {
         let theirs: Vec<str> = read(New.ask("""
             SELECT coalesce(json_agg(x), '[]') FROM unnest($$1::uuid[]) x WHERE EXISTS (SELECT FROM change h WHERE h.record = x AND h.n > (SELECT line FROM move.handed WHERE area = ${literal(s.area)}))
             """, [as_list([one.id.clone() for one in off])])?)?
-        off = off.filter { one => !theirs.contains(one.id) && !one.fields.all({ field => field == "used_at" }) }
+        off = off.filter { one => !theirs.contains(one.id) }
     }
     let words = counted(New.ask("SELECT count(*) FROM $table t JOIN field f ON f.kind = ${literal(s.kind)} AND f.searched AND f.formula IS NULL LEFT JOIN word w ON w.record = t.id AND w.field = f.name WHERE coalesce(w.words, '') <> coalesce(words(to_jsonb(t) ->> f.name), '')", [])?)?
     let (aside, kept) = (counted(New.ask("SELECT count(*) FROM move.misfit WHERE source = $name", [])?)?, counted(New.ask("SELECT count(*) FROM move.laid l JOIN $table t USING (id) WHERE l.source = $name AND l.kept", [])?)?)

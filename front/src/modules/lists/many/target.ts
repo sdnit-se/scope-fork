@@ -13,6 +13,8 @@ import { type Column } from '@/lists/view';
 export const listHere = atom<(Pick<List, 'place' | 'kind' | 'where' | 'trashed' | 'order'> & {
   count: number;
   columns: Column[];
+  /** The tests alone, for a new record. The words that somebody looks for and the columns that they have hidden say nothing of what it should be. */
+  asks: Where | undefined;
   /** What the choices that somebody tries on this view are remembered under. */
   view: string;
 }) | null>(null);

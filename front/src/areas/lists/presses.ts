@@ -25,9 +25,7 @@ export const useMake = () => {
   const makeNew = useNew();
   return () => {
     const here = store.get(listHere);
-    // What somebody looks for by words says nothing of what a new one should be.
-    const { words: _, ...where } = here?.where ?? {};
-    return here && makeNew(here.kind, where);
+    return here && makeNew(here.kind, here.asks);
   };
 };
 

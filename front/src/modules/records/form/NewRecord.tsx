@@ -93,6 +93,22 @@ const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 const wrongInput = () =>
   document.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
 
+/** Whether somebody has typed a word there for a choice or a link, and not picked one yet. */
+const isLooking = (box: EventTarget): box is HTMLInputElement =>
+  box instanceof HTMLInputElement &&
+  box.matches('[data-dropdown-search]') &&
+  box.value.trim() !== '';
+
+/** Picks what is looked for, as Tab does, and waits for what is found. Gives back whether nothing is left there. */
+const pickTyped = async (box: HTMLInputElement) => {
+  const how = { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true };
+  box.dispatchEvent(new window.KeyboardEvent('keydown', how));
+  for (let n = 0; n < 100 && box.isConnected; n++)
+    await new Promise((next) => setTimeout(next, 50));
+
+  return !box.isConnected;
+};
+
 type FormProps = { form: Form; kind: Kind; page: string };
 
 const Fields = ({ form, kind, page }: FormProps) => {
@@ -118,6 +134,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const boxes = useRef<HTMLDivElement>(null);
   const last = useRef<Element | null>(null);
+  const isPicking = useRef(false);
   const options = useId();
 
   // Whoever may make a record may write in all of it until it is made.
@@ -201,12 +218,24 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.preventDefault();
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
+      const { altKey, target } = event;
+      if (isLooking(target)) {
+        isPicking.current = true;
+        void pickTyped(target).then((isPicked) => isPicked && create(altKey));
+        isPicking.current = false;
+
+        return;
+      }
       // Whoever has been told that it is wrong would let go of it by leaving once more.
       if (!wrongInput()) leaveInputs();
-      void create(event.altKey);
+      void create(altKey);
     }
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.
-    if (event.key === 'Tab' && !boxes.current?.contains(event.target as Node)) {
+    if (
+      event.key === 'Tab' &&
+      !isPicking.current &&
+      !boxes.current?.contains(event.target as Node)
+    ) {
       const all = [
         ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??
           []),

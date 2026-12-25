@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
-import { IconChevronDown } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
@@ -101,18 +100,6 @@ const StyledBox = styled.div`
     outline: none;
   }
 `;
-
-/** What stands in an empty box where one picks something. */
-const StyledHint = styled.div`
-  align-items: center;
-  color: ${themeCssVariables.font.color.light};
-  display: flex;
-  justify-content: space-between;
-  padding: 0 ${themeCssVariables.spacing[1]};
-  width: 100%;
-`;
-
-const PICKED: Field['type'][] = ['choice', 'choices', 'link', 'links', 'any'];
 
 const StyledShown = styled.div<{ isHovered: boolean; mayEdit: boolean }>`
   align-items: center;
@@ -404,11 +391,8 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         <StyledValue mayEdit id={id}>
           {!isEmpty(field, row) ? (
             <Shown field={field} row={row} lines={5} />
-          ) : PICKED.includes(field.type) ? (
-            <StyledHint aria-hidden>
-              {t`Select`}
-              <IconChevronDown size={14} />
-            </StyledHint>
+          ) : /choice|link|any/.test(field.type) ? (
+            <StyledNothing>{t`Select`}</StyledNothing>
           ) : null}
           {isOpen && (
             <FieldInputEventContextProvider onClose={close}>

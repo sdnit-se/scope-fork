@@ -7,7 +7,8 @@ import { createRequire } from 'module';
 import { Features } from 'lightningcss';
 import { availableParallelism } from 'os';
 import path from 'path';
-import { gzipSync } from 'zlib';
+import { promisify } from 'util';
+import { brotliCompress, constants, gzip, gzipSync } from 'zlib';
 import { visualizer } from 'rollup-plugin-visualizer';
 import {
   defineConfig,
@@ -126,6 +127,33 @@ const firstPage = (): PluginOption => ({
   },
 });
 
+/** What gets much smaller stands there packed too, for the server to give out, so that nobody has to pack it for each browser that asks. */
+const packedToo = (): PluginOption => ({
+  name: 'packed-too',
+  apply: 'build',
+  async writeBundle({ dir = '' }, bundle) {
+    const ways = {
+      br: (whole: Buffer) =>
+        promisify(brotliCompress)(whole, {
+          params: { [constants.BROTLI_PARAM_QUALITY]: 9 },
+        }),
+      gz: (whole: Buffer) => promisify(gzip)(whole, { level: 9 }),
+    };
+    const files = Object.keys(bundle).filter((name) =>
+      /^assets\/.*\.(js|mjs|css|wasm|svg|json)$/.test(name),
+    );
+    await Promise.all(
+      files.map(async (name) => {
+        const file = path.join(dir, name);
+        const whole = await fs.promises.readFile(file);
+        if (whole.length < 1000) return;
+        for (const [ending, pack] of Object.entries(ways))
+          await fs.promises.writeFile(`${file}.${ending}`, await pack(whole));
+      }),
+    );
+  },
+});
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '');
 
@@ -191,6 +219,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       buildVersionFilePlugin(),
       firstPage(),
+      packedToo(),
       react({
         // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
         plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],

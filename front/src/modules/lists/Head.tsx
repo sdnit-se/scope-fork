@@ -16,6 +16,7 @@ import { TestMenu, useTests } from '@/lists/TestMenu';
 import { testOf } from '@/lists/tests';
 import { useList, usePicks } from '@/lists/useList';
 import { LEAST_WIDTH, maySort, shownFields, type Shown, sortOf } from '@/lists/view';
+import { moved } from '@/records/arrange/changes';
 import { word } from '~/areas/word';
 
 /** The name of a column. A click opens a box to look for something in it, and the arrow beside it turns the order. */
@@ -72,14 +73,12 @@ type HeadProps = {
 export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
   const { place, kind, view, set } = useList();
   const picks = usePicks(place);
-  const [moved, setMoved] = useState<{ field: string; over?: string }>();
+  const [held, setHeld] = useState<{ field: string; over?: string }>();
 
   const drop = (over: string) => {
-    if (!moved || moved.field === over) return;
-    const one = view.columns.find(({ field }) => field === moved.field);
-    const rest = view.columns.filter(({ field }) => field !== moved.field);
-    const at = rest.findIndex(({ field }) => field === over);
-    if (one) set({ columns: rest.toSpliced(at, 0, one) });
+    if (!held || held.field === over) return;
+    const placeOf = (name: string) => view.columns.findIndex(({ field }) => field === name);
+    if (placeOf(held.field) >= 0) set({ columns: moved(view.columns, placeOf(held.field), placeOf(over)) });
   };
   const isAll = picks.all && picks.ids.length === 0;
   const hidden = shownFields(kind).filter(({ name }) => !view.columns.some(({ field }) => field === name));
@@ -106,18 +105,18 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           className={n === 0 ? `${headClass} ${stuckClass}` : headClass}
           style={{ width, ...(n === 0 && { position: 'sticky' }) }}
           draggable={n > 0}
-          data-over={moved?.over === field.name || undefined}
+          data-over={held?.over === field.name ? (columns.findIndex((one) => one.field.name === held.field) < n ? 'after' : 'before') : undefined}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'move';
-            setMoved({ field: field.name });
+            setHeld({ field: field.name });
           }}
           onDragOver={(event) => {
-            if (!moved || n === 0) return;
+            if (!held || n === 0) return;
             event.preventDefault();
-            if (moved.over !== field.name) setMoved({ ...moved, over: field.name });
+            if (held.over !== field.name) setHeld({ ...held, over: field.name });
           }}
           onDrop={() => drop(field.name)}
-          onDragEnd={() => setMoved(undefined)}
+          onDragEnd={() => setHeld(undefined)}
         >
           <Name field={field} />
           <Edge

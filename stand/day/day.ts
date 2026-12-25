@@ -19,6 +19,7 @@
 import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
+import { apart } from "./apart.ts"
 import { changes, timeless, type Rows } from "./compare.ts"
 import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, then, took, wait, watch } from "./hands.ts"
 import { differs, each, holds, list, says_so, type Day, type Done } from "./open.ts"
@@ -53,18 +54,12 @@ const side: Side = file ? read(file) : {
 if (!process.env.IN_DAY) {
   const all = [...steps, ...outside].map(([who, what]) => `${who} ${what}`)
   if (only && !walks && !all.some((one) => new RegExp(only).test(one))) { console.log(`No step has these words. There are:\n${all.join("\n")}`); process.exit(1) }
-  // An address of the sixth version is confirmed a second and a half after the network has begun, which Chromium takes for a new network.
-  const QUIETLY = 'sysctl -qw net.ipv6.conf.all.disable_ipv6=1; exec "$@"'
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
   const clock = process.env.FAKETIME_TIMESTAMP_FILE, told = other && clock ? readFileSync(clock, "utf8").trim() : "+0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
-  // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
-  // `pasta` it gets a network of its own, with only these ports in it.
-  const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
-  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--", "bash", "-c", QUIETLY, "_"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(shift * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
-  await child.exited
+  const code = await apart(JSON.stringify(side), { IN_DAY: String(shift * 1000) })
   if (clock) writeFileSync(clock, "+0")
-  process.exit(child.exitCode ?? 1)
+  process.exit(code)
 }
 ;(0, eval)(shifted(Number(process.env.IN_DAY)))
 mkdirSync(out, { recursive: true })

@@ -51,6 +51,10 @@ const named = () =>
       ...[...source.matchAll(/\bb\.(?:kind|field|setting)\("[\w.]+", "([^"]+)"/g)].map(
         ([, name]) => name,
       ),
+      // A setting that begins with a value of its own is brought.
+      ...[
+        ...source.matchAll(/\bb\.bring\("setting"[^\n]*?"words", "([^"]+)"/g),
+      ].map(([, words]) => words),
       ...[...source.matchAll(/\bb\.kind\([^\n]*\bsingle: "([^"]+)"/g)].map(
         ([, name]) => name,
       ),

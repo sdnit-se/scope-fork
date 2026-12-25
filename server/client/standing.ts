@@ -140,7 +140,8 @@ const isUp = () => { isDown = isDragged = isForNobody = false; letGo() }
 const PRESS = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click", "auxclick", "dblclick", "contextmenu", "dragstart"]
 const hearPress = (event: Event) => {
   if (event === ours) return
-  if (event.type === "pointerdown") {
+  // Safari has no pointerdown for the first press after a drag.
+  if (event.type === "pointerdown" || (event.type === "mousedown" && !isDown)) {
     clearTimeout(ends)
     isDown = true
     touched = performance.now()

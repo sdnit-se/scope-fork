@@ -216,7 +216,10 @@ pub fn main() -> u8 {
         let verb = (args.get(0) ?? "").clone()
         let left = args.slice(1, args.len())
         if !(verb is "lay" | "compare" | "hand" | "back") || strange(verb, left) is .Some(_) {
-            if strange(verb, left) is .Some(word) { std.Log.error("stopped", [.Str("why", "`move $verb` does not know $word. Nothing was done.")]) }
+            if strange(verb, left) is .Some(word) {
+                let why = "`move $verb` does not know $word. Nothing was done."
+                std.Log.error("stopped", [.Str("why", why)])
+            }
             std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move compare --after, move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ... [--look]")])
             return 2
         }

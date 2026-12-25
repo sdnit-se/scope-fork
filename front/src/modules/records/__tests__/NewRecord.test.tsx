@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type Kind } from 'scope';
+import { type Kind, scope } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { formState, useOpenForm } from '@/records/form/form';
@@ -9,6 +9,7 @@ import { pagesState } from '@/records/page/pages';
 import { see } from '@/records/seen';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 
 const deal = kind('deal', [
   field('name'),
@@ -252,6 +253,69 @@ it('is made with the choice whose word was typed last, also when that was not pi
   );
 });
 
+it.each([
+  ['off', '{ArrowDown}{ArrowDown}'],
+  ['', '{ArrowDown}{ArrowDown}{ArrowDown}'],
+])('is made with the choice that the arrows went to (%s)', async (typed, arrows) => {
+  const stage = field('stage', {
+    type: 'choice',
+    choices: [
+      { is: 'offer', words: 'Offert' },
+      { is: 'sent', words: 'Offert skickad' },
+    ],
+  });
+  const changed = serve();
+  await begin(around([kind('deal', [field('name'), stage])]), ['name', 'stage']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  const box = await screen.findByRole('searchbox');
+  if (typed === '') await waitFor(() => expect(box).toHaveFocus());
+  else await userEvent.type(box, typed);
+  await userEvent.keyboard(`${arrows}{Control>}{Enter}{/Control}`);
+  await waitFor(() =>
+    expect(changed).toMatchObject([[{ set: { stage: 'sent' } }]]),
+  );
+});
+
+it('has the amount also while the list of currencies is open on top of it', async () => {
+  const changed = serve();
+  await begin(
+    around([kind('deal', [field('name'), field('amount', { type: 'money' })])]),
+    ['name', 'amount'],
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('textbox'), '850');
+  await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+  expect(await screen.findByText(/\(EUR\)/)).toBeVisible();
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { amount: { amount: 850, currency: 'SEK' } } }],
+    ]),
+  );
+});
+
+it('stays while somebody looks for a currency', async () => {
+  const changed = serve();
+  await begin(
+    around([kind('deal', [field('name'), field('amount', { type: 'money' })])]),
+    ['name', 'amount'],
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('textbox'), '850');
+  await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+  await userEvent.type(await screen.findByRole('searchbox'), 'eur');
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await new Promise((next) => setTimeout(next, 100));
+  expect(changed).toEqual([]);
+  await userEvent.click(screen.getByText(/\(EUR\)/));
+  await make();
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { amount: { amount: 850, currency: 'EUR' } } }],
+    ]),
+  );
+});
+
 it('is made at the first press while a list of several choices is open', async () => {
   const changed = serve();
   await begin(undefined, ['name', 'skills']);
@@ -268,17 +332,161 @@ it('is made at the first press while a list of several choices is open', async (
   );
 });
 
-it('waits with a press while somebody is looking for a choice and has picked none', async () => {
-  const changed = serve();
-  await begin(undefined, ['name', 'skills']);
-  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
-  await userEvent.click(screen.getByLabelText('skills'));
-  await userEvent.keyboard('blo');
-  await make();
-  await waitFor(() => expect(screen.queryByText('Blood')).toBeNull());
-  expect(changed).toEqual([]);
-  await make();
-  await waitFor(() => expect(changed).toHaveLength(1));
+it.each([
+  ['sort', 'ny', { sort: 'new' }, 1],
+  ['sort', 'ny', { sort: 'new' }, 2],
+  ['skills', 'blo', { skills: ['blood'] }, 1],
+])(
+  'has the %s whose word was typed when the button is pressed (%s, %j, %s presses)',
+  async (name, typed, is, presses) => {
+    const changed = serve();
+    await begin(undefined, ['name', name]);
+    await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+    await userEvent.type(await screen.findByRole('searchbox'), typed);
+    const button = screen.getByRole('button', { name: /^Skapa/ });
+    if (presses === 1) await userEvent.click(button);
+    else await userEvent.dblClick(button);
+    await waitFor(() => expect(changed).toHaveLength(1));
+    expect(changed[0][0].set).toMatchObject({ name: 'Åkeriet', ...is });
+    await new Promise((next) => setTimeout(next, 100));
+    expect(changed).toHaveLength(1);
+  },
+);
+
+describe('a company that is looked for', () => {
+  const firm = field('firm', { type: 'link', links: 'company' });
+  const kinds = [
+    kind('deal', [field('name'), firm, field('place')]),
+    kind('company', [field('name')]),
+  ];
+  /** The search answers when it is told to, with these. */
+  const search = (...hits: { id: string; kind: string; name: string }[]) => {
+    let answer = () => {};
+    const made: object[] = [];
+    jest.spyOn(scope, 'call').mockImplementation(async (steps) => {
+      const [{ do: does, with: how }] = steps;
+      if (does === 'change') made.push((how as { changes: Change[] }).changes[0]);
+      if (does === 'search') await new Promise<void>((go) => (answer = go));
+
+      return {
+        id: '',
+        changes: [],
+        later: [],
+        answers: steps.map((step) =>
+          step.do === 'search' ? { hits } : { rows: [] },
+        ),
+      };
+    });
+
+    return { made, answer: () => answer() };
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is waited for by the button, and is in the record', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.dblClick(screen.getByRole('button', { name: /^Skapa/ }));
+    expect(made).toEqual([]);
+    await waitFor(() => {
+      answer();
+      expect(made).toHaveLength(1);
+    });
+    expect(made).toMatchObject([{ set: { name: 'Åkeriet', firm: 'c1' } }]);
+  });
+
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['a press on the next field', () => userEvent.click(screen.getByLabelText('place'))],
+  ])('is not left out when somebody takes it back with %s while it is looked for', async (_, takeBack) => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await takeBack();
+    await waitFor(() => expect(screen.queryByPlaceholderText('Sök')).toBeNull());
+    answer();
+    await new Promise((next) => setTimeout(next, 100));
+    expect(made).toEqual([]);
+    await make();
+    await waitFor(() => expect(made).toHaveLength(1));
+  });
+
+  it('is the one that the arrows went to', async () => {
+    const { made, answer } = search(
+      { id: 'c1', kind: 'company', name: 'Tallmo Ett' },
+      { id: 'c2', kind: 'company', name: 'Tallmo Två' },
+    );
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Tallmo Två')).toBeVisible();
+    });
+    await userEvent.keyboard('{ArrowDown}{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(made).toMatchObject([{ set: { firm: 'c2' } }]));
+  });
+
+  it('is waited for from the next field too', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo{Tab}');
+    await waitFor(() => expect(screen.getByPlaceholderText('place')).toHaveFocus());
+    await userEvent.keyboard(' C{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      answer();
+      expect(made).toHaveLength(1);
+    });
+    expect(made).toMatchObject([
+      { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
+    ]);
+  });
+
+  it('leaves the next letter a letter, for whoever goes on when the record could not be made', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    jest.spyOn(made, 'push').mockImplementation(() => {
+      throw new Error('away');
+    });
+    await begin(around(kinds), ['name', 'firm']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await make();
+    await waitFor(() => {
+      answer();
+      expect(made.push).toHaveBeenCalled();
+    });
+    await userEvent.click(screen.getByLabelText('name'));
+    await userEvent.keyboard('AB');
+    expect(screen.getByRole('textbox')).toHaveValue('ÅkerietAB');
+  });
+
+  it('and is not there keeps the form open, with the keyboard where it was typed', async () => {
+    const { made, answer } = search();
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    const box = await screen.findByPlaceholderText('Sök');
+    await userEvent.type(box, 'tallmo');
+    await userEvent.dblClick(screen.getByRole('button', { name: /^Skapa/ }));
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Inga poster hittades')).toBeVisible();
+      expect(box).toHaveAttribute('data-finds-nothing');
+    });
+    await waitFor(() => expect(box).toHaveFocus());
+    await make();
+    expect(box).toHaveValue('tallmo');
+    expect(made).toEqual([]);
+  });
 });
 
 it('shows the other fields that can be filled in, and none that is worked out', async () => {
@@ -338,6 +546,16 @@ it('offers what somebody wrote and never made when they begin again, also after 
   expect(await screen.findByText('Åkeriet')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
   expect(changed).toEqual([]);
+});
+
+it('keeps what somebody was still writing when something else takes its place', async () => {
+  serve();
+  await begin();
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  // As Ctrl+K does.
+  leaveInputs();
+  cleanup();
+  expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
 });
 
 it('lets go of what was written once it is made', async () => {

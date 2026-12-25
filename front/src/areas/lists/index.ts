@@ -62,7 +62,10 @@ export default {
       isMain: true,
       usePress: useMake,
       when: (here) =>
-        isList(here) && mayBegin(here.kind) && !isTrashHere(),
+        isList(here) &&
+        here.numberOfSelectedRecords === 0 &&
+        mayBegin(here.kind) &&
+        !isTrashHere(),
     },
     {
       name: 'list.change',

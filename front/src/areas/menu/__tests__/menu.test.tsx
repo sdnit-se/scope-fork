@@ -30,7 +30,7 @@ import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
-import { aboveThePage, buttonsFor } from '~/areas/buttons';
+import { aboveThePage, atThePointer, buttonsFor } from '~/areas/buttons';
 import { KNOWN, mayChange } from '~/testing/known';
 
 const HERE = { instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID };
@@ -239,5 +239,18 @@ it('stands above the page of a person in the order that people know, from the ri
     'audience.stop',
     'deal.start',
   ]);
-  expect(here.map(({ name }) => name)).toContain('list.trash');
+  const names = atThePointer(here).map(({ name }) => name);
+  expect(names[0]).toBe('mail.write.person');
+  expect(names).toContain('list.trash');
+});
+
+it('makes nothing new while records are selected', () => {
+  const list = {
+    kind: jotaiStore.get(kindsState).find(({ name }) => name === 'company'),
+    pageType: ContextStorePageType.Index,
+  };
+  expect(names(list)).toContain('list.new');
+  expect(names({ ...list, numberOfSelectedRecords: 1 })).not.toContain(
+    'list.new',
+  );
 });

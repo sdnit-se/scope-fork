@@ -78,7 +78,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("closes", "Closes", .Date)
     // Where it stands in its column on a board.
     b.field("place", "Place", .Number)
-    b.field("weighted", "Weighted amount (SEK)", .Number, formula: WEIGHTED, reads: "amount stage chance", says: "The amount times the chance, or times what is usual for the stage. Only for kronor.")
+    b.field("weighted", "Weighted amount (SEK)", .Number, shown: "as=short", formula: WEIGHTED, reads: "amount stage chance", says: "The amount times the chance, or times what is usual for the stage. Only for kronor.")
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
     b.field("origin_owner", "HubSpot owner", .Text, program: true)
     b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?

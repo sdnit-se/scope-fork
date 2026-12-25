@@ -168,6 +168,14 @@ test "what somebody makes with their own hands is theirs, a deal is with the com
     }
 }
 
+test "what a deal is worth by its chance is written as short as its amount" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            assert Db.ask(sql"SELECT shown ->> 'as' FROM field WHERE kind = 'deal' AND name = 'weighted'")? == "short"
+        }
+    }
+}
+
 test "a new deal, opening or application stands above all others in its column, unless somebody says where" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

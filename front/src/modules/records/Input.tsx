@@ -23,6 +23,7 @@ import { PartsInput } from '@/records/PartsInput';
 import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
+import { useTold } from '@/records/useTold';
 import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
@@ -129,9 +130,11 @@ const useReading = <T,>(
 ) => {
   const leaving = useLeaving(field, read);
   const [sorry, setSorry] = useState<string>();
+  const { isTold, tell, forget } = useTold();
   const stays = (from: T) => {
     if (read(from) !== undefined) return false;
     setSorry(sorryOf(from));
+    tell();
 
     return true;
   };
@@ -142,7 +145,10 @@ const useReading = <T,>(
   return {
     sorry,
     /** Whoever goes on typing puts it right. */
-    onTyping: () => setSorry(undefined),
+    onTyping: () => {
+      setSorry(undefined);
+      forget();
+    },
     leaving: {
       onEnter: unless(leaving.onEnter),
       onTab: unless(leaving.onTab),
@@ -150,10 +156,12 @@ const useReading = <T,>(
       // Whoever has been told, and leaves all the same, lets go of it.
       onEscape: sorry === undefined ? unless(leaving.onEscape) : leaving.onEscape,
       onClickOutside: (event: Out, from: T) => {
+        const isLetGo = isTold();
         if (!stays(from)) return leaving.onClickOutside(event, from);
         // What was pressed waits too, or it would close the box or send the form without this.
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (isLetGo) leaving.onEscape(from);
       },
     },
   };

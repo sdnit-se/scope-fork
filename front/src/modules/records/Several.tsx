@@ -34,6 +34,7 @@ import { addressIn, apart } from '@/records/addresses';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
 import { keepTyped } from '@/records/keepTyped';
 import { allAs, allIn, lookOf, type Row } from '@/records/values';
+import { useTold } from '@/records/useTold';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { moveArrayItem } from '~/utils/array/moveArrayItem';
@@ -134,7 +135,10 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   const isOpen = open.at >= 0;
   const inPlace = isOpen && !alone && open.at < all.length;
 
+  const { isTold, tell, forget } = useTold();
   const say = (isWrong: boolean) => {
+    if (isWrong) tell();
+    else forget();
     setIsWrong(isWrong);
     setWrong(isWrong && all.length === 0);
   };
@@ -220,11 +224,13 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     containerRef: list,
     onEscape: escape,
     onClickOutside: (event) => {
+      const isLetGo = isTold();
       const next = withTyped();
       if (next === undefined) {
         // What was pressed waits too, or it would close the box or send the form without this.
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (isLetGo) escape();
 
         return;
       }

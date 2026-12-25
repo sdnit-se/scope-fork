@@ -1,0 +1,62 @@
+/// Each line that is sent to `/s/left` is something that is due, one behind the other: `traps` breaks off, an address is asked for its answer, and all
+/// else is only written down. `/s/said` says when each was done. A waking does one of them and says when the next is due, as Scope does.
+namespace cloud.prove
+
+@export("scope_call")
+pub fn call(errand: [u8]) {
+    provide { cloud.Rim } { provide { cloud.Object } { cloud.leaves(answered(cloud.came(errand)) catch { e => host.Answer { end: .Goes, status: 500, body: std.bytes.of_str(e.said) } }) } }
+}
+
+priv fn page(text: str) -> host.Answer { host.Answer { body: std.bytes.of_str(text) } }
+
+priv fn now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
+
+priv fn ask(text: str, values: Vec<sql.Val> = []) -> str needs { host.Database } fails { host.Refused } { host.Database.text(text, values)? ?? "" }
+
+priv fn says(what: str) needs { host.Database, std.sys.Clock } fails { host.Refused } { let _ = ask("INSERT INTO said (at, what) VALUES (?, ?)", [sql.int(now()), sql.text(what)])? }
+
+/// What is due next wakes the program, and nothing when nothing is.
+priv fn next() needs { host.Database, host.Alarm } fails { host.Refused } {
+    let due = ask("SELECT CAST(min(due) AS TEXT) FROM job")?
+    if due.is_empty() { host.Alarm.never() } else { host.Alarm.at(std.num.parse_i64(due) ?? 0) }
+}
+
+priv fn answered(errand: host.Errand) -> host.Answer needs { host.Database, host.Alarm, host.Web, std.sys.Clock } fails { host.Refused } {
+    if !(errand.what is .Outside { .. }) {
+        let _ = ask("CREATE TABLE IF NOT EXISTS job (n INTEGER PRIMARY KEY, what TEXT, due INTEGER) STRICT")?
+        let _ = ask("CREATE TABLE IF NOT EXISTS said (n INTEGER PRIMARY KEY, at INTEGER, what TEXT) STRICT")?
+    }
+    match errand.what {
+        .Asked { head, body } => {
+            let path = head.split(" ")[1].split("?")[0].clone()
+            if path == "/s/left" {
+                for one in std.text.from_utf8_lossy(body).trim().split("\n") { let _ = ask("INSERT INTO job (what, due) VALUES (?, ?)", [sql.text(one), sql.int(now())])? }
+                next()?
+            }
+            if path == "/s/anew" { let _ = ask("DELETE FROM job")?; let _ = ask("DELETE FROM said")?; next()? }
+            page(ask("SELECT json_object('left', (SELECT count(*) FROM job), 'said', (SELECT json_group_array(json_array(at, what) ORDER BY n) FROM said))")?)
+        },
+        .Woken => {
+            let what = ask("SELECT what FROM job WHERE due <= ? ORDER BY due, n LIMIT 1", [sql.int(now())])?
+            if what.is_empty() { next()?; return page("") }
+            // What is written goes with it when it breaks off, so it is the time that says when it does no more.
+            if what == "traps" && ask("SELECT CAST(min(due) + 30000 > ? AS TEXT) FROM job WHERE what = 'traps'", [sql.int(now())])? == "1" { let _ = [1u64][what.len()] }
+            let _ = ask("UPDATE job SET due = ? WHERE n = (SELECT n FROM job WHERE due <= ? ORDER BY due, n LIMIT 1)", [sql.int(now() + 60_000), sql.int(now())])?
+            if what.starts_with("http") { says("asks $what")?; next()?; return host.Answer { end: .Outside(std.bytes.of_str(what)) } }
+            says(what)?
+            let _ = ask("DELETE FROM job WHERE n = (SELECT n FROM job WHERE what = ? ORDER BY n LIMIT 1)", [sql.text(what)])?
+            next()?
+            page("")
+        },
+        .Outside { job } => {
+            let got = host.Web.ask(host.Request { method: "GET", url: std.text.from_utf8_lossy(job), head: [], body: [], seconds: 890 }) catch { e => return page("$e") }
+            page("${got.status}, ${got.body.len()} bytes")
+        },
+        .Back { job, got } => {
+            says("heard ${std.text.from_utf8_lossy(got ?? std.bytes.of_str("nothing"))}")?
+            let _ = ask("DELETE FROM job WHERE what = ?", [sql.text(std.text.from_utf8_lossy(job))])?
+            next()?
+            page("")
+        },
+    }
+}

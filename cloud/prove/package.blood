@@ -1,0 +1,11 @@
+/// A program that is left things to do, to try the alarm with.
+Package {
+    name: "cloud.prove"
+    deps: [
+        Dep { name: "cloud", source: .Path { path: ".." }, caps: [.Clock], allow_ffi: true }
+        Dep { name: "host", source: .Path { path: "../host" }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    caps: [.Clock]
+    ffi: Ffi { symbols: ["scope_call"] }
+}

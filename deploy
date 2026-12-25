@@ -7,6 +7,8 @@
 //     ./deploy crm --here 8800      the same thing on this machine, with nobody's account, at http://localhost:8800
 //     ./deploy build                only builds, which another machine may do. What has not changed is not built again
 //
+// With --program another one goes there than Scope itself, such as cloud/prove, for trials.
+//
 // What only a person can do: have an account, press "Allow" once (`cloud/node_modules/.bin/cf auth login`), and take the paid plan, 5 dollars a month, and R2
 // there. A domain other than workers.dev has to be in that account. With --gated nobody comes in without the address that is printed at the end.
 //
@@ -20,14 +22,13 @@ type Company = { name: string; account: string; accountName: string; address: st
 type Release = { until: string; files: string[] }
 
 const root = import.meta.dir, cloud = `${root}/cloud`, built = `${cloud}/build`, DAYS = 86_400_000
-/** The program that goes there. */
-const PROGRAM = "cloud/trial"
 /** For so long a window may stay open and still find the files of its own version. */
 const KEPT_FOR = 30 * DAYS, MOST_FILES = 15_000
 
 const args = process.argv.slice(2), told = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args.splice(i, 2)[1] }, has = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 && !!args.splice(i, 1) }
-const account = told("account"), profile = told("profile"), address = told("address")?.replace(/\/$/, ""), port = told("here"), gated = has("gated"), [name = "", what = ""] = args
+const account = told("account"), profile = told("profile"), address = told("address")?.replace(/\/$/, ""), port = told("here"), gated = has("gated"), program = told("program") ?? "cloud/trial", [name = "", what = ""] = args
 const stop = (why: string): never => { console.error(why); process.exit(1) }
+process.on("uncaughtException", (e) => stop(e.message)); process.on("unhandledRejection", (e) => stop(e instanceof Error ? e.message : `${e}`))
 /** Neither an account's id nor anything that opens something is printed. */
 const hidden = (text: string) => text.replace(/\b[0-9a-f]{32,}\b/g, "…").replace(/[\w-]{44,}/g, "…")
 const say = (line: string) => console.log(hidden(line))
@@ -44,7 +45,7 @@ const run = async (command: string[], more: { cwd?: string; env?: Record<string,
 
 /** What these files are now, as one number. */
 const made_of = async (...paths: string[]) => {
-  const files = (await run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", ...paths])).split("\0").filter((file) => file && !/_tests\.blood$|\.test\.|^cloud\/prove\//.test(file) && existsSync(`${root}/${file}`)).sort()
+  const files = (await run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", ...paths])).split("\0").filter((file) => file && !/_tests\.blood$|\.test\.|^cloud\/prove\/.*\.(ts|js)$/.test(file) && existsSync(`${root}/${file}`)).sort()
   const sum = createHash("sha256")
   for (const file of files) sum.update(file).update(readFileSync(`${root}/${file}`))
   return sum.digest("hex").slice(0, 12)
@@ -58,15 +59,17 @@ const part = async (name: string, mark: string, make: () => Promise<unknown>) =>
   say(`built the ${name} in ${Math.round((performance.now() - start) / 1000)} s`)
 }
 const build = async () => {
-  const [program, screens, rim] = await Promise.all([made_of("*.blood", "sqlite", "package.lock"), made_of("front", "server/client", "server/*.blood"), made_of("cloud/*.js", "cloud/config.ts")])
+  const [made, types, rim] = await Promise.all([made_of("*.blood", "sqlite", "package.lock"), made_of("server/*.blood"), made_of("cloud/*.js", "cloud/config.ts")])
+  // The screens are written against what the server says it does, which most changes to it leave as it was.
+  const said = `${root}/server/client/scope.ts`, screens = async () => (await made_of("front", "server/client")) + createHash("sha256").update(existsSync(said) ? readFileSync(said) : "").digest("hex").slice(0, 12)
   await Promise.all([
-    part("program", program, () => run(["./try", "blood", "build", PROGRAM, "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", `${built}/scope.wasm`])),
-    part("front", screens, async () => {
-      await run(["./try", "types"]); await run(["bun", "install", "--silent", "--frozen-lockfile"], { cwd: `${root}/front` })
+    part("program", made + program, () => run(["./try", "blood", "build", program, "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "--lto", "full", "--strip-blame", "-o", `${built}/scope.wasm`], { env: { BLOOD_WASM_LD: `${cloud}/wasm-ld` } })),
+    part("types", types, () => run(["./try", "types"])).then(async () => part("front", await screens(), async () => {
+      await run(["bun", "install", "--silent", "--frozen-lockfile"], { cwd: `${root}/front` })
       await run(["bun", "run", "build", "--outDir", `${built}/front`, "--emptyOutDir"], { cwd: `${root}/front` })
-    }),
+    })),
   ])
-  return createHash("sha256").update(program + screens + rim).digest("hex").slice(0, 12)
+  return createHash("sha256").update(made + program + (await screens()) + rim).digest("hex").slice(0, 12)
 }
 
 const files_in = (dir: string, at = ""): string[] => readdirSync(`${dir}${at}`, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files_in(dir, `${at}/${one.name}`) : [`${at}/${one.name}`]))

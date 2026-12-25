@@ -1,6 +1,13 @@
 import { type Field } from 'scope';
 
-import { dayIn, momentIn, numberIn, read, severalIn } from '~/areas/sheets/read';
+import {
+  dayIn,
+  meantBy,
+  momentIn,
+  numberIn,
+  read,
+  severalIn,
+} from '~/areas/sheets/read';
 
 const field = (type: Field['type'], more: Partial<Field> = {}): Field => ({
   name: 'it',
@@ -19,6 +26,21 @@ const meant = {
 };
 const says = (cell: string, type: Field['type'], more: Partial<Field> = {}) =>
   read(cell, { field: field(type, more) }, meant);
+
+it('has a column called as an amount go there, and never guesses at a currency or a link', () => {
+  const amount = field('money', { name: 'amount', words: 'Belopp' });
+  const firm = field('link', { name: 'firm', words: 'Företag' });
+  const all = [
+    { field: amount, part: 'currency' as const },
+    { field: amount, part: 'amount' as const },
+    { field: firm, by: field('id', { name: 'id', words: 'Id' }) },
+  ];
+  expect(
+    meantBy(['Belopp', 'Belopp', 'Företag', 'Företag Id', ''], all, (one) =>
+      [one.field.words, one.part, one.by?.words].filter(Boolean).join(' '),
+    ),
+  ).toEqual(['amount.amount', undefined, undefined, 'firm.id', undefined]);
+});
 
 describe('read', () => {
   it('reads amounts as people in different countries write them', () => {

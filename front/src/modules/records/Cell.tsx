@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import {
   type ReactNode,
   useCallback,
@@ -9,10 +10,10 @@ import {
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
-import { useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
+import { useFieldIcon } from '@/lists/Fields';
 import { FieldDescriptionTooltip } from '@/object-record/record-field/ui/components/FieldDescriptionTooltip';
 import { FieldInputEventContextProvider } from '@/object-record/record-field/ui/components/FieldInputEventContextProvider';
 import {
@@ -264,12 +265,12 @@ const useCell = (
 export const Cell = (props: CellProps) => {
   const { kind, field, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
-  const { getIcon } = useIcons();
+  const iconOf = useFieldIcon();
   const { around, close, id, isHovered, isOpen, may, press, row, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
   const shown = useRef<HTMLDivElement>(null);
-  const Icon = field.icon ? getIcon(field.icon) : undefined;
+  const Icon = iconOf(field);
 
   return around(
     <StyledCell
@@ -279,9 +280,7 @@ export const Cell = (props: CellProps) => {
       {isNamed && (
         <StyledLabel>
           <StyledIcon>
-            {Icon !== undefined && (
-              <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
-            )}
+            <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
           </StyledIcon>
           <StyledWords>
             <FieldDescriptionTooltip
@@ -367,6 +366,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
       <StyledTitle>{words}</StyledTitle>
       <StyledBox
         ref={box}
+        style={field.type === 'prose' ? { minHeight: 84 } : undefined}
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
@@ -389,7 +389,11 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         }}
       >
         <StyledValue mayEdit id={id}>
-          {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
+          {!isEmpty(field, row) ? (
+            <Shown field={field} row={row} lines={5} />
+          ) : /choice|link|any/.test(field.type) ? (
+            <StyledNothing>{t`Select`}</StyledNothing>
+          ) : null}
           {isOpen && (
             <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>

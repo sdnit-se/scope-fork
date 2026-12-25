@@ -1,10 +1,11 @@
 import { useAtomValue } from 'jotai';
-import { type ComponentType, lazy, Suspense } from 'react';
+import { type ComponentType, Suspense } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
 
 import { Cell } from '@/records/Cell';
+import { handleAppError } from '@/error-handler/utils/handleAppError';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { BlockFrame } from '@/records/page/BlockFrame';
 import { Failed } from '@/records/page/Failed';
@@ -20,8 +21,9 @@ import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
+import { soon } from '~/utils/soon';
 
-const ProseBlock = lazy(() => import('@/records/page/ProseBlock'));
+const ProseBlock = soon(() => import('@/records/page/ProseBlock'));
 
 const FROM_AREAS: Record<string, ComponentType<BlockProps>> = Object.assign(
   {},
@@ -106,7 +108,12 @@ export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
       name={block.type}
       title={isTitled ? word(title ?? '') : undefined}
     >
-      <ErrorBoundary FallbackComponent={Failed} resetKeys={[row.id, block]}>
+      <ErrorBoundary
+        FallbackComponent={Failed}
+        // Part of it may be fetched only now, and is gone when Scope has been released since. Then the page is loaded anew.
+        onError={(error) => void handleAppError({ error })}
+        resetKeys={[row.id, block]}
+      >
         <Suspense fallback={<Waiting />}>
           <Content block={block} kind={kind} row={row} onBlock={onBlock} />
         </Suspense>

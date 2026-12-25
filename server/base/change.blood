@@ -295,10 +295,13 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = fal
             return .Some(std.json.encode(once_each(all)))
         },
         .List { items } if field.holds is .Choices => {
+            let all: Vec<str> = []
             for i in 0..items.len() {
-                if !(items.get(i) is .Str { value: text } && chooses(field, text, stands || there.contains(text))) { fail Refusal.on(field.name, not) }
+                let .Str(text) = items.get(i) else { fail Refusal.on(field.name, not) }
+                if !chooses(field, text, stands || there.contains(text)) { fail Refusal.on(field.name, not) }
+                all.push(text.clone())
             }
-            return .Some(std.json.encode(value))
+            return .Some(std.json.encode(once_each(all)))
         },
         _ if field.holds is .Data => return .Some(std.json.encode(value)),
         _ => fail Refusal.on(field.name, not),

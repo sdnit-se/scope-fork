@@ -1,11 +1,11 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { scope } from 'scope';
+import { type Find, scope } from 'scope';
 
 import { NumberFormat } from '@/localization/constants/NumberFormat';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { Bar } from '@/lists/Bar';
-import { ListContext, useList, useListOf } from '@/lists/useList';
+import { led, ListContext, type Tried, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { WorkspaceSurfaceContext } from '@/ui/layout/contexts/WorkspaceSurfaceContext';
@@ -27,10 +27,11 @@ const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'm
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
   const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null, ...more });
-  const asked: { where?: unknown } = {};
+  const asked: { where?: unknown; columns?: unknown; tried?: (change: (was: Tried) => Tried) => void } = {};
   const Said = () => {
-    asked.where = useList().where;
-    return null;
+    const { where, view, set } = useList();
+    Object.assign(asked, { where, columns: view.columns });
+    return <button onClick={() => set({ columns: [{ field: 'name', width: 300 }] })}>Wider</button>;
   };
   const Above = () => (
     <WorkspaceSurfaceContext.Provider value={{ type, instanceId: type, ownsRouteLocation: true }}>
@@ -42,6 +43,7 @@ const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'm
   );
   const { store, World } = around([deal, kind('company', [field('name')])]);
   store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({ ...was, numberFormat: NumberFormat.SPACES_AND_COMMA }));
+  asked.tried = (change) => store.set(triedIn(`place:${view.id}`), change);
   render(<Above />, { wrapper: World });
   return asked;
 };
@@ -87,6 +89,35 @@ it('takes a test away when nothing is left in it', async () => {
   await waitFor(() => expect(asked.where).toBeUndefined());
 });
 
+it('takes away one test after the other when both are on one field', async () => {
+  const asked = start({ all: [{ field: 'amount', from: 1000 }, { field: 'amount', to: 5000 }] });
+  await userEvent.click(screen.getAllByTestId('remove-icon-amount')[0]);
+  expect(asked.where).toEqual({ field: 'amount', to: 5000 });
+  await userEvent.click(screen.getByTestId('remove-icon-amount'));
+  expect(asked.where).toBeUndefined();
+});
+
+it('offers the way back from a link for as long as it is shown, also when its test has been taken away', async () => {
+  const asked = start({ field: 'chance', from: 0.5 });
+  expect(screen.queryByText('Återställ')).toBeNull();
+  act(() => asked.tried!((was) => led({ ...was, where: { field: 'stage', is: ['won'] } }, { where: { field: 'name', has: 'net' } }, null)));
+  await userEvent.click(await screen.findByTestId('remove-icon-name'));
+  expect(asked.where).toBeUndefined();
+  await userEvent.click(screen.getByText('Återställ'));
+  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
+  await userEvent.click(screen.getByText('Återställ'));
+  expect(asked.where).toEqual({ field: 'chance', from: 0.5 });
+  expect(screen.queryByText('Återställ')).toBeNull();
+});
+
+it('leaves the columns that somebody has arranged when they reset what they asked', async () => {
+  const asked = start({});
+  await userEvent.click(screen.getByText('Wider'));
+  await userEvent.type(screen.getByPlaceholderText('Sök'), 'boat');
+  await userEvent.click(await screen.findByText('Återställ'));
+  expect(asked).toMatchObject({ where: undefined, columns: [{ field: 'name', width: 300 }] });
+});
+
 describe('a view that somebody saves as their own', () => {
   const groups = { by: 'stage', shown: ['won'], total: { field: 'amount', total: 'sum' }, width: 400 };
   const save = async (looks: 'table' | 'board', other?: string, by = 'stage') => {
@@ -113,6 +144,28 @@ describe('a view that somebody saves as their own', () => {
   it('has new ones when it looks another way', async () => {
     expect(await save('board', 'Tabell')).toMatchObject({ looks: 'table', groups: null });
   });
+});
+
+it('names whom a list is about, also where that can be of several kinds', async () => {
+  jest.spyOn(scope, 'watch').mockReturnValue(() => {});
+  const task = kind('task', [field('name'), field('about', { type: 'links' })]);
+  const rows: Record<string, object[]> = { company: [{ id: 'c1', name: 'Fjordbyn' }], person: [{ id: 'p1', name: 'Åsa Öberg' }] };
+  jest.spyOn(scope, 'act').mockImplementation((async (_: string, { kind: of, where }: Find) => ({
+    answer: { groups: [], rests: [], rows: (rows[of] ?? []).filter((row) => [where?.is].flat().includes((row as { id: string }).id)) },
+  })) as never);
+  jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
+    void ask().then(hear);
+    return () => {};
+  }) as never);
+  const view = viewOf({ id: 'about', name: 'All', looks: 'table', ask: { kind: 'task', where: { field: 'about', is: ['c1', 'p1'] } }, columns: [], groups: null });
+  const { World } = around([task, kind('company', [field('name')]), kind('person', [field('name')])]);
+  const Above = () => (
+    <ListContext.Provider value={useListOf('place', task, [view], view)}>
+      <Bar />
+    </ListContext.Provider>
+  );
+  render(<Above />, { wrapper: World });
+  expect(await screen.findByText(': Fjordbyn, Åsa Öberg')).toBeVisible();
 });
 
 describe('a rule of an advanced filter that is emptied', () => {

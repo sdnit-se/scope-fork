@@ -25,17 +25,20 @@ import { useAtomComponentStateCallbackState } from '@/ui/utilities/state/jotai/h
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { fromAddress } from '@/lists/address';
 import { Bar } from '@/lists/Bar';
-import { Board } from '@/lists/Board';
 import { listHere } from '@/lists/many/target';
 import { Picked } from '@/lists/Picked';
 import { Table } from '@/lists/Table';
 import { useTotals } from '@/lists/totals';
-import { cameFrom, cameOf, ListContext, picksIn, useList, useListOf, usePicks, useTryOutIn, useViews } from '@/lists/useList';
+import { cameFrom, cameOf, led, ListContext, picksIn, useList, useListOf, usePicks, useTryOutIn, useViews } from '@/lists/useList';
 import { type View } from '@/lists/view';
 import { viewName } from '@/lists/Views';
 import { word } from '~/areas/word';
 import { soon } from '~/utils/soon';
 
+const Board = soon(
+  () => import('@/lists/Board').then((it) => ({ default: it.Board })),
+  null,
+);
 const Calendar = soon(
   () => import('@/lists/Calendar').then((it) => ({ default: it.Calendar })),
   null,
@@ -76,9 +79,9 @@ const OneView = ({ kind, views, view }: { kind: Kind; views: View[]; view: View 
   useEffect(() => {
     const said = fromAddress(search, kind);
     if (!said) return;
-    tryOut((was) => ({ ...was, ...said.tried, passing: true }));
+    tryOut((was) => led(was, said.tried, view.groups));
     setSearch(said.rest, { replace: true });
-  }, [kind, search, setSearch, tryOut]);
+  }, [kind, search, setSearch, tryOut, view.groups]);
 
   return (
     <ListContext.Provider value={list}>

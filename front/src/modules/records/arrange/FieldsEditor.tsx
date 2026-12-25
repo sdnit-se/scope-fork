@@ -14,11 +14,11 @@ import {
   linesOf,
   moved,
 } from '@/records/arrange/changes';
+import { TitleInput } from '@/records/arrange/TitleInput';
 import { fieldOf } from '@/records/kinds';
 import { DraggableItem } from '@/ui/layout/draggable-list/components/DraggableItem';
 import { DraggableList } from '@/ui/layout/draggable-list/components/DraggableList';
 import { DraggableListRow } from '@/ui/layout/draggable-list/components/DraggableListRow';
-import { TextInput } from '@/ui/input/components/TextInput';
 import { word } from '~/areas/word';
 
 const StyledTitle = styled.div`
@@ -57,13 +57,13 @@ export const FieldsEditor = ({
     if ('title' in line) {
       return (
         <StyledTitle>
-          <TextInput
+          <TitleInput
             sizeVariant="sm"
             fullWidth
             aria-label={t`Name of the group`}
             placeholder={t`Group without a name`}
-            value={word(line.title)}
-            onChange={(title) => change(lines.with(at, { ...line, title }))}
+            title={line.title}
+            onTitle={(title) => change(lines.with(at, { ...line, title }))}
           />
           {groups.length > 1 && (
             <LightIconButton

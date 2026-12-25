@@ -49,6 +49,20 @@ export const lookOf = (field: Field) =>
     (field.common ? COMMON[field.name] : undefined) ??
     {}) as Look;
 
+const AHEAD: Record<string, number> = {
+  happened: 2,
+  blocked_at: 0,
+  closed_on: 0,
+  pool_consent: 0,
+};
+
+/**
+ * For a field that says when something was: how many months ahead that may be at most, since a meeting can be written down before it is held.
+ * What only Scope fills in, such as the latest activity, has been too.
+ */
+export const aheadOf = (field: Field | undefined) =>
+  field && (AHEAD[field.name] ?? (field.sets ? undefined : 2));
+
 /** Whether a field is worked out of others that somebody writes in, as a name is and an address. */
 export const isMade = (field: Field) =>
   ['name', 'parts'].includes(lookOf(field).as ?? '');

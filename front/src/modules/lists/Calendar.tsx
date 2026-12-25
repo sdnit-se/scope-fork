@@ -13,7 +13,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { fieldOf, mayBegin } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
-import { askedFor, type Row } from '@/records/values';
+import { aheadOf, askedFor, type Row } from '@/records/values';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
 import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
@@ -25,6 +25,7 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { Card, useCards } from '@/lists/Card';
+import { beginningOf } from '@/lists/groups';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useSay } from '@/lists/useSay';
@@ -138,18 +139,18 @@ export const Calendar = () => {
   const [at, setAt] = useState(today);
   /** What somebody types to go to a day. */
   const [typed, setTyped] = useState<string>();
-  const { readDay, writeDay } = useTypedDates();
   const [dragged, setDragged] = useState<string[]>();
   const [over, setOver] = useState<string>();
   const [whole, setWhole] = useState<string>();
   /** Cards that have been dropped on a day, until the next answer has them there. */
   const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
 
-  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: () => void takeBack(), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
+  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: ({ repeat }) => void (repeat || takeBack()), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
 
   const { groups } = view;
   const per = groups?.per === 'day' || groups?.per === 'week' ? groups.per : 'month';
   const by = groups ? fieldOf(kind, groups.by) : undefined;
+  const { readDay, writeDay } = useTypedDates(aheadOf(by));
   const isTime = by?.type === 'time';
   const [first, last] = per === 'month' ? [at.with({ day: 1 }), at.with({ day: at.daysInMonth })] : [at, at];
   const start = per === 'day' ? at : first.subtract({ days: first.dayOfWeek - 1 });
@@ -157,8 +158,8 @@ export const Calendar = () => {
   const days = Array.from({ length: start.until(end).days }, (_, n) => start.add({ days: n }));
   const name = by?.name ?? '';
 
-  /** When a day begins where the reader is. */
-  const beginning = (day: Temporal.PlainDate) => (isTime ? day.toZonedDateTime(zone).toInstant() : day).toString();
+  /** When a day begins where the reader is, or the hour of it that something had on another day. */
+  const beginning = (day: Temporal.PlainDate, was?: unknown) => beginningOf({ type: isTime ? 'time' : 'date' }, day.toString(), zone, was);
   const { rows } = useRows(
     kind.name,
     by && {
@@ -184,7 +185,7 @@ export const Calendar = () => {
     setOver(undefined);
     const changes = ids.flatMap((id) => {
       const was = seen(store, id)?.[name];
-      const now = isTime && was ? day.toZonedDateTime({ timeZone: zone, plainTime: Temporal.Instant.from(String(was)).toZonedDateTimeISO(zone).toPlainTime() }).toInstant().toString() : beginning(day);
+      const now = beginning(day, was);
       return was === now ? [] : [{ kind: kind.name, id, set: { [name]: now }, from: { [name]: was ?? null } }];
     });
     if (changes.length === 0) return;

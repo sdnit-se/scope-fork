@@ -260,12 +260,13 @@ export const Board = () => {
     const rows = own.filter(({ id }) => !dragged.includes(id));
     // One that is let go where it was stays as it is.
     if (dragged.every(isOwn) && rows.map(({ id }) => id).toSpliced(at, 0, ...dragged).join() === own.map(({ id }) => id).join()) return;
-    const value = part.key === null ? null : by.type === 'flag' ? part.key === 'true' : by.type === 'time' ? beginningOf(by, part.key, zone) : part.key;
+    const valueOf = (was: unknown) => (part.key === null ? null : by.type === 'flag' ? part.key === 'true' : beginningOf(by, part.key, zone, was));
     const places = new Map(isPlaced ? placesFor(dragged, at, rows).map(({ id, place }) => [id, place]) : []);
     const real = [...new Set([...dragged, ...places.keys()])].flatMap((id) => {
       const row = seen(store, id);
       const was = row?.[by.name];
       const old = typeof was === 'object' && was !== null && 'id' in was ? was.id : (was ?? null);
+      const value = valueOf(was);
       // A column of a month holds many days, and one that stays in it keeps its own.
       const isMoved = dragged.includes(id) && !isOwn(id) && old !== value;
       const set = { ...(isMoved && { [by.name]: value }), ...(places.has(id) && { place: places.get(id) }) };
@@ -292,6 +293,8 @@ export const Board = () => {
 
   const handleKey = (event: KeyboardEvent) => {
     if (isEditing || (event.target as HTMLElement).closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
+    // Whoever holds Ctrl+Z a moment too long means it once.
+    if (event.repeat && !event.key.startsWith('Arrow')) return;
     const lanes = [...(all.current?.querySelectorAll('[data-lane]') ?? [])].map((lane) => [...lane.querySelectorAll<HTMLElement>('[data-card]')]);
     const x = lanes.findIndex((lane) => lane.some((card) => card.dataset.card === here));
     const y = x < 0 ? -1 : lanes[x].findIndex((card) => card.dataset.card === here);

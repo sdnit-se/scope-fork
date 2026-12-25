@@ -1,4 +1,4 @@
-import { type Kind, Refused, scope } from 'scope';
+import { type Field, type Kind, Refused, scope } from 'scope';
 
 import { changeOf, type Line, readRows, save } from '~/areas/sheets/prepare';
 import { placesIn } from '~/areas/sheets/read';
@@ -121,6 +121,47 @@ describe('an import', () => {
         false,
       ),
     ).toEqual({ kind: 'company', id: 'new', make: true, set: { name: 'X' } });
+  });
+
+  it('marks an amount whose currency stands in a column that is left out, unless it is the usual one', () => {
+    const lines = readRows(
+      {
+        headings: ['Belopp', 'Valuta'],
+        rows: [
+          ['10 000', 'EUR'],
+          ['10 000', 'SEK'],
+          ['10 000', ''],
+          ['850 kr', 'kr'],
+          ['', 'EUR'],
+        ],
+      },
+      [places[2], undefined],
+      {},
+      { word: (text) => text },
+    );
+    expect(lines.map(({ wrong }) => [...wrong])).toEqual([[0], [], [], [], []]);
+  });
+
+  it('marks an amount beside one that has the currency, and changes nothing where only a currency stands', () => {
+    const cost = { ...plain, name: 'cost', type: 'money' } as Field;
+    const [one, currency] = [places[2], places[3]];
+    const [line, empty] = readRows(
+      {
+        headings: ['Belopp', 'Valuta', 'Kostnad'],
+        rows: [
+          ['10 000', 'EUR', '500'],
+          ['', 'EUR', ''],
+        ],
+      },
+      [one, currency, { field: cost, part: 'amount' }],
+      {},
+      { word: (text) => text },
+    );
+    expect([...line.wrong]).toEqual([2]);
+    const row = { revenue: { amount: 1, currency: 'SEK' } };
+    const is = { id: 'old', trashed: false, row };
+    for (const some of [[one, currency], [currency]])
+      expect(changeOf(company, some, { ...empty, is }, false)).toBeUndefined();
   });
 
   it.each([

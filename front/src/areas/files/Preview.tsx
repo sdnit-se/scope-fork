@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { useFind } from 'scope';
 
+import { type KeptFile } from '@/file/files';
 import { Waiting } from '@/records/page/Waiting';
 import { type BlockProps } from '~/areas/area';
 
@@ -10,17 +10,11 @@ const DocumentViewer = lazy(() =>
   })),
 );
 
-/** What is in a file, on the file's own page. */
+/** What is in a file, on the file's own page. The page has read the file, also one that lies in the trash. */
 export default function Preview({ row }: BlockProps) {
-  const [file] =
-    useFind('file', {
-      fields: ['name', 'type', 'made_at'],
-      where: { field: 'id', is: row.id },
-    }) ?? [];
-
   return (
     <Suspense fallback={<Waiting />}>
-      {file ? <DocumentViewer file={file} /> : <Waiting />}
+      <DocumentViewer file={row as typeof row & KeptFile} />
     </Suspense>
   );
 }

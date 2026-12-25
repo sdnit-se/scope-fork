@@ -37,6 +37,7 @@ const FIELDS = [
   'made_by',
   'origin_owner',
   'about',
+  'went',
 ];
 const MORE = 60;
 

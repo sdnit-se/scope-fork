@@ -107,6 +107,9 @@ test "only what Gmail surely did not take is not sent, and for the rest a person
                 let said = Db.ask(sql"SELECT went FROM note WHERE id = $id::uuid")?
                 std.test.assert_msg(said == went, "$status: $said")
             }
+            // The timeline of whoever it was for tells the two apart.
+            let told = tried(desk.sven, "timeline", scope.activity.Timeline { record: desk.kim })?
+            assert at(told, "entries.*.went").split("|").filter({ how => how == "unsure" }).len() == 4
             // They are never tried again by themselves.
             Db.say("UPDATE call SET due = now() WHERE answer IS NULL AND timer IS NULL")?
             assert worked_off()? == 0

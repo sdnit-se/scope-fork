@@ -1707,7 +1707,7 @@ it('shows Activity archive-hold reasons only for labels set to skip the inbox', 
 it.each([
   ['Google Search Console <sc-noreply@google.com>', 'sc-noreply@google.com'],
   [
-    '"Daniel (Basecamp)" <notifications@app.basecamp.com>',
+    '"Tove (Basecamp)" <notifications@app.basecamp.com>',
     'notifications@app.basecamp.com',
   ],
   [
@@ -1833,7 +1833,7 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     ...review.mails[0],
     id: 'live-edit',
     fromName: 'Elias',
-    fromAddress: 'elias@acuminor.com',
+    fromAddress: 'elias@granit.example',
     subject: 'Live edit mail',
     inInbox: true,
     alreadySorted: false,
@@ -1925,7 +1925,7 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     await shows('Applied Customers in Gmail. Kept in inbox.');
     expect(
       within(dialog()).getByRole('button', {
-        name: 'Always for mail from acuminor.com',
+        name: 'Always for mail from granit.example',
       }),
     ).toBeVisible();
     expect(
@@ -1940,7 +1940,7 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     ).toBeNull();
     expect(
       within(dialog()).queryByRole('button', {
-        name: 'Always for mail from acuminor.com',
+        name: 'Always for mail from granit.example',
       }),
     ).toBeNull();
   } finally {

@@ -363,5 +363,6 @@ export {
   websiteIntakePage,
   websiteSubmission,
   websiteSubmissionsPage,
+  isCareerForm,
   isInboxForm,
 } from './WebsiteSubmission';

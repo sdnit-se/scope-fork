@@ -141,8 +141,8 @@ test "in a note the words of a stranger are only words, and an address in them l
     for (said, written) in [
         ("a *b* _c_ [d](javascript:x) ![e](https://p.test/e_e.png) `f` <i>", "a \\*b\\* \\_c\\_ \\[d\\](javascript:x) !\\[e\\](<https://p.test/e_e.png>) \\`f\\` \\<i\\>"),
         ("- one", "\\- one"), ("2. two", "2\\. two"), ("Webb:https://kund.test/min_sida?a=1~2#x, och", "Webb:<https://kund.test/min_sida?a=1~2#x>, och"),
-        ("(HTTPS://kund.test).", "(<HTTPS://kund.test>)."), ("www.kund.test/a_b", "<http://www.kund.test/a_b>"), ("Kim Ek<kim_ek@kund.test>", "Kim Ek\\<<kim_ek@kund.test>\\>"), ("E-post:kim_ek@kund.test.", "E-post:<kim_ek@kund.test>."),
-        ("www.kund.test<http://www.kund.test/>", "<http://www.kund.test>\\<<http://www.kund.test/>\\>"), ("@kim_ek a@b", "@kim\\_ek a@b"),
+        ("(HTTPS://kund.test).", "(<HTTPS://kund.test>)."), ("www.kund.test/a_b", "<http://www.kund.test/a_b>"), ("Kim Alm<kim_alm@kund.test>", "Kim Alm\\<<kim_alm@kund.test>\\>"), ("E-post:kim_alm@kund.test.", "E-post:<kim_alm@kund.test>."),
+        ("www.kund.test<http://www.kund.test/>", "<http://www.kund.test>\\<<http://www.kund.test/>\\>"), ("@kim_alm a@b", "@kim\\_alm a@b"),
         // These would end the link, and what follows would be more than words.
         ("https://a.test/`![x](https://p.test/p.png)", "https://a.test/\\`!\\[x\\](https://p.test/p.png)"), ("www.a![x](https://p.test/p.png)\\", "www.a!\\[x\\](https://p.test/p.png)\\\\"), ("https://a\u{1}![x](https://p.test/p.png)", "https://a\u{1}!\\[x\\](https://p.test/p.png)"),
         ("a[b@kund.test", "a\\[b@kund.test"), ("", ""), ("www.", "www."), ("@", "@"),

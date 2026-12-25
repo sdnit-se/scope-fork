@@ -1,7 +1,22 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
-import { hold, rowsAsStood, standing, whenMissed } from 'scope';
+import { flushSync } from 'react-dom';
+import {
+  drawsWith,
+  hold,
+  rowsAsStood,
+  scope,
+  standing,
+  useAnswer,
+  whenMissed,
+} from 'scope';
 
 type Row = { id: string; has?: string };
 
@@ -157,6 +172,40 @@ it('lets rows go once the mouse moves without a button, when nobody has told tha
   document.body.dispatchEvent(moved);
   await passes(400);
   expect(shown()).toEqual(['new', 'a']);
+});
+
+it('has what comes drawn before a button can go down', async () => {
+  drawsWith(flushSync);
+  await act(async () => {
+    hear({ rows: [{ id: 'new' }] });
+    expect(shown()).toEqual(['new']);
+  });
+  drawsWith((does) => does());
+});
+
+it('leaves rows where they are under a button that is down, also when a longer list has been asked for', async () => {
+  jest.spyOn(scope, 'watch').mockImplementation(((
+    ask: () => Promise<unknown>,
+    hear: (answer: unknown) => void,
+  ) => {
+    void ask().then(hear);
+    return () => {};
+  }) as unknown as typeof scope.watch);
+  const { result, rerender } = renderHook(
+    ({ many }) =>
+      useAnswer(async () => ({ many, rests: [] }), `the first ${many}`),
+    { initialProps: { many: 10 } },
+  );
+  await passes(20);
+  expect(result.current.answer?.many).toBe(10);
+  fireEvent.pointerDown(document.body);
+  rerender({ many: 20 });
+  await passes(20);
+  expect(result.current.answer?.many).toBe(10);
+  fireEvent.click(document.body);
+  await passes(20);
+  expect(result.current.answer?.many).toBe(20);
+  jest.restoreAllMocks();
 });
 
 it('takes a press on a row that has just come there for one beside everything', async () => {

@@ -15,7 +15,7 @@ export const sentence = (e: unknown) => (e instanceof Refused ? e.message : Refu
  */
 export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T) {
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})
-  const { hear, leave } = useMemo(() => standing<T>((answer) => show({ answer }), asStood), [key])
+  const { hear, leave } = useMemo(() => standing<T>((answer) => show({ answer }), asStood, now.answer !== undefined), [key])
   useEffect(() => leave, [leave])
   useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear])
   return now

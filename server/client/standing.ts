@@ -25,6 +25,10 @@ let checks: ReturnType<typeof setTimeout> | undefined, ends: ReturnType<typeof s
 const isAimed = () => performance.now() - pointed < ARRIVED && performance.now() - touched > DONE
 const isHeld = () => isDown || isAimed() || (holds.size > 0 && performance.now() - touched < AWAY)
 
+let draw = (does: () => void) => does()
+/** By what the screens draw at once. What is drawn a moment later could move a row under a button that has just gone down. */
+export const drawsWith = (how: typeof draw) => { draw = how }
+
 /** Shows what waits, unless somebody still has their hands on it. Then it looks again when they may have gone away. */
 const letGo = () => {
   clearTimeout(checks)
@@ -33,7 +37,7 @@ const letGo = () => {
   const all = [...waiting]
   waiting.clear()
   moves()
-  for (const show of all) show()
+  draw(() => { for (const show of all) show() })
 }
 
 /** Has all rows stand where they are until what it gives back is called, or until nobody has touched anything for a minute. */
@@ -47,25 +51,25 @@ export function hold() {
 
 /** Shows something that has rows go elsewhere, once nobody has their hands on them. */
 export const whenFree = (show: () => void) => {
-  if (!isHeld()) { moves(); return show() }
+  if (!isHeld()) { moves(); return draw(show) }
   waiting.add(show)
   letGo()
 }
 
 /**
  * Shows one answer after the other to the same question. While rows stand still, `asStood` makes of what stood there and the new answer what can
- * show already. Without it nothing does.
+ * show already. Without it nothing does. The first answer shows at once, unless the ones to the question before stand there under a button that
+ * is down, as when a column gets more cards.
  */
-export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: T) => T = (stood) => stood) {
+export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: T) => T = (stood) => stood, isAnother = false) {
   let stood: T | undefined, next = () => {}
   return {
     hear: (now: T) => {
       waiting.delete(next)
       next = () => show((stood = now))
-      // There is nothing yet that could go elsewhere.
-      if (stood === undefined) { moves(); return next() }
-      const held = isHeld() ? asStood(stood, now) : stood
-      if (held !== stood) show((stood = held))
+      if (stood === undefined && !(isAnother && isDown)) { moves(); return draw(next) }
+      const held = stood !== undefined && isHeld() ? asStood(stood, now) : stood
+      if (held !== undefined && held !== stood) show((stood = held))
       whenFree(next)
     },
     leave: () => void waiting.delete(next),
@@ -100,7 +104,6 @@ const watch = () => {
   isWatched = performance.now() < watched
   if (isWatched) requestAnimationFrame(watch)
 }
-addEventListener("scroll", () => { isScrolled = true }, { capture: true, passive: true })
 
 /** To be called before rows go elsewhere at once, as when somebody drops a card. */
 export const moves = () => {
@@ -171,14 +174,17 @@ const hearKey = (event: Event) => {
   isTold = true
 }
 
-for (const type of PRESS) addEventListener(type, hearPress, { capture: true, passive: type === "touchstart" })
-for (const type of ["keydown", "paste"]) addEventListener(type, hearKey, true)
+// The words of the screens are read without a page too, where nobody presses anything.
+const listens = (type: string, hears: (event: any) => void, how: AddEventListenerOptions = {}) => globalThis.addEventListener?.(type, hears, { capture: true, ...how })
+for (const type of PRESS) listens(type, hearPress, { passive: type === "touchstart" })
+for (const type of ["keydown", "paste"]) listens(type, hearKey)
 // A card that is dragged takes the pointer away from the page, and a finger that scrolls does too.
-addEventListener("pointercancel", () => { if (!isDragged) isUp() }, true)
-for (const type of ["dragend", "drop"]) addEventListener(type, () => { isDragged = false; touched = performance.now(); endsIn() }, true)
-addEventListener("pointermove", ({ buttons, pointerType }) => {
+listens("pointercancel", () => { if (!isDragged) isUp() })
+for (const type of ["dragend", "drop"]) listens(type, () => { isDragged = false; touched = performance.now(); endsIn() })
+listens("scroll", () => { isScrolled = true }, { passive: true })
+listens("pointermove", ({ buttons, pointerType }: PointerEvent) => {
   if (pointerType === "touch") return
   pointed = performance.now()
   // Nobody tells of a button that was let go outside the window or on the bar that scrolls, nor of a card that was gone before it was let go.
   if (isDown && buttons === 0) isUp()
-}, { capture: true, passive: true })
+}, { passive: true })

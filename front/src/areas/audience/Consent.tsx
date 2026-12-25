@@ -80,6 +80,8 @@ const heardOf = async (id: Id) => {
 
 /** What somebody says yes or no to, each for itself. */
 type About = 'newsletters' | 'measuring' | 'personal';
+type Answer = { said: 'yes' | 'no'; about: About };
+type Proof = { source: string; happened: string };
 type Stands = Record<About, 'yes' | 'no' | null> & {
   stopped_at: string | null;
   stopped_why: string | null;
@@ -109,16 +111,10 @@ export default function Consent() {
   const { answer, sorry: unread } = useAnswer(() => heardOf(id), id);
   const { busy, sorry, run } = useOneAtATime();
   // The answer and what it is about are kept with the proof, or the proof of a yes would come back beside a no.
-  const [
-    { said = 'no', about = 'newsletters', source = '', happened = '' },
-    write,
-    letGo,
-  ] = useDraft<{
-    said: 'yes' | 'no';
-    about: About;
-    source: string;
-    happened: string;
-  }>(`consent of ${id}`);
+  const [draft, write, letGo] = useDraft<Answer & Proof>(`consent of ${id}`);
+  // Whoever has written one down may have more from the same call, so the next begins with the same answer.
+  const [last, setLast] = useState<Answer>({ said: 'no', about: 'newsletters' });
+  const { said, about, source = '', happened = '' } = { ...last, ...draft };
   const [done, setDone] = useState(false);
   // The same press twice is written down once, also when the first answer was lost.
   const press = useRef<Id>(crypto.randomUUID());
@@ -154,6 +150,7 @@ export default function Consent() {
         },
         { id: press.current },
       );
+      setLast({ said, about });
       change(letGo);
       setDone(true);
     });

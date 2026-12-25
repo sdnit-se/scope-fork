@@ -158,3 +158,29 @@ it('still has what is written when the panel was closed on the way, until it is 
   show();
   expect(await screen.findByLabelText('Where it comes from')).toHaveValue('');
 });
+
+it('begins the next one from the same call with the same answer, and not with a no', async () => {
+  const user = userEvent.setup();
+  const first = show();
+  for (const [about, proof] of [
+    ['newsletters', 'Called us'],
+    ['measuring', 'Said so in the same call'],
+  ]) {
+    if (about === 'newsletters')
+      await user.selectOptions(await screen.findByLabelText('What they said'), 'yes');
+    await user.selectOptions(screen.getByLabelText('What it concerns'), about);
+    await user.type(screen.getByLabelText('Where it comes from'), proof);
+    await user.click(screen.getByRole('button', { name: 'Just now' }));
+    await user.click(screen.getByRole('button', { name: 'Write it down' }));
+    await screen.findByText('Written down');
+  }
+  expect(server.asked.map(({ input }) => input)).toMatchObject([
+    { about: 'newsletters', yes: true, source: 'Called us' },
+    { about: 'measuring', yes: true, source: 'Said so in the same call' },
+  ]);
+
+  // Another day it is another call.
+  first.unmount();
+  show();
+  expect(await screen.findByLabelText('What they said')).toHaveValue('no');
+});

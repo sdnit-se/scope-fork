@@ -101,5 +101,7 @@
   "Something has changed since you looked. Look again before you send.": "Listan eller samtyckena har ändrats sedan du såg siffrorna, eller så var siffrorna äldre än en kvart, så inget skickades. Här är de nya siffrorna. Titta på dem och skicka sedan.",
   "You may not send as {address}.": "Du får inte skicka som {address}.",
   "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.": "Det är ingen tid med tidszon, som 2026-09-14T10:30:00+02:00.",
-  "A test goes to yourself or to an address that is set up for tests.": "Adressen finns inte bland de godkända testadresserna, så inget skickades. Välj en annan adress."
+  "A test goes to yourself or to an address that is set up for tests.": "Adressen finns inte bland de godkända testadresserna, så inget skickades. Välj en annan adress.",
+  "What has become of earlier letters cannot be fetched, so no mailing goes until it can.": "Det går inte att hämta hur det gick för tidigare brev, så inga utskick går förrän det går.",
+  "Nobody gets the same mailing twice.": "Ingen får samma utskick två gånger."
 }

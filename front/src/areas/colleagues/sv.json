@@ -169,5 +169,8 @@
   "{name} is the company's already.": "{name} är redan företagets.",
   "Only Scope itself has that role.": "Bara Scope självt har den rollen.",
   "Somebody else has to take over.": "Någon annan måste ta över.",
-  "A colleague decides who comes in and what they may do, signed in as themselves at {address}/settings/members.": "En kollega bestämmer vem som kommer in och vad de får göra, inloggad som sig själv på {address}/settings/members."
+  "A colleague decides who comes in and what they may do, signed in as themselves at {address}/settings/members.": "En kollega bestämmer vem som kommer in och vad de får göra, inloggad som sig själv på {address}/settings/members.",
+  "There is a role called that already, maybe in the trash. Take it back or erase it.": "Det finns redan en roll som heter så, kanske i papperskorgen. Återställ den eller radera den för gott.",
+  "That role has a line for that already, maybe in the trash. Change that one.": "Den rollen har redan en rad för det, kanske i papperskorgen. Ändra den.",
+  "They have that role already.": "De har redan den rollen."
 }

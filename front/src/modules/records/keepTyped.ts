@@ -221,10 +221,10 @@ const drop = () => {
 
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
- * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens, and so does a
- * press or Escape: what opens after that is something else. `begun` is what was typed to open it. Whoever ends it with
- * `true` has what nobody has got yet pressed again, where the keyboard is by then. What `goesOn` comes after a box that is left. It is waited for
- * as long as that takes, so whoever says so has to end it.
+ * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. A press or Escape ends it: what opens after that is something
+ * else. Whoever begins it ends it too, when nothing opens or what opens may be no box, since nothing else hears a key until then. `begun` is
+ * what was typed to open it. Whoever ends it with `true` has what nobody has got yet pressed again, where the keyboard is by then. What `goesOn`
+ * comes after a box that is left, and is waited for as long as that takes.
  */
 export const keepTyped = (begun = '', goesOn = false) => {
   const one = {};

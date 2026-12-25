@@ -185,16 +185,13 @@ const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => 
     }) ?? []
   ).filter(({ id }) => id !== one.id);
   const goes = ({ id }: { id: string }) => !kept.includes(id);
-  const ends = [
-    ...keys.filter(goes).map(({ id }) => ({ do: 'key.end', with: { key: id } })),
-    ...invitations.filter(goes).map(({ id }) => ({
-      do: 'change',
-      with: { changes: [{ kind: 'invitation', id, trash: true }] },
-    })),
-  ];
-  const end = async () => {
-    if (ends.length > 0) await scope.call(ends);
-  };
+  const ended = keys
+    .filter(goes)
+    .map(({ id }) => ({ do: 'key.end', with: { key: id } }));
+  const withdrawn = invitations.filter(goes).map(({ id }) => ({
+    do: 'change',
+    with: { changes: [{ kind: 'invitation', id, trash: true }] },
+  }));
   const tick = (id: string, name: string | null) => (
     <input
       type="checkbox"
@@ -259,8 +256,10 @@ const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => 
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={busy || ends.length === 0}
-                  onClick={() => void does(end)}
+                  disabled={busy || ended.length + withdrawn.length === 0}
+                  onClick={() =>
+                    void does(() => scope.call([...ended, ...withdrawn]))
+                  }
                 >
                   {t`End what is ticked`}
                 </Button>
@@ -280,7 +279,11 @@ const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => 
       />
       {standing && (
         <>
-          <StyledNote>{t`${first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.`}</StyledNote>
+          <StyledNote>
+            {t`${first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.`}{' '}
+            {keys.length > 0 &&
+              t`A key that has ended stays ended, also if you undo that ${first} leaves.`}
+          </StyledNote>
           {standing}
         </>
       )}
@@ -288,9 +291,13 @@ const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => 
         onSubmit={(event) => {
           event.preventDefault();
           void does(async () => {
-            await end();
-            const { id: call } = await scope.act('member.leave', { member: one.id, to });
+            const { id: call } = await scope.call([
+              ...withdrawn,
+              { do: 'member.leave', with: { member: one.id, to } },
+            ]);
             say(t`${first} has left.`, () => does(() => scope.act('undo', { call })));
+            // The server opens no key again that has ended, so together with one of those nothing of it could be undone.
+            if (ended.length > 0) await scope.call(ended);
           });
         }}
       >

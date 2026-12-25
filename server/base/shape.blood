@@ -158,7 +158,7 @@ priv fn shaping(by: Actor, name: str) -> sql.Query needs { Db } fails { Refusal 
             FROM s JOIN kind k ON k.name = s.kind LEFT JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT x.name, row_to_json(x) AS kind FROM (SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, s.guard AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
-              'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
+              'country', CASE WHEN f.type IN ('phone', 'phones') OR f.shown ->> 'as' = 'phone' THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
               WHEN f.type IN ('link', 'links') AND f.links IS NOT NULL THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
               WHEN f.type IN ('any', 'links') THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named)
               WHEN f.shown ->> 'or' = ANY (s.sees) THEN ${sql.frag(called_in_sql("f"))} END)

@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -74,7 +80,104 @@ it('goes on to the next field with Tab, and has all that is typed at once', asyn
   ]);
 });
 
-it.each(['table', undefined])(
+it.each([
+  [
+    'an address',
+    { type: 'email', shown: { more: 'more' } },
+    'asa@fjell.example',
+    /^Lägg till/,
+  ],
+  ['data', { type: 'data' }, { size: 3 }, 'size'],
+] as const)(
+  'goes on with Tab over %s that is filled in, which opens without a box',
+  async (_, how, value, opened) => {
+    const person = kind('person', [
+      field('place'),
+      field('filled', how),
+      field('more', { type: 'emails' }),
+      field('street'),
+    ]);
+    const { World } = around([person]);
+    const row = { id: 'p1', place: 'Umeå', filled: value, street: 'Storgatan 1' };
+    render(
+      <div data-page-of="p1">
+        {['place', 'filled', 'street'].map((name) => (
+          <Cell
+            key={name}
+            kind={person}
+            field={person.fields.find((one) => one.name === name) ?? field(name)}
+            row={row}
+            place="page"
+            isNamed
+          />
+        ))}
+      </div>,
+      { wrapper: World },
+    );
+    await userEvent.click(screen.getByText('Umeå'));
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('{Tab}');
+    expect(await screen.findByText(opened)).toBeVisible();
+    await userEvent.keyboard('{Tab}');
+    await waitFor(() =>
+      expect(screen.getByRole('textbox')).toHaveValue('Storgatan 1'),
+    );
+  },
+);
+
+it('adds the number that is typed right after a Tab to those that are there', async () => {
+  const person = kind('person', [
+    field('place'),
+    field('phone', { type: 'phone', country: 'SE', shown: { more: 'more_phones' } }),
+    field('more_phones', { type: 'phones' }),
+  ]);
+  const { World } = around([person]);
+  const row = { id: 'p1', place: 'Umeå', phone: '+46701234567' };
+  const saved = jest
+    .spyOn(scope, 'call')
+    .mockResolvedValue({ answers: [{}], changes: [], later: [] } as never);
+  render(
+    <div data-page-of="p1">
+      {person.fields.slice(0, 2).map((one) => (
+        <Cell key={one.name} kind={person} field={one} row={row} place="page" isNamed />
+      ))}
+    </div>,
+    { wrapper: World },
+  );
+  // The first time the box for a number is fetched, and after that it is there at once. Three keys come before the list has opened.
+  for (const digits of ['08-123 456 78', '08-123 456 79']) {
+    saved.mockClear();
+    await userEvent.click(screen.getByText('Umeå'));
+    await screen.findByRole('textbox');
+    for (const key of ['Tab', ...digits.slice(0, 3)])
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key,
+        code: key,
+      });
+    await userEvent.keyboard(digits.slice(3));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(saved.mock.calls[0][0]).toMatchObject([
+      {
+        with: {
+          changes: [
+            {
+              set: {
+                more_phones: expect.arrayContaining([
+                  `+46${digits.slice(1).replace(/\D/g, '')}`,
+                ]),
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    await userEvent.keyboard('{Escape}');
+  }
+});
+
+it.each(['table', undefined] as const)(
   'keeps what somebody writes in a list beside a record when a colleague takes its row away (%s)',
   async (looks) => {
     const company = kind('company', [

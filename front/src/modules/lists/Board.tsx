@@ -235,7 +235,7 @@ export const Board = () => {
   const store = useStore();
   const sorry = useSorry();
   const say = useSay();
-  const takeBack = useTakeBack(kind.name);
+  const takeBack = useTakeBack(kind.name, `${place}:${view.id}`);
   const { i18n } = useLingui();
   const { userTimezone: zone } = useUserTimezone();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
@@ -249,9 +249,6 @@ export const Board = () => {
   const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
   const all = useRef<HTMLDivElement>(null);
-
-  // What was done on another list is not taken back from this one.
-  useEffect(() => store.set(doneState, []), [store, place, view.id]);
 
   const groups = view.groups;
   const by = groups ? fieldOf(kind, groups.by) : undefined;

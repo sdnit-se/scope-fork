@@ -103,7 +103,7 @@ pub fn area(mut p: moving.Plan) {
     p.loses("letter", "", "letters that Scope has sent by itself, such as answers, notices and invitations. The old Scope does not know of them")
     p.loses("letter", "handed_at held hidden_copy", "")
     p.loses("mailed", "values", "")
-    p.loses("mailed", "", "people on the list of a mailing who were not to get it, and why. It can be read only here")
+    p.loses("mailed", "", "people on the list of a mailing who did not get it, since they were not to or since it was stopped. Who they are can be read only here")
     p.loses("report", "body", "")
     p.loses("mailing", "content", "mailings whose text can be read only here")
     p.loses("mailing", "links", "")

@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { moves, scope } from 'scope';
 import { Temporal } from 'temporal-polyfill';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -129,7 +129,7 @@ export const Calendar = () => {
   const say = useSay();
   const makeNew = useNew();
   const { place, kind, view, where, trashed, set } = useList();
-  const takeBack = useTakeBack(kind.name);
+  const takeBack = useTakeBack(kind.name, `${place}:${view.id}`);
   const picks = usePicks(place);
   const { card, ears, editor } = useCards();
   const { closeDropdown } = useCloseDropdown();
@@ -145,8 +145,6 @@ export const Calendar = () => {
   /** Cards that have been dropped on a day, until the next answer has them there. */
   const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
 
-  // What was done on another list is not taken back from this one.
-  useEffect(() => store.set(doneState, []), [store, place, view.id]);
   useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: () => void takeBack(), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
 
   const { groups } = view;

@@ -5,34 +5,21 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useState } from 'react';
-import { Temporal } from 'temporal-polyfill';
-import { isDefined } from 'twenty-shared/utils';
 import { DatePicker, type DatePickerProps } from 'twenty-ui/components/input';
 
 type DatePickerCalendarProps = {
   value: string | null;
-  onChange?: (date: string) => void;
+  /** The month of this day shows while none is picked. */
+  today: string;
   onSelect?: (date: string) => void;
-  highlightedRange?: { start: string; end: string };
-  readOnly?: boolean;
-  isGridHidden?: boolean;
-  today?: string;
-  weekStart?: DatePickerProps['weekStart'];
-  onViewedMonthChange?: (month: string) => void;
   renderHeader?: DatePickerProps['renderHeader'];
   loadingFallback?: DatePickerProps['loadingFallback'];
 };
 
 export const DatePickerCalendar = ({
   value,
-  onChange,
-  onSelect,
-  highlightedRange,
-  readOnly,
-  isGridHidden,
   today,
-  weekStart,
-  onViewedMonthChange,
+  onSelect,
   renderHeader,
   loadingFallback,
 }: DatePickerCalendarProps) => {
@@ -42,34 +29,28 @@ export const DatePickerCalendar = ({
   const [su, mo, tu, we, th, fr, sa] = ([0, 1, 2, 3, 4, 5, 6] as const).map(
     (day) => localeCatalog.localize.day(day, { width: 'short' }),
   );
-  const currentToday = today ?? Temporal.Now.plainDateISO().toString();
-  const referenceDate = highlightedRange?.start ?? value ?? currentToday;
-  const referenceKey = isDefined(highlightedRange)
-    ? `${highlightedRange.start}-${highlightedRange.end}`
-    : referenceDate;
+  const referenceDate = value ?? today;
   const [calendarState, setCalendarState] = useState({
-    referenceKey,
+    referenceDate,
     viewedMonth: referenceDate.slice(0, 7),
   });
-  if (calendarState.referenceKey !== referenceKey) {
-    setCalendarState({ referenceKey, viewedMonth: referenceDate.slice(0, 7) });
+  if (calendarState.referenceDate !== referenceDate) {
+    setCalendarState({ referenceDate, viewedMonth: referenceDate.slice(0, 7) });
   }
 
   return (
     <DatePicker
       aria-label={t`Choose a date`}
       value={value}
-      onValueChange={(date) => onChange?.(date)}
+      onValueChange={() => undefined}
       onValueSelect={onSelect}
       viewedMonth={calendarState.viewedMonth}
-      onViewedMonthChange={(month) => {
-        setCalendarState({ referenceKey, viewedMonth: month });
-        onViewedMonthChange?.(month);
-      }}
-      weekStart={
-        weekStart ??
-        getDatePickerWeekStartOrThrow(currentWorkspaceMember?.calendarStartDay)
+      onViewedMonthChange={(viewedMonth) =>
+        setCalendarState({ referenceDate, viewedMonth })
       }
+      weekStart={getDatePickerWeekStartOrThrow(
+        currentWorkspaceMember?.calendarStartDay,
+      )}
       locale={i18n.locale}
       dateNames={localeCatalog}
       weekdayLabels={[su, mo, tu, we, th, fr, sa]}
@@ -77,9 +58,6 @@ export const DatePickerCalendar = ({
       nextMonthLabel={t`Next`}
       monthLabel={t`Month`}
       yearLabel={t`Year`}
-      highlightedRange={highlightedRange}
-      readOnly={readOnly}
-      isGridHidden={isGridHidden}
       isKeyboardNavigationDisabled
       renderHeader={renderHeader}
       loadingFallback={loadingFallback}

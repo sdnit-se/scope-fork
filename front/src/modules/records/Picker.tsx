@@ -1,6 +1,6 @@
 import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
 import { Key } from 'ts-key-enum';
@@ -19,7 +19,9 @@ import { DropdownMenuSeparator } from '@/ui/layout/dropdown/components/DropdownM
 import { SelectableList } from '@/ui/layout/selectable-list/components/SelectableList';
 import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
 import { isSelectedItemIdComponentFamilyState } from '@/ui/layout/selectable-list/states/isSelectedItemIdComponentFamilyState';
+import { selectedItemIdComponentState } from '@/ui/layout/selectable-list/states/selectedItemIdComponentState';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
+import { isWrittenIn } from '@/ui/utilities/hotkey/utils/isWrittenIn';
 import { useAtomComponentFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentFamilyStateValue';
 import { word } from '~/areas/word';
 
@@ -184,6 +186,8 @@ type PickerProps = {
   picked?: (Linked & { kind?: string })[];
   /** Whether several can be picked, one after the other. */
   many?: boolean;
+  /** Whether it stays when one has been picked, as in a panel. Tab goes on in the panel then, and picks none. */
+  stays?: boolean;
   /** The words for picking none. Without them one has to be picked. */
   none?: string;
   without?: string[];
@@ -206,6 +210,7 @@ export const Picker = ({
   focusId,
   picked = [],
   many,
+  stays,
   none,
   without = [],
   typed = '',
@@ -215,10 +220,12 @@ export const Picker = ({
   onLeave,
 }: PickerProps) => {
   const all = useAtomValue(kindsState);
+  const store = useStore();
   const [words, setWords] = useState(typed);
   const { hits, isThere, asked, isFresh, sorry, whenFound, isWaiting } =
     useFound(kinds, words);
   const isLooking = words.trim() !== '';
+  const makesOne = useRef<HTMLButtonElement>(null);
   // Each answer is a list of its own, so that the best of it has the keyboard and not one that stood in the answer before.
   const list = `${focusId}-list-${asked}`;
   // Whoever types a name and presses Enter means the one with that name, and not to pick none.
@@ -233,6 +240,7 @@ export const Picker = ({
     ...(isLooking ? [] : mine),
     ...hits.filter(({ id }) => !without.includes(id) && (isLooking || !has(id))),
   ];
+  const isNothing = isLooking && isFresh && shown.length === 0;
   const makes = onMake
     ? kinds.filter((name) => {
         const kind = kindOf(all, name);
@@ -258,9 +266,14 @@ export const Picker = ({
 
   // What is typed after Enter or Tab, while that waits for the answer, is for what comes next.
   const box = useRef<HTMLInputElement>(null);
+  const isNew = useRef(true);
   useEffect(() => {
+    const { activeElement: at } = document;
     if (isWaiting && !many) box.current?.blur();
-    else box.current?.focus({ preventScroll: true });
+    // In a form they write in the next field by now, while this one still says that it has found nothing.
+    else if (isNew.current || !isWrittenIn(at))
+      box.current?.focus({ preventScroll: true });
+    isNew.current = false;
   });
   // It is given on once this has closed, since by then the keyboard is where it goes next, such as on the cell below.
   const isPicked = useRef(false);
@@ -284,16 +297,32 @@ export const Picker = ({
       onChange={({ target }) => setWords(target.value)}
       onKeyDown={(event) => {
         const { key } = event;
-        const isTab = key === Key.Tab && !many;
+        const isTab = key === Key.Tab && !many && !stays;
         if (!isTab && key !== Key.Enter) return;
         const way = !isTab ? undefined : event.shiftKey ? 'back' : 'on';
         if (isTab) event.preventDefault();
-        if (!isLooking) return isTab ? onLeave(way) : undefined;
-        if (!isFresh) pickBest(way);
-        // Tab goes on with what was typed, as Enter does.
-        else if (isTab && shown[0]) onPick(shown[0], way);
+        if (isLooking && !isFresh) return pickBest(way);
+        if (!isTab) return;
+        // From words that nothing goes by, it leads to the button that makes one of them.
+        if (isNothing) return makesOne.current?.focus();
+        const marked = store.get(
+          selectedItemIdComponentState.atomFamily({ instanceId: list }),
+        );
+        // It goes on with the line that Enter would take, once somebody has looked for one or gone to one with the arrows.
+        const isMeant =
+          isLooking ||
+          (isFresh &&
+            marked !== ((nobody === undefined && shown[0]?.id) || null));
+        if (!isMeant) return onLeave(way);
+        onPick(
+          marked === 'none'
+            ? null
+            : (shown.find(({ id }) => id === marked) ?? shown[0]),
+          way,
+        );
       }}
       autoFocus
+      data-finds-nothing={isNothing ? '' : undefined}
       role="combobox"
     />,
     <DropdownMenuItemsContainer key="found" hasMaxHeight isMultiSelect={many}>
@@ -356,9 +385,10 @@ export const Picker = ({
     </DropdownMenuItemsContainer>,
     makes.length > 0 && (
       <DropdownMenuItemsContainer key="make" scrollable={false}>
-        {makes.map((kind) => (
+        {makes.map((kind, at) => (
           <ListItemButton
             key={kind}
+            ref={at === 0 ? makesOne : undefined}
             startIcon={<IconPlus />}
             onClick={() => onMake?.(kind, words.trim())}
           >

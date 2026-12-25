@@ -116,7 +116,7 @@ export const Table = () => {
   const picks = usePicks(place);
   const save = useSave();
   const say = useSay();
-  const takeBack = useTakeBack(kind.name);
+  const takeBack = useTakeBack(kind.name, `${place}:${view.id}`);
   const textOf = useCellText();
   const { copyToClipboard } = useCopyToClipboard();
   const sorryFor = useSorry();
@@ -252,8 +252,6 @@ export const Table = () => {
     asked.current = question;
     if (scroller) scroller.scrollTop = 0;
   }, [question, scroller]);
-  // What was done on another list is not taken back from this one.
-  useEffect(() => store.set(doneState, []), [store, name]);
 
   const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
     left.set(name, currentTarget.scrollTop);

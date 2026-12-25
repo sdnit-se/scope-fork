@@ -1,11 +1,19 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 
-const Box = ({ isOpened }: { isOpened?: boolean }) => (
+const Box = ({
+  isOpened,
+  value = '62 500',
+  isOn,
+}: {
+  isOpened?: boolean;
+  value?: string;
+  isOn?: 'once';
+}) => (
   <>
-    <input autoFocus={isOpened} defaultValue="62 500" {...useMarksAll()} />
+    <input autoFocus={isOpened} defaultValue={value} {...useMarksAll(isOn)} />
     <button>Elsewhere</button>
   </>
 );
@@ -43,4 +51,20 @@ it('marks all at a double press, of which the first may have opened it', async (
   render(<Box isOpened />);
   await userEvent.dblClick(box());
   expect(marked()).toBe('62 500');
+});
+
+it('leaves what is marked to the menu of the browser', () => {
+  render(<Box isOpened />);
+  // As a browser does, which user-event does not: it moves the cursor by this button too.
+  fireEvent.mouseDown(box(), { button: 2 });
+  expect(marked()).toBe('62 500');
+});
+
+it('marks a text when it opens, and lets a double press mark one word of it', async () => {
+  render(<Box isOpened value="Kunder Syd" isOn="once" />);
+  expect(marked()).toBe('Kunder Syd');
+  await userEvent.pointer([
+    { target: box(), offset: 8, keys: '[MouseLeft][MouseLeft]' },
+  ]);
+  expect(marked()).toBe('Syd');
 });

@@ -11,6 +11,8 @@ const styles = {
   `,
   nodeWrapper: css`
     & {
+      /* The box counts whole pixels, and Firefox cuts what is a part of one too long: "Na…". */
+      padding-inline-end: 1px;
       pointer-events: none;
       visibility: hidden;
       white-space: pre;

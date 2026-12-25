@@ -15,7 +15,10 @@ pub fn came(bytes: [u8]) -> host.Errand {
         },
         1 => .Woken,
         2 => .Outside(std.slice.to_vec(bytes[at..])),
-        _ => .Back(std.slice.to_vec(bytes[at..])),
+        kind => {
+            let job = std.slice.to_vec(host.next_bytes(bytes, mut at))
+            .Back { job, got: if kind == 3 { .Some(std.slice.to_vec(bytes[at..])) } else { .None } }
+        },
     }
     host.Errand { what, again: if bytes[0] & 8 != 0 { .Some(again) } else { .None } }
 }

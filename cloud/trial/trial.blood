@@ -25,12 +25,17 @@ priv fn answered(errand: host.Errand) -> host.Answer
             page("")
         },
         .Outside { job } => host.Answer { body: outside(std.text.from_utf8_lossy(job)) },
-        .Back { got } => page("back: ${std.text.from_utf8_lossy(got)}"),
+        .Back { job, got } => {
+            let path = std.text.from_utf8_lossy(job).split("/")
+            page("${path[path.len() - 1]}: ${std.text.from_utf8_lossy(got ?? std.bytes.of_str("broke off"))}")
+        },
     }
 }
 
 /// Asks others twice, the second time with what the first said, in plain lines.
-priv fn outside(url: str) -> Vec<u8> needs { host.Web } {
+priv fn outside(url: str) -> Vec<u8> needs { host.Web, std.sys.Clock } {
+    if url.ends_with("/trap") { let _ = [1u64][url.len()] }
+    std.sys.Clock.sleep(std.time.millis(1))
     let first = host.Web.ask(host.Request { method: "GET", url: url.clone(), head: [("x-turn", "1")], body: [], seconds: 5 }) catch { e => return std.bytes.of_str("$e") }
     let second = host.Web.ask(host.Request { method: "POST", url: url.clone(), head: [("x-turn", "2")], body: first.body.clone(), seconds: 5 }) catch { e => return std.bytes.of_str("$e") }
     std.bytes.of_str("${first.status} ${second.status} ${std.text.from_utf8_lossy(second.body)}")
@@ -54,8 +59,8 @@ priv fn tried(what: str, many: u64, head: str, body: Vec<u8>, again: Option<Vec<
         },
         "echo" => host.Answer { status: 201, head: [("x-head", "${head.lines().len()}")], body: body.clone() },
         "values" => {
-            let given = [sql.int(5), sql.real(5.5), sql.text("å\0b"), sql.bytes(b"\x00\xff"), sql.null(), sql.bool(true), sql.int(std.i64.MAX), sql.int(-7)]
-            let back = host.Database.rows("SELECT ?, ?, ?, ?, ?, ?, CAST(? AS TEXT), -?, '?' -- ?\n, typeof(?1), json_array(?1, ?2, ?8), ?1 || '' /* ? */", given)?
+            let given = [sql.int(5), sql.real(5.5), sql.text("å\0b"), sql.bytes(b"\x00\xff"), sql.null(), sql.bool(true), sql.int(std.i64.MAX), sql.int(-7), sql.int(9)]
+            let back = host.Database.rows("SELECT ?, ?, ?, ?, ?, ?, CAST(? AS TEXT), -?, '?' -- ?\n, typeof(?1), json_array(?1, ?2, ?8), ?1 || '', ? /* ? */", given)?
             page("${back.items[0].vals}")
         },
         "refused" => {

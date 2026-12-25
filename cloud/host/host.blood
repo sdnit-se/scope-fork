@@ -37,8 +37,8 @@ pub enum What {
     Woken,
     /// Something is to be done that reaches outside. There is no transaction and no `Database` here, and only here there is a `Web`.
     Outside { job: Vec<u8> },
-    /// It has been done, and this is the body that it answered with.
-    Back { got: Vec<u8> },
+    /// That is over. `got` is the body that it answered with, or nothing when it broke off and nobody knows how far it came.
+    Back { job: Vec<u8>, got: Option<Vec<u8>> },
 }
 
 /// Each errand is one transaction in the database, begun and ended around the program. It ends in one of these ways, and `Goes` when the program breaks off.
@@ -50,7 +50,7 @@ pub enum End {
     /// The same, and it is to be done once more from the beginning, knowing this.
     Again(Vec<u8>),
     /// What it wrote stays, and this has to be done outside before anybody is answered. Others are served meanwhile, and then the program is
-    /// woken with what came `Back`. All that it has to know then has to stand in the job and come back with it.
+    /// woken with what came `Back`. All that it has to know then has to stand in the job.
     Outside(Vec<u8>),
 }
 

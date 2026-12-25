@@ -7,9 +7,11 @@ import program from "scope.wasm"
 const reads = new TextDecoder(), writes = new TextEncoder()
 const NOTHING = -1, REFUSED = -2
 const NULL = 0, WHOLE = 1, REAL = 2, TEXT = 3, BYTES = 4
-const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, KNOWS = 8
+const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, BROKE_OFF = 4, KNOWS = 8
 const STAYS = 0, AGAIN = 2, GOES_OUTSIDE = 3
 const none = new Uint8Array()
+// An instance never gives memory back, so one that has grown beyond this is let go when its errand has ended.
+const LARGE = 32 * 1024 * 1024
 
 // One instance of the program. `sql` is the database it may ask, if any.
 class Program {
@@ -59,7 +61,7 @@ class Program {
         try {
           const got = await fetch(url, { method, headers: lines.map((line) => line.split(/: (.*)/s, 2)), body: given.length > end ? given.subarray(end) : undefined, redirect: "manual", signal: AbortSignal.timeout(look.getUint32(0, true) * 1000) })
           return give(answered(got.status, got.headers, new Uint8Array(await got.arrayBuffer())), to, room)
-        } catch (e) { console.warn(`${method} ${new URL(url).host}: ${e}`); return REFUSED }
+        } catch (e) { return refused(e) }
       }),
       rim_rest: new WebAssembly.Suspending((milliseconds) => scheduler.wait(milliseconds)),
     }
@@ -143,12 +145,15 @@ const errand = (kind, body, knows) => joined(Uint8Array.of(kind | (knows ? KNOWS
 class Undone extends Error {}
 
 export class Company extends DurableObject {
-  // One errand from beginning to end: a transaction, and when it wants something done outside, another one after that.
+  // One errand from beginning to end: a transaction, and when it wants something done outside, that and another transaction.
   async done(kind, body) {
     for (;;) {
-      const answer = this.whole(kind, body), told = answer.subarray(7)
+      const answer = this.whole(kind, body)
       if (answer[0] !== GOES_OUTSIDE) return answer
-      kind = BACK; body = (await new Program().wait(errand(OUTSIDE, told))).subarray(7)
+      const job = answer.subarray(7), other = new Program()
+      let got = none
+      try { got = (await other.wait(errand(OUTSIDE, job))).subarray(7); kind = BACK } catch (e) { broke(e, other); kind = BROKE_OFF }
+      body = joined(job.length, job, got)
     }
   }
 
@@ -164,10 +169,12 @@ export class Company extends DurableObject {
       if (!(e instanceof Undone)) {
         // What broke off left its instance as it stood, so the next errand gets a new one.
         this.scope = undefined
-        console.error(JSON.stringify({ level: "error", msg: "the program broke off", why: `${e}`, trap: trap(scope), stack: e.stack }))
+        broke(e, scope)
         throw e
       }
       return answer[0] === AGAIN ? this.whole(kind, body, answer.subarray(7)) : answer
+    } finally {
+      if (scope.door.memory.buffer.byteLength > LARGE) this.scope = undefined
     }
     if (scope.alarm !== undefined) scope.alarm ? storage.setAlarm(scope.alarm) : storage.deleteAlarm()
     for (const what of scope.tells) for (const window of this.ctx.getWebSockets()) window.send(what)
@@ -191,9 +198,9 @@ export class Company extends DurableObject {
   webSocketClose() {}
 }
 
-function trap({ door }) {
+function broke(e, { door }) {
   const [kind, place, name] = new Uint32Array(door.memory.buffer, door.__blood_last_trap_ptr() >>> 0, 3)
-  return `kind ${kind} in function ${name} at ${place}`
+  console.error(JSON.stringify({ level: "error", msg: "the program broke off", why: `${e}`, trap: `kind ${kind} in function ${name} at ${place}`, stack: e.stack }))
 }
 
 export default { fetch: (request, env) => env.COMPANY.get(env.COMPANY.idFromName("company")).fetch(request) }

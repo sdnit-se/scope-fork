@@ -65,8 +65,10 @@ pub layer Database.Object: host.Database needs { Rim } {
     }
 }
 
-/// Why the database would not do it.
-priv fn refused() -> host.Refused needs { Rim } { host.Refused.of(std.text.from_utf8_lossy(filled(Rim.left().to_u64(), { mut into => Rim.take(mut into) }))) }
+priv fn refused() -> host.Refused needs { Rim } { host.Refused.of(said()) }
+
+/// Why the last answer was `REFUSED`.
+priv fn said() -> str needs { Rim } { std.text.from_utf8_lossy(filled(Rim.left().to_u64(), { mut into => Rim.take(mut into) })) }
 
 /// JavaScript has one kind of number, so a whole one arrives as 5.0, which is seen when it becomes text or JSON. The question makes it whole
 /// again. The plus takes away the type that a CAST has, since a value that is bound has none and is compared differently.
@@ -74,7 +76,7 @@ priv fn marked(text: str, values: [sql.Val]) -> str {
     if !values.any({ one => one is .Int(_) | .Bool(_) }) { return text.clone() }
     let bytes: [u8] = text
     let out: str = ""
-    let (from, at, nr): (u64, u64, u64) = (0, 0, 0)
+    let (from, at, most): (u64, u64, u64) = (0, 0, 0)
     while at < bytes.len() {
         let c = bytes[at]
         if c == '\'' || c == '"' || c == '`' || c == '[' {
@@ -92,7 +94,9 @@ priv fn marked(text: str, values: [sql.Val]) -> str {
                 named = named * 10 + (bytes[end] - '0').to_u64()
                 end += 1
             }
-            nr = if named == 0 { nr + 1 } else { named }
+            // One without a number has the one after the highest so far.
+            let nr = if named == 0 { most + 1 } else { named }
+            most = std.num.max(most, nr)
             if nr <= values.len() && values[nr - 1] is .Int(_) | .Bool(_) {
                 out.push(text[from..at])
                 out.push("(+CAST(")
@@ -172,12 +176,16 @@ pub layer Windows.Object: host.Windows needs { Rim } {
     fn tell(what: str) { Rim.tell(what) }
 }
 
-pub layer Web.Object: host.Web needs { Rim } {
+pub layer Web.Object: host.Web needs { Rim, std.Log } {
     fn ask(request: host.Request) -> host.Response fails { host.Lost } {
         let room: Vec<u8> = Vec.filled(ROOM, 0)
         let length = Rim.web(asked(request), mut room.items.slice_mut(0, ROOM))
-        if length == NOTHING { fail .Before }
-        if length == REFUSED { fail .Unsure }
+        if length == REFUSED {
+            let why = said()
+            std.Log.warn("a server outside gave no whole answer", [.Str("why", why)])
+            // That is what Cloudflare says when it found no such name, no way there or no certificate. All else may have come after the question arrived.
+            fail if why.contains("Network connection failed") || why.contains("Invalid URL") { host.Lost.Before } else { host.Lost.Unsure }
+        }
         let bytes = taken(move room, length.to_u64())
         let (status, head, body) = opened(bytes)
         host.Response { status, head, body: std.slice.to_vec(body) }

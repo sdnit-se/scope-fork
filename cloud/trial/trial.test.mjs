@@ -11,6 +11,7 @@ before(async () => {
   // Another server, which takes its time and says how many it had at once.
   outside = createServer(async (asks, answers) => {
     most = Math.max(most, ++busy)
+    if (asks.url === "/drop") { busy--; return asks.socket.destroy() }
     let body = ""; for await (const one of asks) body += one
     await new Promise((r) => setTimeout(r, 200)); busy--
     answers.end(`${asks.method} ${asks.headers["x-turn"]}${asks.url}<${body}>`)
@@ -24,7 +25,7 @@ test("a request goes in and an answer comes out with status, headers and body", 
   assert.equal(got.status, 201); assert.match(got.headers["x-head"], /^\d+$/); assert.equal(got.text, "å".repeat(100_000))
 })
 test("every kind of value goes to the database and comes back", async () => {
-  assert.equal(await text("/values"), "[Val.Int { 0: 5 }, Val.Real { 0: 5.5 }, Val.Text { 0: å\0b }, Val.Bytes { 0: [0, 255] }, Val.Null, Val.Int { 0: 1 }, Val.Text { 0: 9223372036854775807 }, Val.Int { 0: 7 }, Val.Text { 0: ? }, Val.Text { 0: integer }, Val.Text { 0: [5,5.5,-7] }, Val.Text { 0: 5 }]")
+  assert.equal(await text("/values"), "[Val.Int { 0: 5 }, Val.Real { 0: 5.5 }, Val.Text { 0: å\0b }, Val.Bytes { 0: [0, 255] }, Val.Null, Val.Int { 0: 1 }, Val.Text { 0: 9223372036854775807 }, Val.Int { 0: 7 }, Val.Text { 0: ? }, Val.Text { 0: integer }, Val.Text { 0: [5,5.5,-7] }, Val.Text { 0: 5 }, Val.Int { 0: 9 }]")
 })
 test("a refusal says why, in the words of the database", async () => {
   const all = (await text("/refused")).split("\n")
@@ -42,7 +43,16 @@ test("a program that breaks off leaves nothing behind, and the next one finds a 
 test("two that wait outside do not disturb each other nor anybody else", async () => {
   const two = Promise.all(["/a", "/b"].map((path) => text("/outside", { method: "POST", body: url + path })))
   await new Promise((r) => setTimeout(r, 100)); const since = performance.now(); assert.equal(await text("/echo"), ""); assert.ok(performance.now() - since < 100)
-  assert.deepEqual(await two, ["back: 200 200 POST 2/a<GET 1/a<>>", "back: 200 200 POST 2/b<GET 1/b<>>"]); assert.equal(most, 2)
+  assert.deepEqual(await two, ["a: 200 200 POST 2/a<GET 1/a<>>", "b: 200 200 POST 2/b<GET 1/b<>>"]); assert.equal(most, 2)
+})
+test("a job outside that finds nobody, loses its answer or breaks off comes back and says so", async () => {
+  const back = (body) => text("/outside", { method: "POST", body })
+  assert.equal(await back("http://nowhere.invalid/a"), "a: Lost.Before"); assert.equal(await back(`${url}/drop`), "drop: Lost.Unsure"); assert.equal(await back(`${url}/trap`), "trap: broke off")
+})
+test("an errand that wants more memory than there is breaks off alone, and a large one does not stay large", async () => {
+  assert.equal((await it.ask("/memory/200")).status, 500)
+  const before = it.memory(); for (let i = 0; i < 30; i++) assert.equal(await text("/memory/50"), `${50 * 2 ** 20}`)
+  await new Promise((r) => setTimeout(r, 500)); await text("/echo"); const more = it.memory() - before; assert.ok(more < 120, `${more} MB more`)
 })
 test("ciphers are those of the rest of the world", async () => {
   const seals = createCipheriv("aes-256-gcm", createHash("sha256").update("key").digest(), createHash("sha1").update("nonce").digest().subarray(0, 12)).setAAD(Buffer.from("here"))

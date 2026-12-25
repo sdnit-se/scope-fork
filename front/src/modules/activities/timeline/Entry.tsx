@@ -34,6 +34,8 @@ import { useSorry } from '@/records/useSave';
 import { isEmpty, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
+import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
+import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { where } from '~/areas/measuring/where';
 import { through, word } from '~/areas/word';
 
@@ -375,6 +377,22 @@ export const Entry = ({
   const isWritten =
     did === 'linked' && known?.fields.some((one) => one.name === 'body');
 
+  // An import, a merge or a change to all that was picked in a list is one call for many records, and is taken back whole.
+  const [together, setTogether] = useState(1);
+  const { openDialog } = useDialog();
+  const dialogId = `take-back ${entry.at} ${id} ${did}`;
+  const undo = { call: calls[0], also: calls.slice(1) };
+  const takeBack = () => scope.act('undo', undo);
+  const askFirst = async () => {
+    const { changes } = await scope.act('undo', undo, { preview: true });
+    // A link is no record to whoever reads.
+    const records = changes.filter((one) => one.kind !== 'about');
+    const { size } = new Set([id, ...records.map((one) => one.id)]);
+    if (size === 1) return takeBack();
+    setTogether(size);
+    openDialog(dialogId);
+  };
+
   const said = {
     made: () => passive(t`was created by`),
     trashed: () => passive(t`was deleted by`),
@@ -433,17 +451,23 @@ export const Entry = ({
                 size="sm"
                 variant="ghost"
                 aria-label={t`Take back`}
-                onClick={() =>
-                  void scope
-                    .act('undo', { call: calls[0], also: calls.slice(1) })
-                    .catch((error) => sorry(error))
-                }
+                onClick={() => void askFirst().catch(sorry)}
               >
                 <IconArrowBackUp />
               </IconButton>
             )}
             <When at={entry.at} />
           </StyledWhen>
+          {together > 1 && (
+            <ConfirmationDialog
+              dialogId={dialogId}
+              title={t`Take back for ${together} records?`}
+              subtitle={t`It was done together with changes to other records, and all ${together} go back to what they were.`}
+              confirmButtonText={t`Take back`}
+              confirmButtonColor="accent"
+              onConfirmClick={() => void takeBack().catch(sorry)}
+            />
+          )}
         </StyledSaid>
         {did === 'clicked' && (
           <Links links={fields.map(({ now }) => String(now))} />

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { type Where } from 'scope';
+import { scope, type Where } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { Tests, wholeTest } from '~/areas/dashboards/Tests';
@@ -65,4 +65,40 @@ it('reads from and to the same number as exactly that', async () => {
   expect(screen.getByText('är')).toBeVisible();
   expect(was).toBe('5');
   expect(asked).toEqual({ all: [{ field: 'amount', is: 7 }] });
+});
+
+/** The settings of one test, and what a chart asks after each change. */
+const settings = (test: Where, kinds: Parameters<typeof around>[0]) => {
+  const { World } = around(kinds);
+  const asked: (Where | undefined)[] = [];
+  const Panel = () => {
+    const [now, setNow] = useState<Where | undefined>(test);
+    return <Tests kind="deal" test={now} onTest={(next) => { asked.push(next); setNow(next); }} />;
+  };
+  render(<Panel />, { wrapper: World });
+  return asked;
+};
+
+it('says nothing of a yes or no that nobody has chosen, since the chart does not ask for it', async () => {
+  const asked = settings({ field: 'ours', is: [] }, [kind('deal', [field('name'), field('ours', { type: 'flag' })])]);
+  expect(screen.queryByText('Ja')).toBeNull();
+  await userEvent.click(screen.getByText('Välj'));
+  await userEvent.click(await screen.findByText('Ja'));
+  expect(asked).toEqual([{ all: [{ field: 'ours', is: true }] }]);
+});
+
+it('shows each of several that a test is about, and changes only the one that is pressed', async () => {
+  jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: ['Anna', 'Bo', 'Cia'].map((name) => ({ id: name.toLowerCase(), name })), rests: [] } } as never);
+  jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
+    void ask().then(hear);
+    return () => undefined;
+  }) as never);
+  const asked = settings({ field: 'owner', is: ['anna', 'bo'] }, [
+    kind('deal', [field('name'), field('owner', { type: 'link', links: 'person' })]),
+    kind('person', [field('name')]),
+  ]);
+  expect(await screen.findByText('Anna')).toBeVisible();
+  await userEvent.click(screen.getByText('Bo'));
+  await userEvent.click(await screen.findByText('Cia'));
+  expect(asked).toEqual([{ all: [{ field: 'owner', is: ['anna', 'cia'] }] }]);
 });

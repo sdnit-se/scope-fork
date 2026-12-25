@@ -15,7 +15,7 @@ const menu = (step: string) => /signs in$|folder of the menu$|at \/settings\/pro
 /** `names` leads from the ids that came on the old side to those here, and grows from step to step. */
 export function differs(then: Done, it: Done, names: Map<string, string>, began: [number, number]) {
   const none = !!(then.stuck || it.stuck) || UNKNOWN.some(([page]) => page.test(it.step))
-  return { screen: none ? [] : screens(then.screen, it.screen, menu(it.step), it.step), reloaded: none || it.reloaded === undefined ? undefined : screens(then.screen, it.reloaded, menu(it.step), it.step), stored: stored(then.stored, it.stored, names, began) }
+  return { screen: none ? [] : screens(then.screen, it.screen, menu(it.step), it.step), reloaded: none || it.reloaded === undefined ? undefined : screens(then.screen, it.reloaded, menu(it.step), it.step), stored: stored(then.stored, it.stored, names, began, it.step) }
 }
 
 /** What there is to say about a step: whether it holds, and what does not. */

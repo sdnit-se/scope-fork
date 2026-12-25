@@ -148,6 +148,8 @@ const visits = async (body: object) => {
 /** What the page says once it says the same twice. */
 const look = async (page: Page) => {
   await page.getByRole("region", { name: "Aviseringar" }).getByRole("status").first().waitFor({ state: "hidden", timeout: 15_000 }).catch(() => {})
+  // A column of a board shows its first ten cards, and the rest when somebody asks. The old program drew all of them.
+  for (const more = page.getByRole("button", { name: "Ladda mer", exact: true }).first(); !side.old && (await more.isVisible()); ) await click(page, more)
   // What stands in a frame is on the page for whoever looks.
   const says = async () => timeless((await Promise.all(page.frames().map((one) => one.locator("body").ariaSnapshot().catch(() => "")))).join("\n"), day.began)
   let was = await says()

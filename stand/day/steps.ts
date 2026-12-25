@@ -1,7 +1,7 @@
 // The day: what a seller, a colleague, a recruiter, a marketer and an administrator do, one after another, in the invented company. A step is
 // who does it, what it is, the part of Scope that it leans on, and how. It runs in the old program and in the new one with the same words.
 import type { Page } from "playwright-core"
-import { again, APPLICATION, click, COMPANY, DEAL, field, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
+import { again, APPLICATION, back, click, COMPANY, DEAL, field, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
 
 export type Who = "seller" | "colleague" | "recruiter" | "marketer" | "admin"
 /** `phone` is the same colleague on a telephone, 390 pixels wide, `stranger` is a browser that nobody has signed in to, `later` moves the clock on by so many milliseconds, `visits` is a visitor who fills in the form on the website, `asks` has an operation done as whoever it is, and `world` asks
@@ -93,13 +93,14 @@ export const steps: Step[] = [
     await write(colleague, "Belopp", "777000")
     await says(page, "SEK 777k")
   }],
-  ["seller", "plans a task", "activity", async ({ page }) => {
+  ["seller", "plans a task", "activity", async ({ page, old }) => {
     await menu(page, /^Mina uppgifter( ·|$)/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Skicka offerten till Nora")
     await key(page, "Enter")
     await says(page, "Skicka offerten till Nora")
-    await key(page, "Escape")
+    // What is begun from a list opens on the whole page here, and Back leads to the list.
+    await (old ? key(page, "Escape") : back(page))
   }],
   ["seller", "finishes a task", "activity", async ({ page, old }) => {
     await open(page, "task", TASK, 6)
@@ -127,10 +128,11 @@ export const steps: Step[] = [
     await press(page, "Blockera automatiska utskick")
     await says(page, /automatiska utskick är blockerade|blockerad sedan|Tillåt/)
   }],
-  ["seller", "finds a person by name", "menu", async ({ page }) => {
+  ["seller", "finds a person by name", "menu", async ({ page, old }) => {
     await click(page, page.getByRole("button", { name: "Sök", exact: true }).first())
     await type(page, "Nora Nykund")
     await click(page, page.getByText("Nora Nykund").last())
+    if (!old) await says(page, "Inköpschef")
   }],
   ["seller", "keeps a customer as a favourite", "menu", async ({ page }) => {
     await open(page, "company", COMPANY, 6)
@@ -260,12 +262,13 @@ export const steps: Step[] = [
     await folder(page, "Email", /^(All audiences|Alla målgrupper)/)
     await open(page, "messageList", LIST, 0)
   }],
-  ["marketer", "starts a list", "audience", async ({ page }) => {
+  ["marketer", "starts a list", "audience", async ({ page, old }) => {
     await folder(page, "Email", /^(All audiences|Alla målgrupper)/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Vårens frukostmöte")
     await key(page, "Enter")
     await says(page, "Vårens frukostmöte")
+    if (!old) await back(page)
   }],
   ["marketer", "writes a newsletter", "designer", async ({ page, old }) => {
     await go(page, "/shebang/mail")

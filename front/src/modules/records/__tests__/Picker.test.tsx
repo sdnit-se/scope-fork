@@ -227,13 +227,3 @@ it('leaves the keyboard to whoever writes in the next field when nothing is foun
   expect(screen.getByLabelText('next')).toHaveValue('VD i Umeå');
   expect(onPick).not.toHaveBeenCalled();
 });
-
-it('begins anew once one has been made of what was typed, so that nobody makes it twice', async () => {
-  const { World } = around([kind('company', [field('name')])]);
-  const made = jest.fn();
-  render(<Focused many none={undefined} onMake={made} />, { wrapper: World });
-  await userEvent.type(await screen.findByRole('textbox'), 'Fjordkraft ');
-  await userEvent.click(screen.getByText('Lägg till ny'));
-  expect(made.mock.calls).toEqual([['company', 'Fjordkraft']]);
-  expect(screen.getByRole('textbox')).toHaveValue('');
-});

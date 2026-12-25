@@ -8,6 +8,24 @@ import { around, field, kind } from '@/records/__tests__/cell';
 
 afterEach(() => jest.restoreAllMocks());
 
+it('closes once one has been made of what was typed, so that nobody makes it twice', async () => {
+  jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], rests: [] } } as never);
+  jest.spyOn(scope, 'call').mockResolvedValue({ id: '', changes: [], later: [], answers: [{ hits: [] }, { rows: [] }] });
+  const changed = jest
+    .spyOn(scope, 'change')
+    .mockResolvedValue({ id: '', changes: [], later: [], answer: { touched: 2 } });
+  const { World } = around([kind('company', [field('name')]), kind('about', [field('target')])]);
+  const left = jest.fn();
+  render(<AboutPicker item="n1" focusId="it" onLeave={left} />, { wrapper: World });
+  await userEvent.type(await screen.findByRole('textbox'), 'Fjordkraft');
+  await userEvent.click(await screen.findByText('Lägg till ny'));
+  expect(left).toHaveBeenCalledTimes(1);
+  expect(changed.mock.calls[0][0]).toMatchObject([
+    { kind: 'company', make: true, set: { name: 'Fjordkraft' } },
+    { kind: 'about', make: true, set: { item: 'n1' } },
+  ]);
+});
+
 it('has what somebody links taken back first, and not what they did before it', async () => {
   const asked = jest
     .spyOn(scope, 'act')

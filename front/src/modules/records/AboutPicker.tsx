@@ -65,6 +65,8 @@ export const AboutPicker = ({
         const kind = kindOf(kinds, of);
         const id = v4();
         if (kind === undefined) return;
+        // The list would go on saying that there is none, and whoever pressed once more would have made two.
+        onLeave();
         change(
           [making({ kind: of, id, values: called(kind, name) }), link(id)],
           of,

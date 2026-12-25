@@ -8,6 +8,7 @@ import { draftsState, type Page, pagesState } from '@/records/page/pages';
 import { RecordPage } from '@/records/page/RecordPage';
 import { Trashed } from '@/records/page/Trashed';
 import { useRow } from '@/records/seen';
+import { WorkspaceSurfaceContext } from '@/ui/layout/contexts/WorkspaceSurfaceContext';
 
 const company = kind('company', [
   field('name'),
@@ -121,6 +122,36 @@ it('is arranged as the company has it: fields to the left, and the rest in tabs'
   expect(more).toHaveAttribute('aria-expanded', 'false');
   await userEvent.click(more);
   expect(more).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('shows at once in the panel what a wide page has in a tab of its own, as on a phone', async () => {
+  const { store, World } = around([company]);
+  const text = { type: 'field', field: 'city' };
+  store.set(pagesState, [
+    {
+      ...page,
+      layout: {
+        tabs: [
+          { title: 'Hem', blocks: [{ ...text, only: 'phone' }, { type: 'field', field: 'street' }] },
+          { title: 'Texten', blocks: [{ ...text, only: 'screen' }] },
+        ],
+      },
+    },
+  ]);
+  const row = { id: 'c1', name: 'Nordkraft', city: 'Umeå', street: 'Kajen 1' };
+  render(
+    <World>
+      <WorkspaceSurfaceContext.Provider
+        value={{ type: 'side-panel', instanceId: 'beside', ownsRouteLocation: false }}
+      >
+        <RecordPage kind={company} row={row} />
+      </WorkspaceSurfaceContext.Provider>
+    </World>,
+  );
+
+  expect(await screen.findByText('Kajen 1')).toBeVisible();
+  expect(screen.getByText('Umeå')).toBeVisible();
+  expect(screen.queryByText('Texten')).toBeNull();
 });
 
 it('makes a new record of a table with the link filled in', async () => {

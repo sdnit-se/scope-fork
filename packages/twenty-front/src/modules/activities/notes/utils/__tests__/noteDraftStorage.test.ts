@@ -9,7 +9,7 @@ import {
 
 const scope = {
   workspaceId: 'workspace',
-  workspaceMemberId: 'stefan',
+  workspaceMemberId: 'vera',
   objectNameSingular: 'company',
   recordId: 'polisen',
 };
@@ -19,10 +19,10 @@ describe('noteDraftStorage', () => {
 
   it('keeps a draft per member, workspace and record', () => {
     expect(getNoteDraftStorageKey(scope)).not.toBe(
-      getNoteDraftStorageKey({ ...scope, workspaceMemberId: 'petter' }),
+      getNoteDraftStorageKey({ ...scope, workspaceMemberId: 'oskar' }),
     );
     expect(getNoteDraftStorageKey(scope)).not.toBe(
-      getNoteDraftStorageKey({ ...scope, recordId: 'saab' }),
+      getNoteDraftStorageKey({ ...scope, recordId: 'granit' }),
     );
     expect(getNoteDraftStorageKey(scope)).not.toBe(
       getNoteDraftStorageKey({ ...scope, objectNameSingular: 'person' }),

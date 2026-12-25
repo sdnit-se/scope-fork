@@ -591,12 +591,16 @@ priv fn listening(address: u32, port: u16) -> http.ServerConfig {
     }
 }
 
+/// Whoever has a connection gets a turn. With all threads at work the next ones wait for one, and are not told that Scope is away: a browser asks for
+/// sixty files at once, and an office for all of them.
+priv fn hands() -> http.WorkerConfig { http.WorkerConfig { workers: REQUESTS, offload: http.OffloadOptions { max_in_flight: CONNECTIONS } } }
+
 /// Serves until SIGTERM or SIGINT, then finishes what is in hand.
 priv fn gate(address: u32, port: u16, program: str, revision: str, front: str) needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails { Stopped, std.sys.IoError, http.RouteConflict, http.WorkerLimitExceeded } {
     // What a large answer took goes back at once. Otherwise each thread keeps what it once had.
     let _ = Limits.malloc(M_MMAP_THRESHOLD, 262_144)
     // Every request has a thread of its own to wait on, and `Turns` says which of them go on.
-    let workers = http.WorkerPool.new(http.WorkerConfig { workers: REQUESTS, offload: http.OffloadOptions { max_in_flight: REQUESTS } })?
+    let workers = http.WorkerPool.new(hands())?
     defer workers.release()
     provide { http.SseHub.None, Ears.Open, Gone.Latest, Pulse.Heard, Turns.Fair, Parcels.Kept, Cells.Live(program) } {
         let doors = settled_down()?

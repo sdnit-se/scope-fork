@@ -68,6 +68,8 @@ test "strangers who stop in the middle of a body fill the gate for seconds, whoe
     provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, Ears.Open, http.SseHub.None, http.WorkerLane.None } {
         // They are given some seconds, but not here.
         let config = listening(http.LOOPBACK, 0)
+        // Nobody who has been taken in is sent away for want of a thread.
+        assert hands().offload.max_in_flight == config.max_conns
         assert config.config.read_progress_ms >= 2_000 && config.config.read_progress_ms <= 10_000
         config.config.read_progress_ms = 700
         config.config.linger_ms = 100

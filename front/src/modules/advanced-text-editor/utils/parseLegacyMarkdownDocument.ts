@@ -1,5 +1,5 @@
 import { type Content } from '@tiptap/core';
-import { Marked } from 'marked';
+import { Marked, type Tokens } from 'marked';
 
 /** A name, and attributes that each have a value. */
 const TAG =
@@ -23,7 +23,18 @@ const ours = (text: string) => (isTag(text) ? (false as const) : undefined);
  */
 const markdown = new Marked({
   breaks: true,
-  tokenizer: { html: ours, tag: ours, lheading: () => undefined },
+  tokenizer: {
+    html: ours,
+    tag: ours,
+    lheading(src) {
+      const [, above, line] = this.rules.block.lheading.exec(src) ?? [];
+
+      // The lines above stay together, and three dashes are a line across the text after them. All else is part of the text.
+      return line?.startsWith('---')
+        ? (this.paragraph(above) as unknown as Tokens.Heading)
+        : undefined;
+    },
+  },
 });
 
 export const parseLegacyMarkdownDocument = (

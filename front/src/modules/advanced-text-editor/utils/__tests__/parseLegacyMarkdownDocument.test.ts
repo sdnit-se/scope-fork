@@ -37,17 +37,14 @@ it('opens a note that was typed as plain text with every line and word of it', (
   expect(opened(typed).text).toBe(typed.replace(/<(kim@\S+)>/, '$1'));
 });
 
-it('makes no heading of lines that somebody has drawn a line under', () => {
-  const { html, text } = opened(
-    'Ring Kim\nom båten\n====\nMejla Bo\n---\nHälsningar\n--\nSven\n-',
-  );
-
-  expect(html).not.toMatch(/<h\d/);
-  // Three dashes are a line across the text, as they are after an empty line.
-  expect(text).toBe(
-    'Ring Kim\nom båten\n====\nMejla Bo\n\nHälsningar\n--\nSven\n-',
-  );
-  expect(html.match(/<hr/g)).toHaveLength(1);
+it.each([
+  // Three dashes and more are a line across the text, as they are after an empty line.
+  ['Ring Kim\nom båten\n----\nSven', '<p>Ring Kim<br>om båten</p><hr><p>Sven</p>'],
+  ['Ring Kim\n\n---\n\nSven', '<p>Ring Kim</p><hr><p>Sven</p>'],
+  ['Ring Kim\nom båten\n====\nSven', '<p>Ring Kim<br>om båten<br>====<br>Sven</p>'],
+  ['Hälsningar\n--\nSven', '<p>Hälsningar<br>--<br>Sven</p>'],
+])('makes no heading of lines with a line of dashes under them: %j', (typed, shown) => {
+  expect(opened(typed).html.replace(/ (class|data)[^=]*="[^"]*"/g, '')).toBe(shown);
 });
 
 it('opens what the editor has written as it was, when only its plain text is left', () => {

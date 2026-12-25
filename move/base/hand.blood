@@ -162,7 +162,7 @@ priv struct Touched { changed: Vec<Vec<str>>, erased: Vec<str> }
 /// Gives areas back. What has been written in them since they were handed over, by whomever, is written into the old tables, only the columns
 /// that rest on what was changed, and then the old program may write again. What it has no place for is named, and stays in the history here.
 /// Whoever only wants to `look` hears the same, and then all of it is as before, and nobody has noticed.
-priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs { Old, New, Crypto } fails { Trouble } {
+priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs { Old, New, Crypto, std.Log } fails { Trouble } {
     whole_kinds(r, areas)?
     let (places, whole) = (old_places(), areas_handed()?.all({ one => areas.contains(one) }))
     if look {
@@ -181,6 +181,7 @@ priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs 
         return went?
     }
     if whole { nothing_leaves(areas)? }
+    std.Log.info("shut", [.Str("why", "Nobody can write in what goes back from here on")])
     // From here on nobody writes in them. What is said about how far they had come stays until the old side is done.
     New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
     let waits: Vec<Stay> = []

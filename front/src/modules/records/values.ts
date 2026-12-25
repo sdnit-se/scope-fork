@@ -192,6 +192,10 @@ export const called = (kind: Kind, name: string): Values => {
     : {};
 };
 
+/** Whether it is the text of a note or a task, which has an editor that saves by itself. */
+export const isWrittenApart = (kind: Kind, field: Field) =>
+  (kind.name === 'note' || kind.name === 'task') && field.name === 'body';
+
 /** Whether a field is edited in a list that opens from its cell, and not in a box over it. */
 export const opensList = (field: Field) =>
   (field.type === 'choice' || field.type === 'choices') &&

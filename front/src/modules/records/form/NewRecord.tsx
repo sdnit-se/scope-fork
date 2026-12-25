@@ -28,6 +28,7 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { v4 } from 'uuid';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { useStill } from '@/lists/useStill';
 import { BoxedCell } from '@/records/Cell';
 import {
   type Form,
@@ -43,7 +44,12 @@ import {
   takeTyped,
   wrongInput,
 } from '@/records/form/takeTyped';
-import { isTypedLeft, keepTyped, opensNoBox } from '@/records/keepTyped';
+import {
+  isAwaited,
+  isTypedLeft,
+  keepTyped,
+  opensNoBox,
+} from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { letterOf } from '@/records/letterOf';
 import { askedBy } from '@/records/page/layout';
@@ -216,6 +222,21 @@ const Fields = ({ form, kind, page }: FormProps) => {
       removePageFromSidePanelHistory(page);
     }
   };
+
+  // While a company is looked for, or a box is on its way, nothing has the keyboard that would hear it.
+  const createWaiting = useStill(create);
+  useEffect(() => {
+    const hear = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Enter' || !isAwaited()) return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void createWaiting(event.altKey);
+    };
+    window.addEventListener('keydown', hear, true);
+
+    return () => window.removeEventListener('keydown', hear, true);
+  }, [createWaiting]);
 
   useHotkeysOnFocusedElement({
     keys: CREATE,

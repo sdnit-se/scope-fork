@@ -43,7 +43,7 @@ import { useLayout } from '@/records/page/pages';
 import { seen, useRows } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { useMake } from '@/records/useMake';
-import { DraftContext } from '@/records/useSave';
+import { DraftContext, same } from '@/records/useSave';
 import { isEmpty, type Row, type Values } from '@/records/values';
 import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
@@ -162,12 +162,20 @@ const Fields = ({ form, kind, page }: FormProps) => {
   // It may have been made, and only the answer was lost. Whoever took it back then would write the next record over it.
   const { rows: before } = useRows(
     kind.name,
-    form.left && { fields: [], where: { field: 'id', is: form.left.id } },
+    form.left && {
+      fields: Object.keys(form.left.values),
+      where: { field: 'id', is: form.left.id },
+    },
   );
   const wasMade = before?.[0];
+  // What they wrote after that is not on it, so it can still be had, for another one.
+  const isMore = Object.entries(form.left?.values ?? {}).some(
+    ([name, value]) => wasMade && !same(value, wasMade[name]),
+  );
+  const isDone = wasMade && !isMore;
   const keepForm = useCallback(() => {
-    if (!isMade.current) keep(wasMade ? { ...form, left: undefined } : form);
-  }, [keep, form, wasMade]);
+    if (!isMade.current) keep(isDone ? { ...form, left: undefined } : form);
+  }, [keep, form, isDone]);
   useEffect(keepForm, [keepForm, row]);
   useEffect(() => {
     window.addEventListener('pagehide', keepForm);
@@ -302,15 +310,31 @@ const Fields = ({ form, kind, page }: FormProps) => {
               {wasMade
                 ? t`What you wrote here before has been created, though no answer came.`
                 : t`You wrote something here before that was never created.`}
-              <LightButton
-                onClick={() =>
-                  wasMade
-                    ? open(kind.name, wasMade.id, false, form.staysHere)
-                    : takeLeft(page, form)
-                }
-              >
-                {wasMade ? t`Open it` : t`Get it back`}
-              </LightButton>
+              {isMore && t`What you wrote after that is not saved.`}
+              {wasMade && (
+                <LightButton
+                  onClick={() =>
+                    open(kind.name, wasMade.id, false, form.staysHere)
+                  }
+                >
+                  {t`Open it`}
+                </LightButton>
+              )}
+              {!isDone && (
+                <LightButton
+                  onClick={() =>
+                    takeLeft(page, {
+                      ...form,
+                      ...(wasMade &&
+                        form.left && {
+                          left: { ...form.left, id: form.id, made: [] },
+                        }),
+                    })
+                  }
+                >
+                  {t`Get it back`}
+                </LightButton>
+              )}
             </StyledLeft>
           )}
           {fields.map((field) => (

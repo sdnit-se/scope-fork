@@ -400,7 +400,8 @@ it('does not have the next record written over one that was made while no answer
   cleanup();
 
   const [{ id }] = first[0];
-  const second = serve(200, undefined, [{ id }]);
+  const made = { id, name: 'Åkeriet' };
+  const second = serve(200, undefined, [made]);
   await begin(world);
   expect(await screen.findByText(/fast inget svar kom/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
@@ -469,4 +470,30 @@ it('makes what was added since the first try, and not once more what that one ma
     { kind: 'company', id: 'c1', make: true, set: values },
     { kind: 'deal', id, set: { name: 'Åkeriet', place: 'Umeå', company: 'c1' } },
   ]);
+});
+
+it('still has what somebody wrote after the press that made the record, for another one', async () => {
+  const world = around([deal]);
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  await begin(world, ['name', 'hours']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  await userEvent.click(screen.getByLabelText('hours'));
+  await userEvent.type(await screen.findByRole('textbox'), '40{Enter}');
+  cleanup();
+
+  const [{ id }] = first[0];
+  const made = { id, name: 'Åkeriet', hours: null };
+  const second = serve(200, undefined, [made]);
+  await begin(world, ['name', 'hours']);
+  expect(await screen.findByText(/efter det är inte sparat/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Öppna' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second[0]).toMatchObject([
+    { make: true, set: { name: 'Åkeriet', hours: 40 } },
+  ]);
+  expect(second[0][0].id).not.toBe(id);
 });

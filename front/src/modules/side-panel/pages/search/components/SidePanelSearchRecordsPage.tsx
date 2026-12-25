@@ -1,6 +1,7 @@
 import { Face } from '@/file/components/Face';
 import { useCloseCommandMenu } from '@/command-menu-item/hooks/useCloseCommandMenu';
 import { CommandMenuItem } from '@/command-menu/components/CommandMenuItem';
+import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { SidePanelGroup } from '@/side-panel/components/SidePanelGroup';
 import { SidePanelList } from '@/side-panel/components/SidePanelList';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
@@ -15,12 +16,15 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { useAtomValue } from 'jotai';
 import { word } from '~/areas/word';
 import { useSidePanelSearchRecordPreviewItem } from '@/side-panel/pages/search/hooks/useSidePanelSearchRecordPreviewItem';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
 import { useIsMobile } from 'twenty-ui/utilities';
 import { css } from '@linaria/core';
 import { useLingui } from '@lingui/react/macro';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { type Hit } from 'scope';
+import { Key } from 'ts-key-enum';
 import { AppPath, CoreObjectNameSingular } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
@@ -34,10 +38,23 @@ const previewTooltipClass = css`
   padding: 0;
 `;
 
+/** Hears Enter while there is no line that does. */
+const EnterAhead = ({ onEnter }: { onEnter: () => void }) => {
+  useHotkeysOnFocusedElement({
+    keys: Key.Enter,
+    callback: onEnter,
+    focusId: SIDE_PANEL_FOCUS_ID,
+    dependencies: [onEnter],
+  });
+
+  return null;
+};
+
 export const SidePanelSearchRecordsPage = () => {
   const { t } = useLingui();
+  const words = useAtomStateValue(sidePanelSearchState);
   const { hits, isLooking, sorry } = useSearch(
-    useAtomStateValue(sidePanelSearchState),
+    words,
     useAtomStateValue(sidePanelSearchObjectFilterState),
   );
   const kinds = useAtomValue(kindsState);
@@ -52,10 +69,39 @@ export const SidePanelSearchRecordsPage = () => {
 
   const previewedItem = useSidePanelSearchRecordPreviewItem(hits);
 
+  const open = ({ id, kind }: Hit) => {
+    if (kind === 'task' || kind === 'note') {
+      openRecordInSidePanel({
+        recordId: id,
+        objectNameSingular: kind as CoreObjectNameSingular,
+      });
+    } else {
+      closeCommandMenu();
+      navigate(
+        getAppPath(AppPath.RecordShowPage, {
+          objectNameSingular: kind,
+          objectRecordId: id,
+        }),
+      );
+    }
+  };
+
+  // What stands there until the answer comes is for other words. Whoever has typed a name and pressed Enter by then means the first of those that
+  // it finds.
+  const [entered, setEntered] = useState<string>();
+  useEffect(() => {
+    if (entered === undefined || (entered === words && isLooking)) return;
+    setEntered(undefined);
+    if (entered === words && hits[0]) open(hits[0]);
+  });
+
   const shouldDisplayPreview = !isMobile && isDefined(previewedItem);
 
   return (
     <>
+      {isLooking && hits.length === 0 && (
+        <EnterAhead onEnter={() => setEntered(words)} />
+      )}
       <SidePanelList
         selectableItemIds={selectableItemIds}
         loading={isLooking && hits.length === 0}
@@ -65,30 +111,15 @@ export const SidePanelSearchRecordsPage = () => {
         {hits.length > 0 && (
           <SidePanelGroup heading={t`Results`}>
             {hits.map((item) => {
-              const opensHere = item.kind === 'task' || item.kind === 'note';
-
-              const handleClick = () => {
-                if (opensHere) {
-                  openRecordInSidePanel({
-                    recordId: item.id,
-                    objectNameSingular: item.kind as CoreObjectNameSingular,
-                  });
-                } else {
-                  closeCommandMenu();
-                  navigate(
-                    getAppPath(AppPath.RecordShowPage, {
-                      objectNameSingular: item.kind,
-                      objectRecordId: item.id,
-                    }),
-                  );
-                }
-              };
+              const handleClick = () => open(item);
 
               return (
                 <SelectableListItem
                   key={item.id}
                   itemId={item.id}
-                  onEnter={handleClick}
+                  onEnter={() =>
+                    isLooking ? setEntered(words) : handleClick()
+                  }
                 >
                   <div
                     ref={

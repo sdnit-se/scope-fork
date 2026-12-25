@@ -50,8 +50,8 @@ const nextBox = async (): Promise<Box | undefined> => {
 
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
- * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens. `begun` is what
- * was typed to open it.
+ * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens, and so does a
+ * press or Escape: what opens after that is something else. `begun` is what was typed to open it.
  */
 export const keepTyped = (begun = '') => {
   /** Letters, and the names of keys between them. */
@@ -62,7 +62,12 @@ export const keepTyped = (begun = '') => {
   const end = () => {
     window.removeEventListener('keydown', hear, true);
     window.removeEventListener('focusin', give, true);
+    window.removeEventListener('pointerdown', drop, true);
     clearTimeout(wait);
+  };
+  const drop = () => {
+    typed.length = 0;
+    end();
   };
   const hear = (event: KeyboardEvent) => {
     if (event === ours) return;
@@ -73,6 +78,7 @@ export const keepTyped = (begun = '') => {
       event.key.toLowerCase() === 'a';
     if (!isMark && (event.ctrlKey || event.metaKey || event.altKey)) return;
     const key = isMark ? MARK : event.key;
+    if (key === 'Escape') return drop();
     if (key === 'Backspace') typed.pop();
     else if (key.length === 1 || isMark || (KEYS.includes(key) && typed.length > 0))
       typed.push(key);
@@ -125,6 +131,7 @@ export const keepTyped = (begun = '') => {
   const wait = setTimeout(end, WAITS);
   window.addEventListener('keydown', hear, true);
   window.addEventListener('focusin', give, true);
+  window.addEventListener('pointerdown', drop, true);
 
   return end;
 };

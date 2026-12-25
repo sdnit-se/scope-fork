@@ -275,7 +275,7 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
         JOIN thread t ON t.id = x.thread WHERE t.mailbox = $mailbox ORDER BY x.came DESC LIMIT 1
         """)?
     // A page that shows a list reads the texts of all in it, so none may be as long as somebody likes.
-    let (body, quoted) = cut(mail.text[..mail.text.floor_char_boundary(std.num.min(scope.mail.LONGEST_KEPT, mail.text.len()))].clone())
+    let (body, quoted) = cut(mail.text[..mail.text.floor_char_boundary(std.num.min(scope.mail.LONGEST_KEPT, mail.text.len()))].clone(), mail.subject)
     if mail.text.len() > scope.mail.LONGEST_KEPT { body.push("\n\n[Cut after ${scope.mail.LONGEST_KEPT} characters. All of it is in the original.]") }
     let much: Option<Much> = scope.known_one(sql"""
         SELECT coalesce(sum(f.size) > $MOST_IN_A_DAY OR sum(f.size) FILTER (WHERE m.answer_to = ${address_of(to)}) > $MOST_FROM_ONE, false) AS much FROM file f JOIN message m ON m.id = f."on" WHERE f.made_at > now() - interval '1 day'

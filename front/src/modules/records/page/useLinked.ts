@@ -1,12 +1,19 @@
+import { useStore } from 'jotai';
 import { type Field, type Kind, type Linked, scope, type Where } from 'scope';
 import { v4 } from 'uuid';
 
 import { fieldOf, useKind } from '@/records/kinds';
 import { comesFrom } from '@/records/page/linked';
 import { type Picked } from '@/records/Picker';
-import { useRows } from '@/records/seen';
+import { see, useRows } from '@/records/seen';
 import { type Made, making, useSave, useSorry } from '@/records/useSave';
-import { called, mayEdit, nameOf, type Row } from '@/records/values';
+import {
+  askedFor,
+  called,
+  mayEdit,
+  nameOf,
+  type Row,
+} from '@/records/values';
 
 /** So many are read at once. A longer list is looked through where the records themselves are listed. */
 const MOST = 500;
@@ -20,6 +27,7 @@ export const useLinked = (kind: Kind, field: Field, row: Row) => {
   const of = useKind(name);
   const middle = useKind(between?.kind);
   const by = fieldOf(of, link ?? '');
+  const store = useStore();
   const save = useSave();
   const sorry = useSorry();
   const here: Linked = { id: row.id, name: nameOf(kind, row) };
@@ -52,8 +60,25 @@ export const useLinked = (kind: Kind, field: Field, row: Row) => {
       values: between && { [between.here]: row.id, [between.there]: id },
     });
 
+  /** Whom a record is linked to now, when that is another one than this. It can have only one, so this would take it away from them. */
+  const takenFrom = async ({ id }: Picked): Promise<Linked | undefined> => {
+    if (between || !of || !by) return undefined;
+    const { answer } = await scope.act('find', {
+      kind: name,
+      fields: askedFor(of, [by.name]),
+      where: { field: 'id', is: id },
+    });
+    const rows = answer.rows as Row[];
+    // So that the server hears what stood there, and refuses when it is no longer so.
+    see(store, name, rows);
+    const now = rows[0]?.[by.name] as Linked | null | undefined;
+
+    return now && now.id !== row.id ? now : undefined;
+  };
+
   return {
     of,
+    takenFrom,
     /** The link of theirs that leads here, if it is they that have it. */
     by,
     here,

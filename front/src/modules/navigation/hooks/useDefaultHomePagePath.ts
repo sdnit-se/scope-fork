@@ -9,6 +9,7 @@ import { useIsMobile } from 'twenty-ui/utilities';
 
 import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
 import { shownAs } from '@/navigation-menu-item/display/shown';
+import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { isInner, kindsState } from '@/records/kinds';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { viewsState } from '@/views/states/viewsState';
@@ -18,6 +19,7 @@ export const useDefaultHomePagePath = () => {
   const isMobile = useIsMobile();
   const kinds = useAtomValue(kindsState).filter(({ name }) => !isInner(name));
   const views = useAtomStateValue(viewsState);
+  const last = useAtomStateValue(lastVisitedViewPerObjectMetadataItemState);
   const { inOrder } = useNavigationMenuItems('workspace');
 
   // Their own profile is the one page that somebody always has.
@@ -32,7 +34,7 @@ export const useDefaultHomePagePath = () => {
       position: 0,
       kind: name,
     })),
-  ].flatMap((item) => shownAs(item, { kinds, views })?.to || []);
+  ].flatMap((item) => shownAs(item, { kinds, views, last })?.to || []);
 
   return { defaultHomePagePath: ways[0] };
 };

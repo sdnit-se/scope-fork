@@ -246,6 +246,14 @@ it('does with a submission what is asked, seen as it was', async () => {
   expect(at()).toBe('/forms/s1');
 });
 
+it('names nobody as the one who answers when that is somebody who has left', async () => {
+  const there = world();
+  there.task = [{ id: 't1', owner: { id: 'm9', name: 'Gunnar Gone' } }];
+  await show(there);
+  expect(await article().findByText('Follow-up owner · Gunnar Gone')).toBeVisible();
+  expect(article().getByLabelText('Assign')).toHaveValue('');
+});
+
 it('goes on showing the first that somebody reads when a newer one comes', async () => {
   const user = userEvent.setup();
   const there = world();
@@ -346,6 +354,34 @@ it('asks who it is when nobody or several fit', async () => {
   expect(done).toEqual([
     ['submission', 's1', { person: 'p1' }, { person: null }],
   ]);
+});
+
+it('makes a contact without the phone number when what was written there is none', async () => {
+  const user = userEvent.setup();
+  const there = world();
+  there.submission = [{ ...item, person: null, phone: 'after 4 pm' }];
+  there.person = [];
+  await show(there);
+  const change = jest
+    .spyOn(scope, 'change')
+    .mockRejectedValueOnce(
+      new Refused({
+        code: 'invalid',
+        field: 'phone',
+        sentence: 'That is no phone number.',
+      }),
+    )
+    .mockResolvedValue({} as never);
+  await user.click(
+    await article().findByRole('button', { name: 'Make a contact' }),
+  );
+  expect(
+    change.mock.calls.map(([[{ set }]]) => set as Record<string, unknown>),
+  ).toEqual([
+    expect.objectContaining({ phone: 'after 4 pm' }),
+    expect.objectContaining({ phone: null, email: 'signe@example.org' }),
+  ]);
+  expect(article().queryByRole('alert')).toBeNull();
 });
 
 it('looks among forms, events, states and words', async () => {

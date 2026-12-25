@@ -136,7 +136,7 @@ export const MergeWith = () => {
       {likely.length > 0 && <Label>{t`Seem to be the same`}</Label>}
       {likely.map(({ id, name, why }) => (
         <button key={id} type="button" onClick={() => pick(id)} style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer', display: 'flex', font: 'inherit', gap: 8, padding: '6px 0' }}>
-          <b>{name}</b>
+          <b>{name || t`Untitled`}</b>
           <span style={{ color: 'var(--t-font-color-tertiary)' }}>{why.map((one) => word(fieldOf(kind, one)?.words ?? one)).join(', ')}</span>
         </button>
       ))}

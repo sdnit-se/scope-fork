@@ -94,7 +94,7 @@
   "{0, plural, one {They get mailings again.} other {# people get mailings again.}}": "{0, plural, one {Personen får utskick igen.} other {# personer får utskick igen.}}",
   "{0, plural, one {They get no more mailings.} other {# people get no more mailings.}}": "{0, plural, one {Personen får inga fler utskick.} other {# personer får inga fler utskick.}}",
   "{0, plural, one {# person is picked.} other {# people are picked.}}": "{0, plural, one {# person är vald.} other {# personer är valda.}}",
-  "{0, plural, =0 {All of them were on the list already.} one {Put # person on the list.} other {Put # people on the list.}}": "{0, plural, =0 {Alla fanns redan på listan.} one {# person är nu med på listan.} other {# personer är nu med på listan.}}",
+  "{count, plural, =0 {All of them were on the list already.} one {Put # person on the list.} other {Put # people on the list.}}": "{count, plural, =0 {Alla fanns redan på listan.} one {# person är nu med på listan.} other {# personer är nu med på listan.}}",
   "That mailing list is gone, or closed to you.": "Utskickslistan är borttagen, eller stängd för dig.",
   "The list follows a view that is gone, or closed to you.": "Listan följer en vy som är borttagen, eller stängd för dig.",
   "The list follows a view that does not show people.": "Listan följer en vy som inte visar personer.",

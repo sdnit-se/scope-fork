@@ -16,8 +16,10 @@ const putIn = (target: Box, typed: string) => {
     'value',
   )?.set?.call(target, text);
   target.dispatchEvent(new Event('input', { bubbles: true }));
+  // An amount is put in threes as it comes, and is longer then than what was typed.
+  const end = target.value.length;
   if (target instanceof HTMLTextAreaElement || target.type === 'text')
-    target.setSelectionRange(text.length, text.length);
+    target.setSelectionRange(end, end);
 };
 
 type Box = HTMLInputElement | HTMLTextAreaElement;

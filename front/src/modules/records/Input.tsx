@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useLayoutEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
@@ -450,20 +450,6 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   );
 };
 
-const Prose = (props: InputProps) => {
-  const { kind, field, typed } = props;
-  const isApart = isWrittenApart(kind, field);
-  const [begun] = useState(typed);
-  // Its editor and what stands in it are fetched first, and whoever writes does not wait for them.
-  useEffect(() => (isApart ? keepTyped(begun) : undefined), [isApart, begun]);
-
-  return (
-    <Suspense>
-      <ProseInput {...props} />
-    </Suspense>
-  );
-};
-
 const Secret = ({ field }: InputProps) => (
   <FieldInputContainer>
     <TextInput
@@ -477,11 +463,8 @@ const Secret = ({ field }: InputProps) => (
   </FieldInputContainer>
 );
 
-/**
- * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
- * leaves it, and what it gives that is `Values`: the fields to save.
- */
-export const Input = (props: InputProps) => {
+/** What each sort of field is edited in. */
+const InputOf = (props: InputProps) => {
   const { field } = props;
 
   if (wayOf(field) !== undefined) return <Several {...props} />;
@@ -519,12 +502,30 @@ export const Input = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return <Prose {...props} />;
+      return <ProseInput {...props} />;
     case 'data':
-      return (
-        <Suspense>
-          <DataInput {...props} />
-        </Suspense>
-      );
+      return <DataInput {...props} />;
   }
+};
+
+/**
+ * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
+ * leaves it, and what it gives that is `Values`: the fields to save.
+ */
+export const Input = (props: InputProps) => {
+  const { kind, field, typed } = props;
+  const [begun] = useState(isWrittenApart(kind, field) ? typed : undefined);
+  const isTyped =
+    !['flag', 'data'].includes(field.type) && wayOf(field) === undefined;
+  // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
+  useLayoutEffect(
+    () => (isTyped ? keepTyped(begun) : undefined),
+    [isTyped, begun],
+  );
+
+  return (
+    <Suspense>
+      <InputOf {...props} />
+    </Suspense>
+  );
 };

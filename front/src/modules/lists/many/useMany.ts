@@ -6,6 +6,7 @@ import { type Change, scope } from 'scope';
 import { see } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
 import { type Row, type Values } from '@/records/values';
+import { partsOf } from '@/lists/many/parts';
 import { type Target } from '@/lists/many/target';
 import { picksIn } from '@/lists/useList';
 import { both } from '@/lists/view';
@@ -13,7 +14,7 @@ import { useSay } from '@/lists/useSay';
 
 const goneWords = (count: number) => plural(count, { one: '# record permanently deleted', other: '# records permanently deleted' });
 
-/** Has something done to many records in one go, says how many there were, and offers to take it back. */
+/** Has something done to many records, says how many there were, and offers to take it back. */
 export const useMany = () => {
   const store = useStore();
   const say = useSay();
@@ -21,28 +22,41 @@ export const useMany = () => {
 
   const change = useCallback(
     async (target: Target, how: Pick<Change, 'set' | 'trash'>, words: (count: number) => string) => {
-      const { kind, ids, where, place } = target;
+      const { kind, ids, place } = target;
+      const calls: string[] = [];
+      let [touched, failed]: [number, unknown] = [0, undefined];
       try {
-        // All that fit in one go, also when they are thousands. Those that a colleague has thrown away or brought back meanwhile are not counted.
+        const parts = await partsOf(target);
+        const part_of = parts.length > 1 ? crypto.randomUUID() : undefined;
+        const { count } = target;
+        if (parts.length > 4) say(plural(count, { one: 'Working on # record', other: 'Working on # records' }));
+        // Those that a colleague has thrown away or brought back meanwhile are not counted.
         const there = how.trash !== undefined && { field: 'trashed_at', empty: how.trash };
-        const { id: call, answer } = await scope.change([{ kind, where: both(ids ? { field: 'id', is: ids } : where, there), ...how }]);
+        for (const where of parts) {
+          const { id, answer } = await scope.change([{ kind, where: both(where, there), ...how }], { ...(part_of && { part_of }) });
+          calls.unshift(id);
+          touched += answer.touched;
+        }
+      } catch (error) {
+        failed = error;
+      }
+      if (calls.length > 0) {
         if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? new Date().toISOString() : null })));
-        store.set(doneState, (was) => [...was, call]);
+        store.set(doneState, (was) => [...was, calls]);
         if (place) store.set(picksIn(place), { all: false, ids: [] });
-        say(words(answer.touched), async () => {
-          store.set(doneState, (was) => was.filter((one) => one !== call));
+        say(words(touched), async () => {
+          store.set(doneState, (was) => was.filter((one) => one !== calls));
           try {
-            await scope.act('undo', { call });
+            // The last first, as when somebody had done them one by one.
+            for (const call of calls) await scope.act('undo', { call });
             if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? null : new Date().toISOString() })));
           } catch (error) {
             sorry(error, kind);
           }
         });
-        return true;
-      } catch (error) {
-        sorry(error, kind);
-        return false;
       }
+      if (failed !== undefined) sorry(failed, kind);
+      return failed === undefined;
     },
     [say, sorry, store],
   );

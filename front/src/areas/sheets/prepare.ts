@@ -208,10 +208,11 @@ export const matched = async (
     used.some((place) => idOf(place) === name),
   );
   const names = fields.map(({ name }) => name);
-  // What a row adds to has to be known, and the currency that an amount is in.
+  // What a row adds to has to be known, and the currency that an amount is in. Who it is, is shown.
   const beside = used
     .filter(({ field, by }) => !by && field.type !== 'id')
-    .map(({ field }) => field.name);
+    .map(({ field }) => field.name)
+    .concat(kind.label);
 
   const there = new Map(
     await Promise.all(

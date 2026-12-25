@@ -249,6 +249,7 @@ describe('a person who has several addresses', () => {
   } as Kind;
   const kim = {
     id: 'kim',
+    name: 'Kim Lind',
     email: 'kim@fjell.example',
     more_emails: ['kim.lund@fjell.example', 'info@fjell.example'],
   };
@@ -265,22 +266,32 @@ describe('a person who has several addresses', () => {
       {
         where: { field, is },
         trashed,
-      }: { where: { field: string; is: unknown[] }; trashed: boolean },
+        fields,
+      }: {
+        where: { field: string; is: unknown[] };
+        trashed: boolean;
+        fields: string[];
+      },
     ) => ({
       answer: {
-        rows: people.filter(
-          (row) =>
-            !trashed && [row[field]].flat().some((one) => is.includes(one)),
-        ),
+        rows: people
+          .filter(
+            (row) =>
+              !trashed && [row[field]].flat().some((one) => is.includes(one)),
+          )
+          .map((row) =>
+            Object.fromEntries(['id', ...fields].map((one) => [one, row[one]])),
+          ),
       },
     })) as never);
   });
   afterEach(() => jest.restoreAllMocks());
 
-  /** What becomes of these rows, each an address and a title. */
-  const brought = async (kind: Kind, ...rows: string[][]) => {
+  /** These rows as the page shows them before they are saved, and what becomes of them. */
+  const lookedAt = (kind: Kind, ...rows: string[][]) => {
     const there = placesIn(kind, [person, deal]);
-    const lines = await matched(
+
+    return matched(
       kind,
       there,
       readRows({ headings: [], rows }, there, {}, { word: String }),
@@ -295,9 +306,12 @@ describe('a person who has several addresses', () => {
       String,
       new Map(),
     );
-
-    return lines.map((line) => line.why ?? changeOf(kind, there, line, false));
   };
+  const brought = async (kind: Kind, ...rows: string[][]) =>
+    (await lookedAt(kind, ...rows)).map(
+      (line) =>
+        line.why ?? changeOf(kind, placesIn(kind, [person, deal]), line, false),
+    );
 
   it('is found by each of them, and keeps the first', async () => {
     expect(
@@ -319,6 +333,11 @@ describe('a person who has several addresses', () => {
         set: { title: 'CFO', email: 'new@fjell.example' },
       }),
     ]);
+  });
+
+  it('is named, so that somebody sees whom the row would change', async () => {
+    const [{ is }] = await lookedAt(person, ['CEO', 'kim.lund@fjell.example']);
+    expect(is?.row.name).toBe('Kim Lind');
   });
 
   it('is not guessed at by an address that somebody else has too', async () => {

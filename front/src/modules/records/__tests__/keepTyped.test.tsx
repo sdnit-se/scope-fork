@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { keepTyped } from '@/records/keepTyped';
+import { oncePressed } from '@/records/oncePressed';
 
 const New = ({ takes }: { takes: Promise<void> }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -44,6 +45,20 @@ it('puts what was typed while something new opened where its name is written', a
   await userEvent.keyboard('g kunden');
   expect(screen.getByText('Ring kunden')).toBeVisible();
   document.removeEventListener('keydown', shortcut);
+});
+
+it('keeps it after a double click too', async () => {
+  let opens = () => {};
+  const work = async () => {
+    keepTyped();
+    await new Promise<void>((go) => (opens = go));
+    render(<input autoFocus />);
+  };
+  render(<button onClick={() => void oncePressed(work)}>New</button>);
+  await userEvent.dblClick(screen.getByText('New'));
+  await userEvent.keyboard('Kim');
+  opens();
+  expect(await screen.findByRole('textbox')).toHaveValue('Kim');
 });
 
 it.each([

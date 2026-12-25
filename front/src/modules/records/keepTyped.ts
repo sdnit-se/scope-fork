@@ -80,7 +80,7 @@ export const keepTyped = (begun = '') => {
     window.removeEventListener('keydown', hear, true);
     window.removeEventListener('paste', hearPaste, true);
     window.removeEventListener('focusin', give, true);
-    window.removeEventListener('pointerdown', drop, true);
+    window.removeEventListener('mousedown', hearPress, true);
     clearTimeout(wait);
     const left = typed.splice(0);
     if (isGoneOn) void typeAgain(left);
@@ -88,6 +88,10 @@ export const keepTyped = (begun = '') => {
   const drop = () => {
     typed.length = 0;
     end();
+  };
+  /** The second press of a double click is still the one on "New". */
+  const hearPress = ({ detail }: MouseEvent) => {
+    if (detail < 2) drop();
   };
   const hear = (event: KeyboardEvent) => {
     if (event === ours) return;
@@ -154,7 +158,7 @@ export const keepTyped = (begun = '') => {
   window.addEventListener('keydown', hear, true);
   window.addEventListener('paste', hearPaste, true);
   window.addEventListener('focusin', give, true);
-  window.addEventListener('pointerdown', drop, true);
+  window.addEventListener('mousedown', hearPress, true);
 
   return end;
 };

@@ -1,4 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SidePanelPages } from 'twenty-shared/types';
 import { IconSearch } from 'twenty-ui/icon';
 
@@ -34,4 +35,14 @@ it('opens the panel, lays a page on those that are there, or begins again', () =
 
   act(() => void go({ ...page('three'), resetNavigationStack: true }));
   expect(stack()).toEqual(['three']);
+});
+
+it('keeps what is looked for from the first letter on, also before the panel has come', async () => {
+  const { result } = renderHook(useNavigateSidePanel, { wrapper: Around });
+  act(() => void result.current.navigateSidePanel(page('four')));
+  await userEvent.keyboard('Ber');
+  render(<input autoFocus />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Ber'));
+  await userEvent.keyboard('it');
+  expect(screen.getByRole('textbox')).toHaveValue('Berit');
 });

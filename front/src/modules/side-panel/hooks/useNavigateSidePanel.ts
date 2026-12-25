@@ -1,3 +1,5 @@
+import { keepTyped } from '@/records/keepTyped';
+import { COMMAND_MENU_SIDE_PANEL_PAGES } from '@/side-panel/constants/CommandMenuSidePanelPages';
 import { SIDE_PANEL_COMPONENT_INSTANCE_ID } from '@/side-panel/constants/SidePanelComponentInstanceId';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useSidePanelCloseAnimationCompleteCleanup } from '@/side-panel/hooks/useSidePanelCloseAnimationCompleteCleanup';
@@ -80,6 +82,10 @@ export const useNavigateSidePanel = () => {
         pageId: computedPageId,
       } satisfies SidePanelNavigationStackItem;
 
+      // The words that somebody looks for come at once, and the box for them with the panel.
+      if (COMMAND_MENU_SIDE_PANEL_PAGES.includes(navigationTarget.page)) {
+        keepTyped();
+      }
       openSidePanel();
 
       if (focusTitleInput) {

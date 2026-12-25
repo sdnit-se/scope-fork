@@ -15,12 +15,15 @@ type NavigationMenuItemFolderContentProps = {
   folderId: string;
   folderName: string;
   navigationMenuItems: NavigationMenuItem[];
+  /** Whether it is their own. What stands in a folder of everybody's menu is nobody's to take away with one press. */
+  isOwn: boolean;
 };
 
 export const NavigationMenuItemFolderContent = ({
   folderName,
   folderId,
   navigationMenuItems,
+  isOwn,
 }: NavigationMenuItemFolderContentProps) => {
   const shown = useShown();
   const changeMenu = useChangeMenu();
@@ -50,16 +53,18 @@ export const NavigationMenuItemFolderContent = ({
                 />
               )}
               rightOptions={
-                <LightIconButton
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void changeMenu({ gone: [navigationMenuItem.id] });
-                  }}
-                  emphasis="subtle"
-                  aria-label={t`Remove from favorites`}
-                >
-                  <IconHeartOff />
-                </LightIconButton>
+                isOwn && (
+                  <LightIconButton
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void changeMenu({ gone: [navigationMenuItem.id] });
+                    }}
+                    emphasis="subtle"
+                    aria-label={t`Remove from favorites`}
+                  >
+                    <IconHeartOff />
+                  </LightIconButton>
+                )
               }
               triggerEvent="CLICK"
               to={line.to}

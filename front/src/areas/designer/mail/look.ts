@@ -20,6 +20,15 @@ export function colourName(value: Colour | null | undefined, brand: Brand): stri
 
 const isFont = (choice: string): choice is FontId => choice in FONTS;
 
+/** The colour that somebody typed or pasted the code of, with or without its #, or nothing when it is none. */
+export function colourIn(text: string): string | undefined {
+  const code = text.trim().toLowerCase().replace(/^#/, '');
+
+  if (/^[0-9a-f]{3}$/.test(code)) return `#${code.replace(/./g, '$&$&')}`;
+
+  return /^[0-9a-f]{6}$/.test(code) ? `#${code}` : undefined;
+}
+
 export const fontOf = (choice: string, brand: Brand) => FONTS[choice === '@head' ? brand.headFont : choice === '@text' ? brand.textFont : isFont(choice) ? choice : brand.textFont];
 
 const channels = (hex: string): number[] => {

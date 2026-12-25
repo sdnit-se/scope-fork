@@ -133,11 +133,17 @@ it('has Swedish for every reason that the server refuses something for', () => {
         ),
     )
     .map(read)
-    .flatMap((source) =>
-      [...source.matchAll(/Refusal\.(?:new|on)\([^"\n]*?(?:"\w+", )?"/g)].map(
-        (found) => written(source, found.index + found[0].length - 1),
+    .flatMap((source) => [
+      ...[
+        ...source.matchAll(
+          /(?:Refusal\.(?:new|on)|goes_by|only_ones_own)\([^"\n]*?(?:"[\w.]+", )*(?:\w+, )?"/g,
+        ),
+      ].map((found) => written(source, found.index + found[0].length - 1)),
+      // What two records may not share says so itself.
+      ...[...source.matchAll(/COMMENT ON (?:INDEX|CONSTRAINT)[^']* IS '([^']+)'/g)].map(
+        ([, text]) => text,
       ),
-    )
+    ])
     .filter((text) => /[a-z]{2}.*[.!?]$/.test(text) && !FOR_PROGRAMS.test(text));
 
   expect(reasons.length).toBeGreaterThan(200);

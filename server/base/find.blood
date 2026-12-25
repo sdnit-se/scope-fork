@@ -356,6 +356,8 @@ priv fn looked_for(fits: Where) -> Vec<str> {
 }
 
 priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+    // An amount without its currency is that many of any.
+    if field.holds is .Money && value is .Number { .. } { return sql"(${field.at()}).amount = ${bound(by, field, value)?}::numeric" }
     if field.holds is .Links {
         let one = Field { holds: .Link, ..field.clone() }
         let ids: Vec<str> = []

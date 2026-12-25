@@ -2,8 +2,10 @@
   import { t } from '../lib/text.ts';
   import Icon from '../ui/Icon.svelte';
   import Popover from '../ui/Popover.svelte';
-  import { colour, colourName } from './look.ts';
-  import { BRAND_COLOURS, type Brand, type Colour, limits } from './model.ts';
+  import { colour, colourIn, colourName } from './look.ts';
+  import { BRAND_COLOURS, type Brand, type Colour } from './model.ts';
+
+  const id = $props.id();
 
   let { label, value, brand, onchange, onclear }: { label: string; value: Colour | null | undefined; brand: Brand; onchange: (value: Colour) => void; onclear?: (() => void) | undefined } = $props();
 
@@ -13,10 +15,18 @@
 
   const free = $derived(/^#[0-9a-f]{6}$/i.test(shown) ? shown : '#ffffff');
 
-  function typed(text: string) {
-    const hex = text.trim().toLowerCase();
+  let wrong = $state(false);
 
-    if (/^#[0-9a-f]{6}$/.test(hex)) onchange(hex);
+  function typed(text: string) {
+    const hex = colourIn(text);
+
+    if (hex !== undefined) onchange(hex);
+
+    wrong = false;
+  }
+
+  function left(text: string) {
+    wrong = text.trim() !== '' && colourIn(text) === undefined;
   }
 </script>
 
@@ -67,8 +77,11 @@
         <label class="pick colour-well" style:background-color={free} title={t('Choose freely')}>
           <input type="color" aria-label={t('Choose your own colour')} value={free} oninput={(event) => onchange(event.currentTarget.value)} />
         </label>
-        <input class="field" aria-label={t("The colour's code")} value={value === undefined || value === null || value.startsWith('@') ? '' : value} placeholder="#24121a" maxlength={limits.Color.max} spellcheck="false" oninput={(event) => typed(event.currentTarget.value)} />
+        <input class="field" aria-label={t("The colour's code")} value={value === undefined || value === null || value.startsWith('@') ? '' : value} placeholder="#24121a" spellcheck="false" aria-invalid={wrong} aria-describedby={wrong ? `${id}-wrong` : undefined} oninput={(event) => typed(event.currentTarget.value)} onchange={(event) => left(event.currentTarget.value)} />
       </div>
+      {#if wrong}
+        <p class="refusal" id="{id}-wrong" role="alert">{t('That is not a colour, so the previous one stays. Write its code, for example #24121a.')}</p>
+      {/if}
       {#if onclear}
         <button
           type="button"
@@ -123,6 +136,11 @@
     display: flex;
     gap: var(--space-1h);
     padding: var(--space-half) var(--space-2) var(--space-2);
+  }
+
+  .refusal {
+    margin: 0;
+    padding: 0 var(--space-2) var(--space-2);
   }
 
   .pick {

@@ -40,5 +40,6 @@
   "To sort": "Att sortera",
   "Your Gmail is not connected for {what}.": "Din Gmail är inte ansluten för {what}.",
   "Gmail is connected to read, to send or to sort.": "Gmail ansluts för att läsa, skicka eller sortera.",
-  "Google has not been told yet that a Gmail connection is over.": "Google har inte fått veta än att en Gmail-anslutning är slut."
+  "Google has not been told yet that a Gmail connection is over.": "Google har inte fått veta än att en Gmail-anslutning är slut.",
+  "Gmail is connected for that already.": "Gmail är redan ansluten för det."
 }

@@ -157,5 +157,9 @@
   "There is no country {code}. Sweden is SE.": "Det finns inget land {code}. Sverige är SE.",
   "There is no such job, or it is done.": "Det finns inget sådant jobb, eller så är det klart.",
   "The other server gave no whole answer, so nobody knows whether it did it.": "Den andra servern gav inget helt svar, så ingen vet om den gjorde det.",
-  "{kind} has no field called {field} that you may see.": "{kind} har inget fält som heter {field} som du får se."
+  "{kind} has no field called {field} that you may see.": "{kind} har inget fält som heter {field} som du får se.",
+  "There is a record with that id already.": "Det finns redan en post med det id:t.",
+  "A newer Scope is taking over.": "Ett nyare Scope tar över.",
+  "{name} is worked out from it.": "{name} räknas ut från det.",
+  "Its note is gone, or it could not leave within five minutes.": "Anteckningen är borta, eller så kunde det inte skickas inom fem minuter."
 }

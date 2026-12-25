@@ -1,5 +1,5 @@
 import { plural, t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type Field } from 'scope';
 import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
@@ -20,7 +20,13 @@ export const ChangeMany = () => {
   const { target, kind } = useTargetHere();
   const { set } = useMany();
   const { closeSidePanelMenu } = useSidePanelMenu();
-  const [values, setValues] = useState<Values>({});
+  const [values, showValues] = useState<Values>({});
+  /** The same, for a press that comes with the end of a box, before they show. */
+  const latest = useRef(values);
+  const setValues = (next: Values) => {
+    latest.current = next;
+    showValues(next);
+  };
   const [edited, setEdited] = useState<{ field: Field; element: HTMLElement }>();
   const [isBusy, setIsBusy] = useState(false);
   if (!target || !kind) return null;
@@ -34,10 +40,11 @@ export const ChangeMany = () => {
   return (
     <Beside
       does={plural(count, { one: 'Update # record', other: 'Update # records' })}
-      isReady={Object.keys(values).length > 0 && !isBusy}
+      isReady={(Object.keys(values).length > 0 || edited !== undefined) && !isBusy}
       onDo={async () => {
+        if (Object.keys(latest.current).length === 0) return;
         setIsBusy(true);
-        const written = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'object' && value !== null && 'id' in value ? value.id : value]));
+        const written = Object.fromEntries(Object.entries(latest.current).map(([name, value]) => [name, typeof value === 'object' && value !== null && 'id' in value ? value.id : value]));
         if (await set(target, written)) closeSidePanelMenu();
         setIsBusy(false);
       }}
@@ -52,17 +59,17 @@ export const ChangeMany = () => {
               <FieldIcon field={field} size={14} />
               {word(field.words)}
             </span>
-            <div data-edits="" data-new={isSet ? '' : undefined} onClick={(event) => (field.type === 'flag' ? setValues({ ...values, [field.name]: values[field.name] !== true }) : setEdited({ field, element: event.currentTarget }))}>
+            <div data-edits="" data-new={isSet ? '' : undefined} onClick={(event) => (field.type === 'flag' ? setValues({ ...latest.current, [field.name]: values[field.name] !== true }) : setEdited({ field, element: event.currentTarget }))}>
               {isEmptied ? t`Empty` : !isSet ? null : isMade(field) ? partsOf(field).flatMap((name) => values[name] ?? []).join(', ') : <Shown field={field} row={row} lines={1} still />}
             </div>
             {isSet ? (
-              <button type="button" aria-label={t`Leave as it is`} onClick={() => setValues(Object.fromEntries(Object.entries(values).filter(([name]) => !partsOf(field).includes(name))))}>
+              <button type="button" aria-label={t`Leave as it is`} onClick={() => setValues(Object.fromEntries(Object.entries(latest.current).filter(([name]) => !partsOf(field).includes(name))))}>
                 <IconRestore size={14} />
               </button>
             ) : field.needed || isMade(field) ? (
               <i />
             ) : (
-              <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...values, ...emptied(kind, field) })}>
+              <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...latest.current, ...emptied(kind, field) })}>
                 <IconTrash size={14} />
               </button>
             )}
@@ -76,7 +83,7 @@ export const ChangeMany = () => {
           field={fieldOf(kind, edited.field.name) ?? edited.field}
           row={row}
           anchor={edited.element}
-          onSave={(next) => setValues((was) => ({ ...was, ...next }))}
+          onSave={(next) => setValues({ ...latest.current, ...next })}
           onDone={() => setEdited(undefined)}
         />
       )}

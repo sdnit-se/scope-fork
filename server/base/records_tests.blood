@@ -88,6 +88,7 @@ test "a chart is one question: two groups, through a link, and each choice for i
                 Change.make("deal", new_id()?, [to("company", bolt), to("stage", "won"), to("closes", "2027-02-02"), to("amount", cash("5", "EUR")?)]),
                 Change.make("deal", new_id()?, [to("stage", "won")]),
             ]))?
+            for (ask, count) in [(r#"{"field":"amount","is":10}"#, "1"), (r#"{"field":"amount","not":10}"#, "3")] { assert at(tried(sven, "total", asking("deal", "{\"where\":$ask}"))?, "groups.0.count") == count }
             let two = tried(sven, "total", asking("deal", r#"{"by":"closes","per":"month","then":"stage","sum":["amount"]}"#))?
             assert at(two, "groups.*.key") == "2027-01-01|2027-01-01|2027-02-01|null" && at(two, "groups.*.then") == "lost|won|won|won" && at(two, "groups.1.amount") == "{\"SEK\":10}"
             assert at(tried(sven, "total", asking("deal", r#"{"by":"closes","per":"weekday"}"#))?, "groups.*.key") == "1|2|null"

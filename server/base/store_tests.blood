@@ -1,0 +1,51 @@
+/// What a connection holds. It lives as long as its cell, and PostgreSQL ends for want of memory when all of them grow.
+namespace scope
+
+/// How many questions PostgreSQL keeps ready for this connection, and how much it holds for them and for everything else.
+priv fn held() -> (u64, u64) needs { Db } fails { Refusal } {
+    let two = worded_list(Db.ask(sql"SELECT (SELECT count(*) FROM pg_prepared_statements) || ' ' || (SELECT sum(total_bytes) FROM pg_backend_memory_contexts)")?)
+    (std.num.parse_u64(two[0]) ?? 0, std.num.parse_u64(two[1]) ?? 0)
+}
+
+test "a connection to the database holds only so much, however many long questions are asked on it" {
+    provide { Trying } {
+        provide { Db.Session(empty_one()?) } {
+            // Twice as long as those that name records of any kind.
+            let long = std.text.join(["CASE WHEN c.relname = 'k$i' THEN (SELECT max(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > $i) END" for i in 0..120], ", ")
+            let (kept, bytes): (u64, u64) = (0, 0)
+            for i in 0..200 {
+                let _ = Db.ask(sql"SELECT count(*) FROM (SELECT ${sql.frag(long)} FROM pg_class c WHERE c.oid::int = -${sql.frag("$i")}) x")?
+                if i % 5 == 0 {
+                    let now = held()?
+                    kept = std.num.max(kept, now.0)
+                    bytes = std.num.max(bytes, now.1)
+                }
+            }
+            assert kept > 10 && bytes < 50_000_000
+        }
+    }
+}
+
+test "colleagues with the same role share their questions" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let people = [hired("Sven", ["seller"])?, hired("Lisa", ["seller"])?, hired("Omar", ["seller"])?]
+            let kept: Vec<u64> = []
+            for by in people {
+                for kind in ["note", "task", "deal"] { let _ = tried(by, "find", asking(kind, "{}"))? }
+                let _ = tried(by, "search", std.json.decode<std.json.Value>(r#"{"words":"anna"}"#) ?? .Null)?
+                kept.push(held()?.0)
+            }
+            assert kept[1] == kept[0] && kept[2] == kept[0]
+        }
+    }
+}
+
+test "an id in a question becomes a value, once, and nothing else does" {
+    let (one, two) = ("0190c5a0-0000-7000-8000-000000000001", "0190c5a0-0000-7000-8000-000000000002")
+    let params: Vec<pg.Param> = [pg.Param.text("first")]
+    assert for_anybody("SELECT $$1, 'å' WHERE a = '$one' OR b = '$two' OR c = '$one'", mut params) == "SELECT $$1, 'å' WHERE a = $$2 OR b = $$3 OR c = $$2"
+    assert params.len() == 3
+    for text in ["SELECT 1", "SELECT 'it''s'", "SELECT 'say ''$one'' to me'", "SELECT 'x$one'", "SELECT '{$one}'", "'"] { assert for_anybody(text, mut params) == text }
+    assert params.len() == 3
+}

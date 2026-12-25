@@ -14,7 +14,7 @@ describe('a chart grouped by a relation', () => {
     expect(
       buildFilterFromChartBucket({
         fieldMetadataItem: assigneeField,
-        bucketRawValue: 'member-stefan',
+        bucketRawValue: 'member-vera',
       }),
     ).toEqual([
       {
@@ -22,7 +22,7 @@ describe('a chart grouped by a relation', () => {
         operand: ViewFilterOperand.IS,
         value: JSON.stringify({
           isCurrentWorkspaceMemberSelected: false,
-          selectedRecordIds: ['member-stefan'],
+          selectedRecordIds: ['member-vera'],
         }),
       },
     ]);
@@ -44,7 +44,7 @@ describe('a chart grouped by a relation', () => {
     expect(
       buildFilterFromChartBucket({
         fieldMetadataItem: assigneeField,
-        bucketRawValue: 'Stefan',
+        bucketRawValue: 'Vera',
         subFieldName: 'name',
       }),
     ).toEqual([]);

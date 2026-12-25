@@ -1,105 +1,91 @@
-import { useCallback, useRef, useState } from 'react';
-
-import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
-import { DateTimePicker } from '@/ui/input/components/internal/date/components/DateTimePicker';
-import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
-import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
-import { useStore } from 'jotai';
+import { styled } from '@linaria/react';
+import { useLingui } from '@lingui/react/macro';
+import { useRef } from 'react';
 import { type Temporal } from 'temporal-polyfill';
-import { type Nullable } from 'twenty-shared/types';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+import { InputSorry } from '@/ui/field/input/components/InputSorry';
+import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
+import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
+import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
+import { DATE_PICKER_CONTAINER_WIDTH } from '@/ui/input/components/internal/date/constants/DatePickerContainerWidth';
+import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
+
+const StyledZone = styled.div`
+  position: absolute;
+  right: ${themeCssVariables.spacing[2]};
+  top: ${themeCssVariables.spacing[2]};
+`;
+
+type Moment = Temporal.ZonedDateTime | null | undefined;
 
 type DateTimeInputProps = {
   instanceId: string;
-  value: Nullable<Temporal.Instant>;
-  onEnter: (newDateTime: Nullable<Temporal.Instant>) => void;
-  onEscape: (newDateTime: Nullable<Temporal.Instant>) => void;
-  onClickOutside: (
-    event: MouseEvent | TouchEvent,
-    newDateTime: Nullable<Temporal.Instant>,
-  ) => void;
-  clearable?: boolean;
-  onChange?: (newDateTime: Nullable<Temporal.Instant>) => void;
-  onClear?: () => void;
-  onSubmit?: (newDateTime: Nullable<Temporal.Instant>) => void;
-  hideHeaderInput?: boolean;
+  /** What stands in the box, as it is typed: a day, a time, or both. */
+  text: string;
+  /** What stands in the box for the time alone. */
+  time: string;
+  /** The moment that it says, or nothing when it says none. */
+  at: Moment;
+  /** Whether somebody has begun to type it already, on the cell. */
+  isBegun: boolean;
+  /** What is wrong with it. */
+  sorry?: string;
+  onType: (text: string) => void;
+  onTypeTime: (time: string) => void;
+  onPick: (day: string) => void;
+  onClear: () => void;
+  onEnter: (at: Moment) => void;
+  onEscape: (at: Moment) => void;
+  onTab: (at: Moment) => void;
+  onShiftTab: (at: Moment) => void;
+  onClickOutside: (event: MouseEvent | TouchEvent, at: Moment) => void;
 };
 
+/** A day and a time of it, typed together in one box, or the time in its own and the day picked in the calendar under them. */
 export const DateTimeInput = ({
   instanceId,
-  value,
-  onEnter,
-  onEscape,
-  onClickOutside,
-  clearable,
-  onChange,
+  text,
+  time,
+  at,
+  isBegun,
+  sorry,
+  onType,
+  onTypeTime,
+  onPick,
   onClear,
-  onSubmit,
-  hideHeaderInput,
+  ...leaving
 }: DateTimeInputProps) => {
-  const store = useStore();
-
-  const [internalValue, setInternalValue] = useState(value);
-  const { userTimezone } = useUserTimezone();
-
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  const handleChange = (newDateTime: Temporal.ZonedDateTime | null) => {
-    setInternalValue(newDateTime?.toInstant());
-    onChange?.(newDateTime?.toInstant());
-  };
-
-  const handleClear = () => {
-    setInternalValue(null);
-    onClear?.();
-  };
-
-  const handleClose = (newDateTime: Temporal.ZonedDateTime | null) => {
-    setInternalValue(newDateTime?.toInstant());
-    onSubmit?.(newDateTime?.toInstant());
-  };
-
-  const handleEnter = () => {
-    onEnter(internalValue);
-  };
-
-  const handleEscape = () => {
-    onEscape(internalValue);
-  };
-
-  const handleClickOutside = useCallback(
-    (event: MouseEvent | TouchEvent) => {
-      const currentFocusId = store.get(currentFocusIdSelector.atom);
-
-      if (currentFocusId === instanceId) {
-        onClickOutside(event, internalValue);
-      }
-    },
-    [instanceId, onClickOutside, internalValue, store],
-  );
-
-  const internalZonedDateTime = internalValue?.toZonedDateTimeISO(userTimezone);
-
+  const { t } = useLingui();
+  const box = useRef<HTMLDivElement>(null);
   useRegisterInputEvents({
     focusId: instanceId,
-    inputRef: wrapperRef,
-    inputValue: internalZonedDateTime,
-    onEnter: handleEnter,
-    onEscape: handleEscape,
-    onClickOutside: handleClickOutside,
+    inputRef: box,
+    inputValue: at,
+    ...leaving,
   });
 
   return (
-    <div ref={wrapperRef}>
-      <DateTimePicker
+    <div ref={box} style={{ position: 'relative', width: DATE_PICKER_CONTAINER_WIDTH }}>
+      <TypedLine
+        label={t`Date and time`}
+        text={text}
+        isWrong={sorry !== undefined}
+        opens={isBegun ? 'atEnd' : 'marked'}
+        onType={onType}
+      />
+      {at && (
+        <StyledZone>
+          <TimeZoneAbbreviation instant={at.toInstant()} />
+        </StyledZone>
+      )}
+      <TypedLine label={t`Time`} text={time} onType={onTypeTime} />
+      <InputSorry sorry={sorry} />
+      <DatePicker
         instanceId={instanceId}
-        date={internalZonedDateTime ?? null}
-        onChange={handleChange}
-        onClose={handleClose}
-        clearable={clearable ?? false}
-        onEnter={handleEnter}
-        onEscape={handleEscape}
-        onClear={handleClear}
-        hideHeaderInput={hideHeaderInput}
+        plainDateString={at?.toPlainDate().toString() ?? null}
+        onPick={onPick}
+        onClear={onClear}
       />
     </div>
   );

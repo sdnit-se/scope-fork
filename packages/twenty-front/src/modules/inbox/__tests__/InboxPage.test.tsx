@@ -267,7 +267,7 @@ const submission: WebsiteSubmission = {
   handledByName: null,
   opportunityId: null,
   pageUrl: null,
-  name: 'Malin',
+  name: 'Signe',
   email: null,
   company: null,
   phone: null,
@@ -284,7 +284,7 @@ const form: InboxItem = {
   ...first,
   key: 'form:' + id,
   kind: 'website_submission',
-  title: 'Malin',
+  title: 'Signe',
   task: undefined,
   submission,
   unread: false,
@@ -306,7 +306,7 @@ it('keeps the active task selected when a previous form finishes triage', async 
     url.endsWith('/triage') ? triage.promise : response(formPage),
   );
   const user = show();
-  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(await screen.findByRole('button', { name: /Signe/ }));
   expect(await screen.findByText('Send a quote')).toBeInTheDocument();
   await user.click(button('Mark done'));
   await user.click(button(/Review plan/));
@@ -317,7 +317,7 @@ it('keeps the active task selected when a previous form finishes triage', async 
     submission: { ...submission, triageState: 'handled' },
   });
   await waitFor(() =>
-    expect(screen.queryByText('Malin')).not.toBeInTheDocument(),
+    expect(screen.queryByText('Signe')).not.toBeInTheDocument(),
   );
   expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute(
     'href',
@@ -423,12 +423,12 @@ it('reports a failed form save after switching to a task', async () => {
     url.endsWith('/triage') ? triage.promise : response(formPage),
   );
   const user = show();
-  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(await screen.findByRole('button', { name: /Signe/ }));
   await user.click(button('Mark done'));
   await user.click(button(/Review plan/));
   await triage.fail();
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    /Could not save your change for Malin/,
+    /Could not save your change for Signe/,
   );
   expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute(
     'href',
@@ -442,7 +442,7 @@ it('removes a handled form and updates counts before a failed refresh', async ()
     url.endsWith('/triage') ? triage.promise : response(formPage),
   );
   const user = show();
-  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(await screen.findByRole('button', { name: /Signe/ }));
   await user.click(button('Mark done'));
   await user.click(button('Mark as unread'));
   expectUnread(2);
@@ -453,7 +453,7 @@ it('removes a handled form and updates counts before a failed refresh', async ()
   expect(await screen.findByRole('alert')).toHaveTextContent(
     /Could not load your inbox/,
   );
-  expect(screen.queryByText('Malin')).not.toBeInTheDocument();
+  expect(screen.queryByText('Signe')).not.toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Mark done' }),
   ).not.toBeInTheDocument();
@@ -497,14 +497,14 @@ it('keeps a requeued form pending when the follow-up refresh fails', async () =>
   const held = { ...form, submission: { ...submission, state: 'held' } };
   fetchMock.mockResolvedValue(response({ ...formPage, items: [held, second] }));
   const user = show();
-  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(await screen.findByRole('button', { name: /Signe/ }));
   expect(screen.getByText('Needs review')).toBeInTheDocument();
   fetchMock
     .mockResolvedValueOnce(response({ requeued: true }))
     .mockResolvedValue({ ok: false });
   await user.click(button('Try again'));
   await screen.findByText('Could not load your inbox.');
-  await user.click(button(/Malin/));
+  await user.click(button(/Signe/));
   expect(screen.queryByText('Needs review')).not.toBeInTheDocument();
   expect(screen.getByText('To handle')).toBeInTheDocument();
 });

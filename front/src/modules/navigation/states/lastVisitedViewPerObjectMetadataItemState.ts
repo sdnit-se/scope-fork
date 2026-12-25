@@ -7,5 +7,5 @@ export const lastVisitedViewPerObjectMetadataItemState = createAtomState<Record<
   key: 'lastVisitedViewPerObjectMetadataItemState',
   defaultValue: null,
   useLocalStorage: true,
-  localStorageOptions: { getOnInit: true, isPerTab: true },
+  localStorageOptions: { getOnInit: true },
 });

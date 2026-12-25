@@ -3,8 +3,9 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 
 import { useIdentifyActiveNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useIdentifyActiveNavigationMenuItems';
 import { NavigationMenuItemSection } from '@/navigation-menu-item/display/sections/components/NavigationMenuItemSection';
+import { useListAddress } from '@/navigation-menu-item/display/shown';
 import { KindIcon } from '@/records/KindIcon';
-import { many, useKind } from '@/records/kinds';
+import { useKind } from '@/records/kinds';
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 import { useNavigationSection } from '@/ui/navigation/navigation-drawer/hooks/useNavigationSection';
 import { word } from '~/areas/word';
@@ -14,6 +15,7 @@ export const NavigationDrawerOpenedSection = () => {
   const { t } = useLingui();
   const { kindForOpenedSection } = useIdentifyActiveNavigationMenuItems();
   const kind = useKind(kindForOpenedSection);
+  const to = useListAddress(kindForOpenedSection ?? '');
   const { isNavigationSectionOpen, toggleNavigationSection } =
     useNavigationSection(doNotTranslate('ObjectsWorkspace'));
 
@@ -26,7 +28,7 @@ export const NavigationDrawerOpenedSection = () => {
       >
         <NavigationDrawerItem
           label={word(kind.words)}
-          to={`/objects/${many(kind.name)}`}
+          to={to}
           Icon={() => <KindIcon kind={kind} />}
           active
         />

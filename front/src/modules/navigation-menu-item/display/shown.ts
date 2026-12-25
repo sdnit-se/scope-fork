@@ -114,3 +114,12 @@ export const useShown = () => {
     [kinds, views, last],
   );
 };
+
+/** Where a list is, in the view that somebody had open last. An address without one follows what they open in another tab. */
+export const useListAddress = (kind: string) =>
+  useShown()({
+    id: kind,
+    type: NavigationMenuItemType.OBJECT,
+    position: 0,
+    kind,
+  })?.to ?? '';

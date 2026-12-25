@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { Around } from '~/testing/Around';
+import '@/ui/input/hooks/useLeaveInput';
 
 it('saves with Enter what it saves when somebody leaves it, and once', async () => {
   const save = jest.fn();

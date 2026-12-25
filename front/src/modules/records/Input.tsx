@@ -431,7 +431,7 @@ const One = ({ kind, field, row, typed }: InputProps) => {
 };
 
 const Many = ({ kind, field, row, typed }: InputProps) => {
-  const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
+  const { onSubmit, onEnter } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
 
@@ -440,8 +440,8 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
       label={word(field.words)}
       multiple
       value={newValue}
+      // What is ticked stands by whatever way somebody leaves the list, since nothing in it says that it would not.
       onDismiss={() => onSubmit?.({ newValue })}
-      onEscape={onEscape && (() => onEscape({ newValue }))}
     >
       <MultiSelectInput
         typed={typed}

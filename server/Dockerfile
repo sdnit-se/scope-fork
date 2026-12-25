@@ -4,7 +4,7 @@ FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98a
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates clang-19 curl git libc6-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
-ENV BLOOD_CC=clang-19 BLOOD_VERSION=0.0.22 BLOOD_SHA256=f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
+ENV BLOOD_CC=clang-19 BLOOD_VERSION=0.0.23 BLOOD_SHA256=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a
 RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz" \
     && echo "$BLOOD_SHA256  /tmp/blood.tar.gz" | sha256sum -c - \
     && mkdir /opt/blood \

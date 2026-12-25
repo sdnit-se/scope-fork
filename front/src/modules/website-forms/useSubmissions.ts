@@ -73,20 +73,24 @@ const fitting = ({ form, event, q }: Filters): Where[] => [
     : []),
 ];
 
-/** The newest that fit, one more than asked for when there are more. */
+/** The newest that fit, one more than asked for when there are more. They are old while they answer what was looked for before. */
 export const useSubmissions = (filters: Filters, limit: number) => {
   const where = { all: [...fitting(filters), VIEWS[filters.view]] };
-
-  return useAnswer(
-    () =>
-      scope.find('submission', {
+  const asked = JSON.stringify(where);
+  const { answer, sorry } = useAnswer(
+    async () => ({
+      ...(await scope.find('submission', {
         fields: [...SHOWN],
         where,
         order: ['-received'],
         limit: limit + 1,
-      }),
+      })),
+      asked,
+    }),
     JSON.stringify([where, limit]),
   );
+
+  return { answer, sorry, isOld: answer?.asked !== asked };
 };
 
 export const useSubmission = (id: Id | undefined) =>

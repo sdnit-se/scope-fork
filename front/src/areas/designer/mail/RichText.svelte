@@ -168,7 +168,7 @@
       if (!root || !allows.link) return;
 
       if (at.start === at.end && url !== null) {
-        const words = url.replace(/^https?:\/\//, '');
+        const words = url.replace(/^(https?:\/\/|mailto:)/, '');
 
         apply(root, replace(now(root), at.start, at.end, [{ t: 'text', text: words, marks: { bold: false, italic: false, link: url } }]), { start: at.start + words.length, end: at.start + words.length });
       } else {

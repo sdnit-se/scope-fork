@@ -16,6 +16,7 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { isDropdownOpenComponentState } from '@/ui/layout/dropdown/states/isDropdownOpenComponentState';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useList } from '@/lists/useList';
+import { moved } from '@/records/arrange/changes';
 import { useViewActions } from '@/lists/useViewActions';
 import { type Groups, isKept, type Looks, mayGroup, type View } from '@/lists/view';
 import { word } from '~/areas/word';
@@ -219,8 +220,8 @@ export const Views = ({ count, isNew, onNew }: { count?: number; isNew: boolean;
         onDragStart={() => setDragged(one.id)}
         onDragOver={(event) => dragged && event.preventDefault()}
         onDrop={() => {
-          const ids = views.map((each) => each.id).filter((each) => each !== dragged);
-          if (dragged && dragged !== one.id) void arrange(ids.toSpliced(ids.indexOf(one.id), 0, dragged));
+          const ids = views.map((each) => each.id);
+          if (dragged && dragged !== one.id) void arrange(moved(ids, ids.indexOf(dragged), ids.indexOf(one.id)));
           setDragged(undefined);
         }}
       >

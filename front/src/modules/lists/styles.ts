@@ -113,8 +113,12 @@ export const headClass = css`
     background: ${themeCssVariables.background.secondary};
   }
 
-  &[data-over] {
+  &[data-over='before'] {
     box-shadow: inset 2px 0 0 ${themeCssVariables.color.blue};
+  }
+
+  &[data-over='after'] {
+    box-shadow: inset -2px 0 0 ${themeCssVariables.color.blue};
   }
 
   & > button {

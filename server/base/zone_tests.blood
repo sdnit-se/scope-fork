@@ -1,0 +1,133 @@
+/// Clocks and days in other time zones, held against Python's zoneinfo and against what PostgreSQL answered.
+namespace scope
+
+/// Every name in the table.
+priv fn zone_names() -> Vec<str> {
+    let out: Vec<str> = []
+    for line in ZONES.trim().split("\n") {
+        for one in line.split("=")[0].split(";") { for area in AREAS { if !one.is_empty() && area.byte(0) == one.byte(0) { out.push("${area[1..]}${one[1..]}") } } }
+    }
+    out.sort()
+    out
+}
+
+priv fn more(mut sum: u64, n: u64) { sum = sum.wrapping_mul(1_099_511_628_211).wrapping_add(n) }
+
+/// How many zones there are, how many changes in all of them, and one number that is another when any of it is.
+priv fn zones_come_to() -> (u64, u64, u64) {
+    let (names, changes, sum): (Vec<str>, u64, u64) = (zone_names(), 0, 0)
+    for name in names {
+        for c in std.bytes.of_str(name) { more(mut sum, c.to_u64()) }
+        let all = clock_steps(name, FIRST_YEAR, LAST_YEAR)
+        changes += all.len() - 1
+        for i in 0..all.len() {
+            if i > 0 { more(mut sum, all[i].at.to_u64()) }
+            more(mut sum, all[i].ahead.to_u64())
+        }
+    }
+    (names.len(), changes, sum)
+}
+
+test "every zone changes its clock when Python says so, from 1970 to 2060" {
+    // Written here by scripts/zones.py.
+    assert zones_come_to() == (598, 38931, 5008950515980914385)
+}
+
+test "a zone has the names that people have for it, and no others" {
+    for name in ["Europe/Stockholm", "europe/stockholm", "UTC", "US/Eastern", "Asia/Calcutta", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+12", "EST5EDT"] { std.test.assert_msg(zone_exists(name), name) }
+    for name in ["", "/", "Europe/", "Europe", "Stockholm", "Mars", "Home 5", "Europe/Stockholm5", "Europe/Stockholm;", "Europe/Stock\nholm", "Asia/Aden;Rkuwait", "Etc/Stockholm", "Åland"] { std.test.assert_msg(!zone_exists(name), name) }
+}
+
+test "a day in SQL is the day that a clock there shows, a second before each change and after it" {
+    provide { std.sys.Host, sqlite.Kept } { provide { sqlite.Database.File("", "") } {
+        let wrong: Vec<str> = []
+        for name in zone_names() {
+            let moments: Vec<str> = []
+            for step in clock_steps(name, FIRST_YEAR, LAST_YEAR)[1..] { for more in [-1i64, 86_399_999_999, 0] { moments.push(moment_text(step.at * A_SECOND + more)) } }
+            moments.push("2026-12-25T23:59:59.999999Z")
+            let want = std.text.join([clock_in(name, at)[..10].clone() for at in moments], ",")
+            let ask = sql"SELECT group_concat(${local_day(name, sql"value")}, ',' ORDER BY key) FROM json_each(${std.json.encode(moments)})".build(sql.Dialect.Sqlite)?
+            if (host.Database.text(ask.0, ask.1)? ?? "") != want { wrong.push(name.clone()) }
+        }
+        std.test.assert_msg(wrong.is_empty(), std.text.join(wrong, " "))
+        let nothing = sql"SELECT ${local_day("Europe/Stockholm", sql"NULL")} IS NULL".build(sql.Dialect.Sqlite)?
+        assert host.Database.text(nothing.0, nothing.1)? == .Some("1")
+    } }
+}
+
+/// One answer of the database.
+priv fn asked_of_sqlite(ask: sql.Query) -> str needs { host.Database } fails { host.Refused, sql.Error } {
+    let (text, values) = ask.build(sql.Dialect.Sqlite)?
+    host.Database.text(text, values)? ?? "nothing"
+}
+
+test "days are counted together by week, month, quarter and year in SQL" {
+    provide { std.sys.Host, sqlite.Kept } { provide { sqlite.Database.File("", "") } {
+        for (day, keys) in [
+            ("2026-12-25", "2026-12-25 2026-12-21 2026-12-01 2026-10-01 2026-01-01 5 12 4"), ("2027-01-03", "2027-01-03 2026-12-28 2027-01-01 2027-01-01 2027-01-01 7 1 1"),
+            ("2027-01-04", "2027-01-04 2027-01-04 2027-01-01 2027-01-01 2027-01-01 1 1 1"), ("2028-06-30", "2028-06-30 2028-06-26 2028-06-01 2028-04-01 2028-01-01 5 6 2"), ("2026-08-01", "2026-08-01 2026-07-27 2026-08-01 2026-07-01 2026-01-01 6 8 3"),
+        ] {
+            let all: Vec<sql.Query> = [sql_per(sql"$day", per) for per in [Per.Day, Per.Week, Per.Month, Per.Quarter, Per.Year, Per.Weekday, Per.MonthOfYear, Per.QuarterOfYear]]
+            assert asked_of_sqlite(sql"SELECT concat_ws(' ', ${sql.join_queries(all, ", ")})")? == keys
+        }
+        for (at, by) in [("2026-12-25T16:04:47.123456Z", "5 minutes"), ("2026-12-25T16:04:47.123456Z", "-90 days"), ("2027-01-31T11:00:00.000001Z", "1 month"), ("2028-02-29T11:00:00.999999Z", "1 year"), ("2027-03-31T00:00:00.000000Z", "-1 months"), ("2026-12-31T23:59:59.999999Z", "1 second"), ("2026-12-25T16:04:47.123456Z", "6 months")] {
+            assert asked_of_sqlite(sql"SELECT ${sql_after(sql"$at", sql"$by")}")? == moment_after(at, by)
+        }
+    } }
+}
+
+test "a stretch is counted from now on the clock that somebody has" {
+    // As PostgreSQL has answered them. An afternoon, five minutes into a year, the nights in which the clock is changed, and months of other lengths.
+    for (now, what, after, want) in [
+        ("2026-12-17T13:00:00.123456Z", "month", "-1 months", "2026-10-31T23:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "month", "+1 months", "2026-12-31T23:00:00.000000Z"),
+        ("2026-12-17T13:00:00.123456Z", "month", "0 days", "2026-11-30T23:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "day", "0 days", "2026-12-16T23:00:00.000000Z"),
+        ("2026-12-17T13:00:00.123456Z", "day", "+3 days", "2026-12-19T23:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "week", "0 days", "2026-12-13T23:00:00.000000Z"),
+        ("2026-12-17T13:00:00.123456Z", "quarter", "0 days", "2026-09-30T22:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "quarter", "-3 months", "2026-06-30T22:00:00.000000Z"),
+        ("2026-12-17T13:00:00.123456Z", "hour", "-2 hours", "2026-12-17T11:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "now", "-2 hours", "2026-12-17T11:00:00.123456Z"),
+        ("2026-12-31T23:05:00.000000Z", "year", "0 days", "2026-12-31T23:00:00.000000Z"), ("2026-12-31T23:05:00.000000Z", "year", "-1 years", "2025-12-31T23:00:00.000000Z"),
+        ("2026-12-31T23:05:00.000000Z", "month", "-1 months", "2026-11-30T23:00:00.000000Z"), ("2026-12-31T23:05:00.000000Z", "week", "0 days", "2026-12-27T23:00:00.000000Z"),
+        ("2026-12-31T23:05:00.000000Z", "day", "0 days", "2026-12-31T23:00:00.000000Z"), ("2027-03-27T11:00:00.000000Z", "now", "+1 days", "2027-03-28T10:00:00.000000Z"),
+        ("2027-03-27T11:00:00.000000Z", "now", "+24 hours", "2027-03-28T11:00:00.000000Z"), ("2027-03-28T01:05:00.000000Z", "now", "-1 hours", "2027-03-28T00:05:00.000000Z"),
+        ("2027-03-28T01:05:00.000000Z", "day", "0 days", "2027-03-27T23:00:00.000000Z"), ("2027-03-28T01:05:00.000000Z", "day", "+1 days", "2027-03-28T22:00:00.000000Z"),
+        ("2027-03-27T01:30:00.000000Z", "now", "+1 days", "2027-03-28T01:30:00.000000Z"), ("2027-10-31T00:30:00.000000Z", "hour", "0 days", "2027-10-31T00:00:00.000000Z"),
+        ("2027-10-31T01:30:00.000000Z", "hour", "0 days", "2027-10-31T01:00:00.000000Z"), ("2027-10-31T01:30:00.000000Z", "now", "0 days", "2027-10-31T01:30:00.000000Z"),
+        ("2027-10-30T00:30:00.000000Z", "now", "+1 days", "2027-10-31T01:30:00.000000Z"), ("2027-10-31T01:30:00.000000Z", "day", "+1 days", "2027-10-31T23:00:00.000000Z"),
+        ("2027-01-31T11:00:00.000000Z", "now", "+1 months", "2027-02-28T11:00:00.000000Z"), ("2028-02-29T11:00:00.000000Z", "now", "+1 years", "2029-02-28T11:00:00.000000Z"),
+        ("2027-03-31T11:00:00.000000Z", "now", "-1 months", "2027-02-28T12:00:00.000000Z"),
+        // Which PostgreSQL has twelve seconds after the minute, since Stockholm had a time of its own then. Farther away than a year can be written there is an end.
+        ("2026-12-17T13:00:00.123456Z", "day", "-90000 days", "1780-07-18T23:00:00.000000Z"), ("2026-12-17T13:00:00.123456Z", "year", "+99999 years", "9999-12-31T23:59:59.999999Z"), ("2026-12-17T13:00:00.123456Z", "now", "-99999 months", "0000-01-01T00:00:00.000000Z"),
+    ] { std.test.assert_msg(start_of("Europe/Stockholm", now, what, after) == want, "$what $after at $now is ${start_of("Europe/Stockholm", now, what, after)}") }
+    // Where midnight is what the night to summer time lacks, the day begins at one, and the next one at midnight all the same. PostgreSQL had that at one too.
+    assert start_of("Asia/Beirut", "2027-03-28T12:00:00.000000Z", "day", "0 days") == "2027-03-27T22:00:00.000000Z" && start_of("Asia/Beirut", "2027-03-28T12:00:00.000000Z", "day", "+1 days") == "2027-03-28T21:00:00.000000Z"
+}
+
+test "a clock means one moment, also in the nights when it is changed" {
+    for (zone, shows, want) in [
+        ("Europe/Stockholm", "2026-12-25 03:10", "2026-12-25T02:10:00.000000Z"), ("Europe/Stockholm", "2026-07-01 00:00", "2026-06-30T22:00:00.000000Z"), ("Europe/Stockholm", "2027-03-28 02:30", "2027-03-28T01:30:00.000000Z"),
+        ("Europe/Stockholm", "2027-03-28 03:30", "2027-03-28T01:30:00.000000Z"), ("Europe/Stockholm", "2027-10-31 02:30", "2027-10-31T01:30:00.000000Z"), ("Europe/Stockholm", "2027-10-31 03:00", "2027-10-31T02:00:00.000000Z"),
+        ("America/New_York", "2027-11-07 01:30", "2027-11-07T06:30:00.000000Z"), ("Asia/Beirut", "2027-03-28 00:00", "2027-03-27T22:00:00.000000Z"), ("Australia/Lord_Howe", "2027-04-04 01:45", "2027-04-03T15:15:00.000000Z"),
+        ("Asia/Kathmandu", "2026-12-25 12:00", "2026-12-25T06:15:00.000000Z"), ("Europe/Stockholm", "2126-07-01 12:00", "2126-07-01T10:00:00.000000Z"), ("Pacific/Apia", "2011-12-30 12:00", "2011-12-30T22:00:00.000000Z"),
+        ("Nowhere", "2026-12-25 12:00", "2026-12-25T12:00:00.000000Z"),
+    ] {
+        let got = moment_in(zone, shows[..10], shows[11..])
+        std.test.assert_msg(got == want, "$shows in $zone is $got")
+    }
+    assert clock_in("Asia/Kathmandu", "2026-12-25T18:20:47.123456Z") == "2026-12-26T00:05:47.123456" && day_in("america/los_angeles", "2026-12-25T07:59:59.999999Z") == "2026-12-24"
+    assert day_from("Europe/Stockholm", "2026-12-24T23:00:00.000000Z") == "2026-12-25" && day_from("Europe/Stockholm", "2026-12-24T23:00:00.000001Z") == "2026-12-26"
+}
+
+test "what is done each night is next at that time where the company is, once in each night" {
+    for (every, now, want) in [
+        ("03:10", "2026-12-25T16:04:47.000000Z", "2026-12-26T02:10:00.000000Z"), ("03:10", "2026-12-25T02:10:00.000000Z", "2026-12-26T02:10:00.000000Z"),
+        ("03:10", "2026-12-25T02:09:59.999999Z", "2026-12-25T02:10:00.000000Z"), ("02:30", "2027-03-27T12:00:00.000000Z", "2027-03-28T01:30:00.000000Z"),
+        ("02:30", "2027-03-28T01:30:00.000000Z", "2027-03-29T00:30:00.000000Z"), ("02:30", "2027-10-31T00:30:00.000000Z", "2027-10-31T01:30:00.000000Z"),
+        ("02:30", "2027-10-31T01:30:00.000000Z", "2027-11-01T01:30:00.000000Z"),
+        ("5 minutes", "2026-12-25T16:04:47.123456Z", "2026-12-25T16:05:00.000000Z"), ("5 minutes", "2026-12-25T16:05:00.000000Z", "2026-12-25T16:10:00.000000Z"), ("1 minute", "2026-12-25T23:59:59.999999Z", "2026-12-26T00:00:00.000000Z"),
+    ] { std.test.assert_msg(next_time(every, "Europe/Stockholm", now) == want, "$every after $now is ${next_time(every, "Europe/Stockholm", now)}") }
+}
+
+test "a moment is written as others want to have it" {
+    let at = "2026-12-05T16:04:47.123456Z"
+    assert letter_date(at) == "Sat, 05 Dec 2026 16:04:47 +0000" && amazon_stamp(at) == "20261205T160447Z" && seconds_of(at) == 1_796_486_687 && swedish_month(at) == "december"
+    for (text, want) in [("2026-12-25T17:04:47+01:00", "2026-12-25T16:04:47.000000Z"), ("2026-12-25T16:04:47.123Z", "2026-12-25T16:04:47.123000Z"), ("2026-12-25", "")] { assert (moment_of(text) ?? "") == want }
+}

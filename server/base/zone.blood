@@ -1,0 +1,282 @@
+/// What clocks show, and which moment is meant by it. A moment is kept as it is in Greenwich, `2026-12-25T16:04:47.123456Z`, always with these 27
+/// characters, and a day as `2026-12-25`. Here a moment is the microseconds since 1970, and so is what a clock shows somewhere, as if it stood in
+/// Greenwich. A zone that does not exist counts as Greenwich, and a text that is no moment is a mistake of ours, which traps.
+namespace scope
+
+priv const A_SECOND: i64 = 1_000_000
+priv const A_DAY: i64 = 86_400 * A_SECOND
+/// The first year in the table of the zones and the last. What happens in the last one goes on for ever.
+priv const FIRST_YEAR: i64 = 1970
+priv const LAST_YEAR: i64 = 2060
+
+/// From a moment on, in seconds since 1970, a clock is so many seconds ahead of Greenwich.
+@derive(Copy)
+priv struct ClockStep { at: i64, ahead: i64 }
+
+/// A sign in the table as a number. There are 92 of them: all that can be seen but `"` and `;`.
+priv fn numeral(at: u64) -> u64 {
+    let sign = ZONES.byte(at)
+    sign.to_u64() - 33 - (if sign > '"' { 1 } else { 0 }) - (if sign > ';' { 1 } else { 0 })
+}
+
+/// Where the table says what the clock of a zone was ahead at first. Large and small letters are the same.
+priv fn zone_at(name: str) -> Option<u64> {
+    // Without this a piece of the table with several names in it would be a name too.
+    if std.bytes.of_str(name).any({ c => !std.text.is_ascii_alnum(c) && !(c is '/' | '_' | '-' | '+') }) { return .None }
+    let said = name.lower()
+    let start = if (try said.find("/")).ok() is .Some(at) { at + 1 } else { 0 }
+    for area in AREAS {
+        if area[1..] != said[..start] { continue }
+        let at = ZONES.find("${area[..1]}${said[start..]};") catch { NotFound => return .None }
+        return .Some((ZONES.find_from("=", at) ?? return .None) + 1)
+    }
+    .None
+}
+
+/// Whether there is such a zone. `Europe/Stockholm` is one, and so is every other name that it has or has had.
+pub fn zone_exists(name: str) -> bool { zone_at(name) is .Some(_) }
+
+/// When the clocks are changed from one year to another, the earliest first, and before that what holds when those years begin.
+priv fn clock_steps(zone: str, from: i64, to: i64) -> Vec<ClockStep> {
+    let .Some(start) = zone_at(zone) else { return [ClockStep { at: std.i64.MIN, ahead: 0 }] }
+    let out: Vec<ClockStep> = [ClockStep { at: std.i64.MIN, ahead: AHEAD[numeral(start)] }]
+    clock_lines(start + 1, ZONES.find_from("\n", start) ?? ZONES.len(), from, to, mut out)
+    out.sort_by { a, b => a.at.cmp(b.at) }
+    out
+}
+
+/// The same from one place in the table to another. Six signs say what happens once a year: in which year first and last, on which day, when, and
+/// what the clock is ahead from then on. Or they lead to where so many of the kind stand already.
+priv fn clock_lines(start: u64, end: u64, from: i64, to: i64, mut out: Vec<ClockStep>) {
+    let at = start
+    while at < end {
+        let one = numeral(at)
+        if one == 91 {
+            let place = ((numeral(at + 1) * 92 + numeral(at + 2)) * 92 + numeral(at + 3)) * 92 + numeral(at + 4)
+            clock_lines(place, place + 6 * numeral(at + 5), from, to, mut out)
+        } else {
+            let (first, last) = (FIRST_YEAR + one.to_i64(), FIRST_YEAR + numeral(at + 1).to_i64())
+            let end_year = if last == LAST_YEAR || last > to { to } else { last }
+            let when = numeral(at + 2) * 92 + numeral(at + 3)
+            let (month, day, weekday) = (std.time.Month((when / 248 + 1).to_u8()), std.time.Day((when / 8 % 31 + 1).to_u8()), (when % 8).to_i64())
+            // Of what was over before those years only the last time still tells.
+            for year in std.num.max(first, std.num.min(from, end_year))..=end_year {
+                let since = std.time.days_from_civil(std.time.Date { year: year.to_i32(), month, day })
+                // The first such weekday then or later.
+                let wait = if weekday == 7 { 0 } else { (weekday - weekday_of(since) + 7) % 7 }
+                out.push(ClockStep { at: (since + wait) * 86_400 + TIMES[numeral(at + 4)], ahead: AHEAD[numeral(at + 5)] })
+            }
+        }
+        at += 6
+    }
+}
+
+/// Nought for a Monday. The first day of 1970 was a Thursday.
+priv fn weekday_of(day: i64) -> i64 { day + 3 - std.i64.div_floor(day + 3, 7) * 7 }
+
+/// Which of them holds at a moment.
+priv fn holds_at(all: [ClockStep], second: i64) -> u64 {
+    let i = all.len() - 1
+    while all[i].at > second { i -= 1 }
+    i
+}
+
+/// What the clock shows at a moment.
+priv fn shown_at(all: [ClockStep], at: i64) -> i64 { at + all[holds_at(all, std.i64.div_floor(at, A_SECOND))].ahead * A_SECOND }
+
+/// The moment at which the clock shows this, as PostgreSQL has it. What the night to summer time lacks goes forward, so 02:30 is 03:30. Of an hour that
+/// comes twice it is the second one, in winter time.
+priv fn moment_meant(all: [ClockStep], shows: i64) -> i64 {
+    let i = holds_at(all, std.i64.div_floor(shows, A_SECOND) - 86_400)
+    if i + 1 < all.len() {
+        let after = shows - all[i + 1].ahead * A_SECOND
+        if after >= all[i + 1].at * A_SECOND { return after }
+    }
+    shows - all[i].ahead * A_SECOND
+}
+
+priv fn year_of(micros: i64) -> i64 { std.time.civil_from_days(std.i64.div_floor(micros, A_DAY)).year.to_i64() }
+
+/// The steps that tell what a clock shows around a moment.
+priv fn steps_near(zone: str, micros: i64) -> Vec<ClockStep> {
+    let year = std.num.clamp(year_of(micros), 0, 9999)
+    clock_steps(zone, year - 1, year + 1)
+}
+
+/// The number that stands there, or nought where the text has ended before.
+priv fn part_of(text: str, at: u64, len: u64) -> i64 {
+    let out: i64 = 0
+    if text.len() < at + len { return out }
+    for i in at..at + len {
+        assert std.text.is_ascii_digit(text.byte(i))
+        out = out * 10 + (text.byte(i) - '0').to_i64()
+    }
+    out
+}
+
+/// A day, a moment, or what a clock shows, down to where the text ends.
+priv fn micros_of(text: str) -> i64 {
+    let date = std.time.Date { year: part_of(text, 0, 4).to_i32(), month: std.time.Month(part_of(text, 5, 2).to_u8()), day: std.time.Day(part_of(text, 8, 2).to_u8()) }
+    std.time.days_from_civil(date) * A_DAY + ((part_of(text, 11, 2) * 60 + part_of(text, 14, 2)) * 60 + part_of(text, 17, 2)) * A_SECOND + part_of(text, 20, 6)
+}
+
+/// What lies before the year 0 or after 9999 is the first or the last moment that such a text can say.
+priv fn moment_text(micros: i64) -> str {
+    let kept = std.num.clamp(micros, -719_528 * A_DAY, 2_932_897 * A_DAY - 1)
+    let day = std.i64.div_floor(kept, A_DAY)
+    let (second, rest) = ((kept - day * A_DAY) / A_SECOND, (kept - day * A_DAY) % A_SECOND)
+    let time = std.time.TimeOfDay { hour: std.time.Hour((second / 3_600).to_u8()), minute: std.time.Minute((second / 60 % 60).to_u8()), second: std.time.Second((second % 60).to_u8()), nano: std.time.Nano(0) }
+    "${std.time.format_date(std.time.civil_from_days(day))}T${std.time.format_time(time)}.${"${A_SECOND + rest}"[1..]}Z"
+}
+
+/// `+3 days`, `-1 month` or `90 seconds`, as months, days and microseconds. Each of them is counted in a way of its own.
+priv fn stretch_of(words: str) -> (i64, i64, i64) {
+    let parts = words.replace("+", "").split(" ")
+    let read: Option<i64> = try std.num.parse_i64(parts[0])
+    assert read.is_some()
+    let count = read ?? 0
+    match parts[1] {
+        "second" | "seconds" => (0, 0, count * A_SECOND),
+        "minute" | "minutes" => (0, 0, count * 60 * A_SECOND),
+        "hour" | "hours" => (0, 0, count * 3_600 * A_SECOND),
+        "day" | "days" => (0, count, 0),
+        "week" | "weeks" => (0, count * 7, 0),
+        "month" | "months" => (count, 0, 0),
+        "year" | "years" => (count * 12, 0, 0),
+        _ => {
+            assert false
+            (0, 0, 0)
+        },
+    }
+}
+
+/// When this hour, day, week, month, quarter or year begins on a clock that shows this.
+priv fn stretch_begins(shows: i64, what: str) -> i64 {
+    let day = std.i64.div_floor(shows, A_DAY)
+    let date = std.time.civil_from_days(day)
+    let first: std.time.Day = std.time.Day(1)
+    A_DAY * match what {
+        "now" => return shows,
+        "hour" => return std.i64.div_floor(shows, 3_600 * A_SECOND) * 3_600 * A_SECOND,
+        "day" | "today" => day,
+        "week" => day - weekday_of(day),
+        "month" => std.time.days_from_civil(std.time.Date { day: first, ..date }),
+        "quarter" => std.time.days_from_civil(std.time.Date { year: date.year, month: std.time.Month((date.month - 1) / 3 * 3 + 1), day: first }),
+        _ => {
+            assert what == "year"
+            std.time.days_from_civil(std.time.Date { year: date.year, month: std.time.Month(1), day: first })
+        },
+    }
+}
+
+/// The moment that `month-1m` means, asked as `month` and `-1 months`: when this `hour`, `day`, `week`, `month`, `quarter` or `year` began there, or
+/// `now`, and so long after that. An hour is an hour, also in the nights when the clock is changed, while a day from noon ends at noon, and a month
+/// from the 31st on the last day that the other month has.
+pub fn start_of(zone: str, now: str, what: str, after: str) -> str {
+    let (at, (months, days, micros)) = (micros_of(now), stretch_of(after))
+    let all = steps_near(zone, at)
+    let shows = shown_at(all, at)
+    let clock = stretch_begins(shows, what)
+    if months == 0 && days == 0 { return moment_text(micros + (if what is "now" | "hour" { at - (shows - clock) } else { moment_meant(all, clock) })) }
+    let day = std.i64.div_floor(clock, A_DAY)
+    let there = (std.time.days_from_civil(std.time.add_months(std.time.civil_from_days(day), months)) + days) * A_DAY + clock - day * A_DAY
+    moment_text(moment_meant(steps_near(zone, there), there))
+}
+
+/// So long after a moment, or before it: `moment_after(now, "-5 minutes")`. A day is 24 hours here, and a month is one of Greenwich's. A day will do
+/// too, so `moment_after("2028-02-29", "1 year")[..10]` is `2029-02-28`.
+pub fn moment_after(at: str, by: str) -> str { start_of("UTC", at, "now", by) }
+
+/// The moment at which a clock there shows this on this day: `moment_in("Europe/Stockholm", "2026-12-25", "03:10")` is `2026-12-25T02:10:00.000000Z`.
+pub fn moment_in(zone: str, day: str, time: str) -> str {
+    let shows = micros_of("${day}T$time")
+    moment_text(moment_meant(steps_near(zone, shows), shows))
+}
+
+/// What a clock there shows at a moment, `2026-12-25T17:04:47.123456`. The first ten characters are the day.
+pub fn clock_in(zone: str, at: str) -> str {
+    let moment = micros_of(at)
+    moment_text(shown_at(steps_near(zone, moment), moment))[..26].clone()
+}
+
+/// The day there of a moment.
+pub fn day_in(zone: str, at: str) -> str { clock_in(zone, at)[..10].clone() }
+
+/// The first day there that begins at this moment or after it.
+pub fn day_from(zone: str, at: str) -> str {
+    let moment = micros_of(at)
+    moment_text(shown_at(steps_near(zone, moment), moment) + A_DAY - 1)[..10].clone()
+}
+
+/// A moment as others write it, `2026-12-25T17:04:47+01:00`, in the way that we keep it.
+pub fn moment_of(text: str) -> str fails { std.Malformed } { moment_text(std.i64.div_floor(std.time.parse_rfc3339(text)?.ns, 1_000)) }
+
+/// Whole seconds since 1970.
+pub fn seconds_of(at: str) -> i64 { std.i64.div_floor(micros_of(at), A_SECOND) }
+
+/// As it stands in a mail: `Fri, 25 Dec 2026 16:04:47 +0000`.
+pub fn letter_date(at: str) -> str {
+    let date = std.time.civil_from_days(std.i64.div_floor(micros_of(at), A_DAY))
+    "${std.time.weekday_short(std.time.weekday(date))}, ${at[8..10]} ${std.time.month_short(date.month)} ${at[..4]} ${at[11..19]} +0000"
+}
+
+/// As Amazon wants to have it: `20261225T160447Z`.
+pub fn amazon_stamp(at: str) -> str { "${at.replace("-", "").replace(":", "")[..15]}Z" }
+
+priv const MONTHS: [str; 12] = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
+
+/// The month of a day, or of what a clock shows, in Swedish.
+pub fn swedish_month(day: str) -> str { MONTHS[(part_of(day, 5, 2) - 1).to_u64()].clone() }
+
+/// When something that is done again and again is next: at a time of day there, `03:10`, or when a stretch that is counted from 1970 is over, `5 minutes`.
+pub fn next_time(every: str, zone: str, now: str) -> str {
+    let at = micros_of(now)
+    if !every.contains(":") {
+        let (_, days, micros) = stretch_of(every)
+        let long = days * A_DAY + micros
+        return moment_text((std.i64.div_floor(at, long) + 1) * long)
+    }
+    let all = steps_near(zone, at)
+    let today = std.i64.div_floor(shown_at(all, at), A_DAY) * A_DAY + micros_of("1970-01-01T$every")
+    let then = moment_meant(all, today)
+    moment_text(if then > at { then } else { moment_meant(all, today + A_DAY) })
+}
+
+/// The day there of a moment in SQL. The text is the same each time, so a question with it is kept ready. What is asked for stands in it once, however
+/// long it is. Most moments have the day there that they are kept with, which their hour tells, and only the others look for the step that they come
+/// after. Before 1970 and after 2060 the clock goes on as it did then.
+pub fn local_day(zone: str, at: sql.Query) -> sql.Query {
+    let all = clock_steps(zone, FIRST_YEAR, LAST_YEAR)
+    let (least, most): (i64, i64) = (0, 0)
+    let steps: str = ""
+    for i in 0..all.len() {
+        let step = all[all.len() - 1 - i]
+        least = std.num.min(least, step.ahead)
+        most = std.num.max(most, step.ahead)
+        let minutes: str = "${step.ahead / 60}${if step.ahead % 60 == 0 { "" } else { ".5" }}"
+        steps.push(if i + 1 == all.len() { " ELSE $minutes END" } else { " WHEN a >= '${moment_text(step.at * A_SECOND)[..19]}' THEN $minutes" })
+    }
+    if least == 0 && most == 0 { return sql"substr($at, 1, 10)" }
+    let (from, to) = (100 + (3_599 - least) / 3_600, 123 - (3_599 + most) / 3_600)
+    let ahead: str = if all.len() == 1 { steps[6..steps.len() - 4].clone() } else { "CASE$steps" }
+    let text: str = "SELECT CASE WHEN substr(a, 12, 2) BETWEEN '${"$from"[1..]}' AND '${"$to"[1..]}' THEN substr(a, 1, 10) ELSE date(substr(a, 1, 19), $ahead || ' minutes') END"
+    sql"(${sql.frag(text)} FROM (SELECT $at AS a))"
+}
+
+/// So long after a moment in SQL. `by` is a text there too, such as `'6 months'` or `days || ' days'`. SQLite has no weeks. A month from the 31st is on
+/// the last day that the other month has, as it is everywhere else here, and as it is not in SQLite unless one says so.
+pub fn sql_after(at: sql.Query, by: sql.Query) -> sql.Query { sql"(SELECT strftime('%Y-%m-%dT%H:%M:%S', substr(a, 1, 19), $by, 'floor') || substr(a, 20) FROM (SELECT $at AS a))" }
+
+/// What days are counted together by, in SQL: the first day of the week, month, quarter or year, or which weekday, month or quarter it is.
+pub fn sql_per(day: sql.Query, per: Per) -> sql.Query {
+    match per {
+        .Day => day.clone(),
+        .Week => sql"date($day, 'weekday 0', '-6 days')",
+        .Month => sql"(substr($day, 1, 8) || '01')",
+        .Quarter => sql"(SELECT substr(d, 1, 5) || substr('01-0101-0101-0104-0104-0104-0107-0107-0107-0110-0110-0110-01', substr(d, 6, 2) * 5 - 4, 5) FROM (SELECT $day AS d))",
+        .Year => sql"(substr($day, 1, 5) || '01-01')",
+        .Weekday => sql"CAST(strftime('%u', $day) AS INTEGER)",
+        .MonthOfYear => sql"CAST(substr($day, 6, 2) AS INTEGER)",
+        .QuarterOfYear => sql"((substr($day, 6, 2) + 2) / 3)",
+    }
+}

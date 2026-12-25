@@ -87,7 +87,7 @@ export const dayFrom = (
   }
 
   const parts =
-    /^(\d{1,2})([-/. ])(\d{1,2})(?:\2(\d{4}|\d{2})| (\d{4}))?\.?$/.exec(text);
+    /^(\d{1,2})([-/. ])(\d{1,2})(?:\2(\d{4}|\d{2})|[-/. ](\d{4}))?\.?$/.exec(text);
   if (!parts) return undefined;
   const [, first, mark, second, ...years] = parts;
   const year = years.find(Boolean);

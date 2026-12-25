@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { useEffect, useState } from 'react';
-import { scope } from 'scope';
+import { moves, scope } from 'scope';
 import { Temporal } from 'temporal-polyfill';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronLeft, IconChevronRight, IconPlus } from 'twenty-ui/icon';
@@ -190,6 +190,7 @@ export const Calendar = () => {
       return was === now ? [] : [{ kind: kind.name, id, set: { [name]: now }, from: { [name]: was ?? null } }];
     });
     if (changes.length === 0) return;
+    moves();
     setMoved({ ids, to: day.toString(), since: rows });
     try {
       const calls = [(await scope.change(changes)).id];

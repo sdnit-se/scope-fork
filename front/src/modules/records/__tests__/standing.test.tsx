@@ -156,6 +156,14 @@ it('opens a row that stood there all the time', async () => {
   expect(pressed.mock.calls).toEqual([['a']]);
 });
 
+it('hears a click without a press after one that was for nobody, as from the keyboard', async () => {
+  await say('new', 'a');
+  await press(1);
+  await passes(20);
+  fireEvent.click(document.querySelector('[data-row="a"]')!);
+  expect(pressed.mock.calls).toEqual([['a']]);
+});
+
 it('gives nobody what is typed after such a press, and tells so once', async () => {
   const tell = jest.fn();
   const heard = jest.fn();

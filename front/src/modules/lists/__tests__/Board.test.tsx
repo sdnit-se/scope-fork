@@ -18,12 +18,16 @@ const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choic
 const view = viewOf({ id: 'v', name: 'All', looks: 'board', ask: { kind: 'deal', order: ['place'] }, columns: [{ field: 'name' }], groups: { by: 'stage' } });
 
 const start = async () => {
+  const looking = new Set<() => void>();
+  const open = [{ id: 'a', name: 'Boats', stage: 'open', place: 1 }];
   jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
-    void ask().then(hear);
-    return () => {};
+    const look = () => void ask().then(hear);
+    looking.add(look);
+    look();
+    return () => looking.delete(look);
   }) as unknown as typeof scope.watch);
   const asked = jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => ({
-    answer: does === 'total' ? { groups: choices.map(({ is }) => ({ key: is, count: 1 })) } : { rests: [], rows: JSON.stringify(ask.where).includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', place: 1 }] : [{ id: 'b', name: 'Nets', stage: 'won', place: 1 }] },
+    answer: does === 'total' ? { groups: choices.map(({ is }) => ({ key: is, count: 1 })) } : { rests: [], rows: JSON.stringify(ask.where).includes('open') ? [...open] : [{ id: 'b', name: 'Nets', stage: 'won', place: 1 }] },
   })) as unknown as typeof scope.act);
   const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: 'the call', changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
   const { store, World } = around([deal]);
@@ -42,7 +46,12 @@ const start = async () => {
     fireEvent.dragOver(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer });
     await act(async () => void fireEvent.drop(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer }));
   };
-  return { asked, changed, drop };
+  /** A colleague makes a deal that comes to stand first. */
+  const add = (id: string) => {
+    open.unshift({ id, name: id, stage: 'open', place: 0 });
+    return act(async () => looking.forEach((look) => look()));
+  };
+  return { asked, changed, card, drop, add };
 };
 
 afterEach(() => jest.restoreAllMocks());
@@ -63,6 +72,18 @@ const listOf = (shown?: (string | null)[]) => {
   const one = { ...view, id: `v ${shown}`, ask: { kind: 'deal', where: { field: 'name', has: 'Boat' }, order: ['place'] }, groups: { by: 'stage', shown } };
   return { store, list: renderHook(() => useListOf('place', deal, [one], one), { wrapper: World }).result.current };
 };
+
+it('has its cards stand where they are for whoever drags one, until it is let go', async () => {
+  const { card, add } = await start();
+  const there = () => [...document.querySelectorAll<HTMLElement>('[data-lane="open"] [data-card]')].map(({ dataset }) => dataset.card);
+  fireEvent.pointerDown(card('a'));
+  fireEvent.dragStart(card('a'), { dataTransfer: { setData: () => {} } });
+  fireEvent.pointerCancel(card('a'));
+  await add('new');
+  expect(there()).toEqual(['a']);
+  fireEvent.dragEnd(card('a'));
+  await waitFor(() => expect(there()).toEqual(['new', 'a']));
+});
 
 it('counts and picks only what stands in a column that shows', () => {
   const whereOf = (shown?: (string | null)[]) => listOf(shown).list.where;

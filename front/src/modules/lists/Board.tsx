@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, scope } from 'scope';
+import { type Field, moves, scope } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -241,7 +241,11 @@ export const Board = () => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
-  const [moving, setMoving] = useState<Moving>();
+  const [moving, showMoving] = useState<Moving>();
+  const setMoving = (next?: Moving) => {
+    moves();
+    showMoving(next);
+  };
   const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
   const all = useRef<HTMLDivElement>(null);

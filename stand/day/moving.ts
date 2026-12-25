@@ -81,6 +81,9 @@ async function met(answer: number, contexts: BrowserContext[], ends: (() => unkn
   page.setDefaultTimeout(8_000)
   await page.addInitScript(SEES)
   if (answer > 0) await page.route("**/do", async (one) => { await wait(answer); await one.continue().catch(() => {}) })
+  // Whoever writes in a record that is gone, or after somebody else has written there, is told that it was not saved.
+  const refused = new Set<string>()
+  page.on("response", (one) => { if (one.status() >= 400 && one.url().endsWith("/do")) for (const { with: { changes = [] } } of JSON.parse(one.request().postData() ?? "{}").steps ?? []) for (const { id } of changes) refused.add(id) })
   const [mine, companies] = [0, 1].map(() => [0, 1, 2, 3, 4].map(() => crypto.randomUUID())), theirs: string[] = []
   await act("change", { changes: [
     ...companies.map((id, n) => ({ kind: "company", id, make: true, set: { name: `${company(run, n)} Handel` } })),
@@ -112,16 +115,15 @@ async function met(answer: number, contexts: BrowserContext[], ends: (() => unkn
       await wait(1_500 + 6 * answer)
       const is = (await sql`SELECT id FROM deal WHERE name LIKE ${`%${run}%`} OR id IN ${sql(mine)}`).map(({ id }: { id: string }) => id)
       const stored: { record: string; now: Record<string, any> | null }[] = await sql`SELECT record, now FROM change WHERE kind = 'deal' AND by = ${seller} AND record IN ${sql(is)} ORDER BY n`
-      const gone: { id: string }[] = await sql`SELECT id FROM deal WHERE trashed_at IS NOT NULL AND id IN ${sql(is)}`
-      return { ...saw, gone: gone.map(({ id }) => id), has: (test: (now: Record<string, any>) => boolean) => stored.filter(({ now }) => now && test(now)).map(({ record }) => record) }
+      return { ...saw, refused, has: (test: (now: Record<string, any>) => boolean) => stored.filter(({ now }) => now && test(now)).map(({ record }) => record) }
     },
   }
 }
 
-/** How often a text went where it was meant to and how often to another record. The rest went to nobody: its record had been thrown away, the row had just come under the pointer, or nobody knows why. */
-const none = { right: 0, wrong: 0, gone: 0, moved: 0, lost: 0 }, counts = new Map<string, typeof none>()
-const judge = (way: string, text: string, aim: string | undefined, has: string[], gone: string[], isSettled = true) => {
-  const what = has.some((id) => id !== aim) ? "wrong" : has.length ? "right" : aim && gone.includes(aim) ? "gone" : isSettled ? "lost" : "moved", was = counts.get(way) ?? none
+/** How often a text went where it was meant to and how often to another record. The rest went to nobody: the server refused it and said why, the row had just come under the pointer, or it was lost without a word. */
+const none = { right: 0, wrong: 0, refused: 0, moved: 0, lost: 0 }, counts = new Map<string, typeof none>()
+const judge = (way: string, text: string, aim: string | undefined, has: string[], refused: Set<string>, isSettled = true) => {
+  const what = has.some((id) => id !== aim) ? "wrong" : has.length ? "right" : refused.has(aim ?? "") ? "refused" : isSettled ? "lost" : "moved", was = counts.get(way) ?? none
   counts.set(way, { ...was, [what]: was[what] + 1 })
   if (what === "wrong" || what === "lost") console.log(`${way}: ${what}: ${text} was meant for ${aim} and went to ${has.join(", ") || "nobody"}`)
 }
@@ -136,9 +138,16 @@ const DOWN: Record<string, { ask: (run: string) => string; column: string; text:
 }
 function company(run: string, n: number) { return `${run}${"dbeca"[n]}` }
 
-const down = (way: string, list: string, answer: number) => meet(answer, async ({ page, run, mine, companies, see, type, keys, after }) => {
-  const { ask, column, text } = DOWN[list]
-  await see(`/objects/deals?${ask(run)}`)
+/** A view of the seller's own: a list, a board by step, or a calendar by the day that a deal is to be closed. */
+const view = (looks: string, by?: string) => async ({ run, own, seller }: { run: string; own: Act; seller: string }) => {
+  const id = crypto.randomUUID()
+  await own("change", { changes: [{ kind: "view", id, make: true, set: { name: run, looks, owner: seller, ask: { kind: "deal", where: { field: "name", has: run } }, columns: ["name", "amount", ...(by ? [] : ["company"])].map((field) => ({ field })), ...(by && { groups: { by, ...(looks === "calendar" && { per: "week" }) } }) } }] })
+  return `/objects/deals?viewId=${id}`
+}
+
+const down = (way: string, list: string, answer: number) => meet(answer, async (it) => {
+  const { page, run, mine, companies, see, type, keys, after } = it, { ask, column, text } = DOWN[list]
+  await see(`${await view("table")(it)}&${ask(run)}`)
   const cell = await page.evaluate(([mine, column]) => {
     const all = [...document.querySelectorAll<HTMLElement>("[data-row]")].filter(({ dataset }) => mine.includes(dataset.row!)).flatMap((row) => row.querySelector(`[data-cell=${column}]`)?.getBoundingClientRect() ?? [])
     const [first] = all.filter(({ top }) => top > 150 && top < 600).sort((a, b) => a.top - b.top)
@@ -148,8 +157,8 @@ const down = (way: string, list: string, answer: number) => meet(answer, async (
   await page.mouse.click(cell.x, cell.y); await wait(150)
   await page.keyboard.press("Control+a")
   for (let n = 0; n < 5; n++) { await type(text(run, n)); await keys("Enter") }
-  const { aims, gone, has } = await after()
-  aims.forEach((aim, n) => { if (aim) judge(way, text(run, n), aim, has((now) => column === "company" ? now.company === companies[n] : column === "amount" ? Number(now.amount?.amount) === Number(text(run, n)) : now.name === text(run, n)), gone) })
+  const { aims, refused, has } = await after()
+  aims.forEach((aim, n) => { if (aim) judge(way, text(run, n), aim, has((now) => column === "company" ? now.company === companies[n] : column === "amount" ? Number(now.amount?.amount) === Number(text(run, n)) : now.name === text(run, n)), refused) })
 })
 
 /** Brings the mouse to a place as a hand does, or finds it there already, and presses a moment later. */
@@ -173,16 +182,9 @@ const press = (at: (it: { run: string; own: Act; seller: string }) => Promise<st
     await page.keyboard.press("Control+a"); await type(typed.at(-1)!); await keys("Enter", "Escape", "Escape", "Escape")
     await wait(answer)
   }
-  const { presses, gone, has } = await after()
-  typed.forEach((text, n) => judge(way, text, presses[n].stood, has((now) => Number(now.amount?.amount) === Number(text)), gone, presses[n].isSettled))
+  const { presses, refused, has } = await after()
+  typed.forEach((text, n) => judge(way, text, presses[n].stood, has((now) => Number(now.amount?.amount) === Number(text)), refused, presses[n].isSettled))
 })
-
-/** A view of the seller's own, as a board by step or a calendar by the day that a deal is to be closed. */
-const view = (looks: string, by: string) => async ({ run, own, seller }: { run: string; own: Act; seller: string }) => {
-  const id = crypto.randomUUID()
-  await own("change", { changes: [{ kind: "view", id, make: true, set: { name: run, looks, owner: seller, ask: { kind: "deal", where: { field: "name", has: run } }, columns: [{ field: "name" }, { field: "amount" }], groups: { by, ...(looks === "calendar" && { per: "week" }) } } }] })
-  return `/objects/deals?viewId=${id}`
-}
 
 /** Drags cards of a board to another column. Others leave each card in the column where it is. */
 const drag = (way: string, _: string, answer: number) => meet(answer, async (it) => {
@@ -195,8 +197,8 @@ const drag = (way: string, _: string, answer: number) => meet(answer, async (it)
     await page.mouse.move(from.x + 20, from.y + 10, { steps: 3 }); await page.mouse.move(to.x + to.width / 2, to.y + 200, { steps: 6 }); await wait(200)
     await page.mouse.up(); await wait(300 + answer)
   }
-  const { drags, gone, has } = await after()
-  for (const { stood, lane } of drags) if (stood && lane) judge(way, `the card to ${lane}`, stood, has((now) => now.stage === lane).filter((id) => id === stood || !drags.some((one) => one.stood === id && one.lane === lane)), gone)
+  const { drags, refused, has } = await after()
+  for (const { stood, lane } of drags) if (stood && lane) judge(way, `the card to ${lane}`, stood, has((now) => now.stage === lane).filter((id) => id === stood || !drags.some((one) => one.stood === id && one.lane === lane)), refused)
 })
 
 /** Presses what waits in the inbox, which opens it and marks it as read, while others give the seller more to do. */
@@ -209,13 +211,13 @@ const inbox = (way: string, _: string, answer: number) => meet(answer, async ({ 
     if (!to) continue
     await aim(page, to); await page.mouse.up(); await wait(150)
     const opened = decodeURIComponent(new URL(page.url()).pathname.split("/")[2] ?? ""), { stood, isSettled } = (await page.evaluate(() => (window as any).saw as Saw)).presses.at(-1)!
-    judge(way, "the press", stood, opened ? [opened] : [], [], isSettled)
+    judge(way, "the press", stood, opened ? [opened] : [], new Set(), isSettled)
   }
 })
 
 const WAYS: Record<string, (way: string, name: string, answer: number) => Promise<void>> = {
   ...Object.fromEntries(Object.keys(DOWN).map((list) => [list, down])),
-  "a press in a list": press(async ({ run }) => `/objects/deals?${named(run)}`, "[data-row] [data-cell=amount]"),
+  "a press in a list": press(view("table"), "[data-row] [data-cell=amount]"),
   "a press on a board": press(view("board", "stage"), "[data-card] > * > :nth-child(2) > *"),
   "a press in a calendar": press(view("calendar", "closes"), "[data-card] > * > :nth-child(2) > *"),
   "a card dragged on a board": drag,
@@ -229,8 +231,8 @@ await Promise.all([0, 1, 2].map(async () => {
   }
 }))
 await browser.close(); await sql.close()
-const says = ({ right, wrong, gone, moved, lost }: typeof none) => `${right} where they were meant to go, ${wrong} to another record, ${gone} refused since theirs was gone, ${moved} for nobody since the row had just come there, ${lost} lost`
+const says = ({ right, wrong, refused, moved, lost }: typeof none) => `${right} where they were meant to go, ${wrong} to another record, ${refused} refused since others had thrown it away or written there, ${moved} for nobody since the row had just come there, ${lost} lost`
 for (const [way, one] of [...counts].sort(([a], [b]) => a.localeCompare(b))) console.log(`${way}: ${says(one)}`)
-const all = [...counts.values()].reduce((sum, { right, wrong, gone, moved, lost }) => ({ right: sum.right + right, wrong: sum.wrong + wrong, gone: sum.gone + gone, moved: sum.moved + moved, lost: sum.lost + lost }), none)
+const all = [...counts.values()].reduce((sum, { right, wrong, refused, moved, lost }) => ({ right: sum.right + right, wrong: sum.wrong + wrong, refused: sum.refused + refused, moved: sum.moved + moved, lost: sum.lost + lost }), none)
 console.log(`All together: ${says(all)}`)
 process.exit(all.wrong + all.lost > 0 || all.right === 0 ? 1 : 0)

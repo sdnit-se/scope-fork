@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { Cell } from '@/records/Cell';
-import { LinkBlock } from '@/records/page/LinkedBlock';
+import { LinkBlock, LinkedBlock } from '@/records/page/LinkedBlock';
 
 it('opens a field that is pressed beside its short value', async () => {
   const deal = kind('deal', [field('place')]);
@@ -73,3 +73,59 @@ it('goes on to the next field with Tab, and has all that is typed at once', asyn
     [{ with: { changes: [{ set: { street: 'Kungsgatan 1' } }] } }],
   ]);
 });
+
+it.each(['table', undefined])(
+  'keeps what somebody writes in a list beside a record when a colleague takes its row away (%s)',
+  async (looks) => {
+    const company = kind('company', [
+      field('name'),
+      field('deals', { type: 'links', links: 'deal', reads: ['deal.firm'] }),
+    ]);
+    const deal = kind('deal', [
+      field('name'),
+      field('place'),
+      field('firm', { type: 'link', links: 'company' }),
+    ]);
+    const { World } = around([company, deal]);
+    let rows = ['a', 'b'].map((id) => ({ id, name: id, place: `${id} street` }));
+    const looking = new Set<() => void>();
+    jest.spyOn(scope, 'act').mockImplementation((async () => ({
+      answer: { rows, rests: [] },
+    })) as unknown as typeof scope.act);
+    jest.spyOn(scope, 'watch').mockImplementation(((
+      ask: () => Promise<unknown>,
+      hear: (answer: unknown) => void,
+    ) => {
+      const look = () => void ask().then(hear);
+      looking.add(look);
+      look();
+      return () => looking.delete(look);
+    }) as unknown as typeof scope.watch);
+    const saved = jest
+      .spyOn(scope, 'call')
+      .mockResolvedValue({ answers: [{}], changes: [], later: [] } as never);
+    saved.mockClear();
+    render(
+      <LinkedBlock
+        block={{ id: 'b', type: 'field', field: 'deals', looks }}
+        kind={company}
+        row={{ id: 'c', name: 'Nets' }}
+        field={company.fields[1]}
+      />,
+      { wrapper: World },
+    );
+    await screen.findByText('b');
+    if (looks === undefined)
+      await userEvent.click(screen.getAllByLabelText('Visa fält')[1]);
+    await userEvent.click(await screen.findByText('b street'));
+    await userEvent.type(await screen.findByRole('textbox'), ' 7');
+    rows = rows.slice(0, 1);
+    await act(async () => looking.forEach((look) => look()));
+    await userEvent.type(screen.getByRole('textbox'), '8{Enter}');
+    expect(saved.mock.calls.map(([steps]) => steps)).toMatchObject([
+      [{ with: { changes: [{ id: 'b', set: { place: 'b street 78' } }] } }],
+    ]);
+    await waitFor(() => expect(screen.queryByText('b')).toBeNull());
+    jest.restoreAllMocks();
+  },
+);

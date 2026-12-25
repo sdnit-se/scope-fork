@@ -34,7 +34,7 @@ const id = randomUUID(),
   formId = randomUUID();
 const form = {
   id: formId,
-  name: 'Kontaktsida',
+  name: 'Contact page',
   sourceFormId: 'contact',
   kind: 'CONTACT_REQUEST',
   followUpOwnerId: null,
@@ -57,8 +57,8 @@ const item: WebsiteSubmission = {
   handledByName: null,
   opportunityId: null,
   pageUrl: 'https://shebang.se/contact',
-  name: 'Malin',
-  email: 'malin@example.org',
+  name: 'Signe',
+  email: 'signe@example.org',
   company: 'Scope',
   phone: '123',
   message: 'Tell me more',
@@ -69,8 +69,8 @@ const item: WebsiteSubmission = {
   form,
   person: {
     id: personId,
-    name: 'Malin',
-    email: 'malin@example.org',
+    name: 'Signe',
+    email: 'signe@example.org',
     companyId: randomUUID(),
     companyName: 'Scope',
     contactTypes: ['CUSTOMER'],
@@ -106,7 +106,7 @@ const page: WebsiteSubmissionsPage = {
       ...form,
       id: randomUUID(),
       kind: 'RECRUITMENT',
-      name: 'Jobbansökan',
+      name: 'Apprenticeship',
       sourceFormId: 'jobs',
     },
     {
@@ -120,7 +120,7 @@ const page: WebsiteSubmissionsPage = {
       ...form,
       id: randomUUID(),
       name: 'Career',
-      sourceFormId: 'shebang-site:career',
+      sourceFormId: 'website:career',
     },
   ],
 };
@@ -199,17 +199,17 @@ it('combines status, form, event and debounced search on the server', async () =
   await screen.findByRole('article');
   await user.click(button('Needs review'));
   await screen.findByRole('article');
-  await user.click(button('Kontaktsida'));
+  await user.click(button('Contact page'));
   await screen.findByRole('article');
   await user.selectOptions(
     screen.getByRole('combobox', { name: 'Event' }),
     'Lunch & Learn',
   );
   await screen.findByRole('article');
-  await user.type(screen.getByRole('searchbox'), 'Malin');
+  await user.type(screen.getByRole('searchbox'), 'Signe');
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
   expect(fetchMock.mock.calls[4][0]).toContain(
-    '?view=all&state=held&sourceFormId=contact&event=Lunch+%26+Learn&q=Malin',
+    '?view=all&state=held&sourceFormId=contact&event=Lunch+%26+Learn&q=Signe',
   );
 });
 it('selects a deep link beyond the first page without opening the wrong contact', async () => {
@@ -232,7 +232,7 @@ it('appends a cursor page and resets pagination on a new view', async () => {
   const user = show();
   await user.click(await screen.findByRole('button', { name: 'Show more' }));
   expect(await screen.findByRole('button', { name: /Max/ })).toBeVisible();
-  expect(button(/Malin/)).toBeVisible();
+  expect(button(/Signe/)).toBeVisible();
   expect(fetchMock.mock.calls[1][0]).toContain('cursor=');
   await user.click(button('Done'));
   await screen.findByRole('article');
@@ -323,10 +323,10 @@ it('only offers owner edits for eligible active forms', async () => {
   const user = show();
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
   const select = await screen.findByRole('combobox', {
-    name: /Follow-up owner.*Kontaktsida/,
+    name: /Follow-up owner.*Contact page/,
   });
   expect(
-    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
+    screen.queryByText(/Apprenticeship|Unknown form|Career|Recruitment/),
   ).toBeNull();
   expect(
     screen.getAllByRole('combobox', { name: /Follow-up owner/ }),
@@ -367,9 +367,9 @@ it('keeps form owners read-only without update permission', async () => {
   fetchMock.mockResolvedValue(response({ ...page, canUpdateFormOwner: false }));
   const user = show();
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
-  expect(await screen.findByText('Kontaktsida')).toBeVisible();
+  expect(await screen.findByText('Contact page')).toBeVisible();
   expect(
-    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
+    screen.queryByText(/Apprenticeship|Unknown form|Career|Recruitment/),
   ).toBeNull();
   expect(
     screen.queryByRole('combobox', { name: /Follow-up owner/ }),
@@ -381,14 +381,14 @@ it('excludes recruitment and unclassified forms from incoming filters even with 
     ...page,
     counts: {
       ...page.counts,
-      byForm: { jobs: 1, unknown: 1, 'shebang-site:career': 1 },
+      byForm: { jobs: 1, unknown: 1, 'website:career': 1 },
     },
   });
   show();
   await screen.findByRole('article');
   expect(
     screen.queryByRole('button', {
-      name: /Jobbansökan|Unknown form|Career|jobs|unknown|shebang-site:career/,
+      name: /Apprenticeship|Unknown form|Career|jobs|unknown|website:career/,
     }),
   ).toBeNull();
 });
@@ -412,7 +412,7 @@ it('keeps the newer desktop selection when an auto-selected submission finishes 
   await finish({ submission: { ...item, triageState: 'handled' } });
   expect(location()).toBe('/forms/' + second.id);
   expect(screen.getByRole('article')).toHaveTextContent('See you soon');
-  expect(screen.queryByRole('button', { name: /Malin/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Signe/ })).toBeNull();
   expect(button(/^To handle/)).toHaveTextContent('1');
 });
 
@@ -433,7 +433,7 @@ it('stays on the new filter when a previous auto-selection finishes saving', asy
     ],
   });
   await finish({ submission: { ...item, triageState: 'handled' } });
-  expect(await screen.findByRole('button', { name: /Malin/ })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /Signe/ })).toBeVisible();
   expect(location()).toBe('/forms');
   expect(button('Done')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('article')).toHaveTextContent('See you soon');
@@ -462,7 +462,7 @@ it('keeps a second mobile sheet open after the first requeue finishes', async ()
   });
   answer({ ...page, submissions: [{ ...item, state: 'held' }, second] });
   const user = show('/forms/' + id);
-  const firstSheet = await screen.findByRole('dialog', { name: 'Malin' });
+  const firstSheet = await screen.findByRole('dialog', { name: 'Signe' });
   const finish = deferResponse();
   await user.click(
     within(firstSheet).getByRole('button', { name: 'Try again' }),
@@ -475,7 +475,7 @@ it('keeps a second mobile sheet open after the first requeue finishes', async ()
   expect(secondSheet).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(2);
   await user.click(within(secondSheet).getByRole('button', { name: 'Close' }));
-  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(await screen.findByRole('button', { name: /Signe/ }));
   expect(
     await screen.findByRole('combobox', { name: 'Assign' }),
   ).toBeDisabled();
@@ -497,7 +497,7 @@ it('retries the same failed cursor from Show more', async () => {
   await user.click(button('Show more'));
   expect(await screen.findByRole('button', { name: /Max/ })).toBeVisible();
   expect(fetchMock.mock.calls[2][0]).toBe(fetchMock.mock.calls[1][0]);
-  expect(button(/Malin/)).toBeVisible();
+  expect(button(/Signe/)).toBeVisible();
 });
 
 it('keeps a deep-linked edit once when the same submission arrives in the next page', async () => {
@@ -639,7 +639,7 @@ it('updates open, held, form and event counts when a late requeue exits Needs re
   await user.click(button(/Max/));
   expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
   await finish({ requeued: true });
-  expect(screen.queryByRole('button', { name: /Malin/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Signe/ })).toBeNull();
   expect(button(/^To handle/)).toHaveTextContent('1');
   expect(screen.queryByRole('button', { name: 'retired' })).toBeNull();
   expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
@@ -723,25 +723,25 @@ it('replaces a stale in-flight Done response when Mark done finishes first', asy
     ],
   });
   await finishSave({ submission: { ...item, triageState: 'handled' } });
-  expect(await screen.findByRole('button', { name: /Malin/ })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /Signe/ })).toBeVisible();
   await finishStaleDone({
     ...page,
     submissions: [{ ...second, triageState: 'handled' }],
   });
-  expect(button(/Malin/)).toBeVisible();
+  expect(button(/Signe/)).toBeVisible();
   expect(button(/^To handle/)).toHaveTextContent('1');
 });
 
 it('restarts reconciliation when another save completes during a silent refresh', async () => {
   const user = show();
   await screen.findByRole('article');
-  const finishMalin = deferResponse();
+  const finishSigne = deferResponse();
   await user.click(button('Mark done'));
   answer(page);
   await user.click(button('All'));
   await screen.findByRole('article');
   const finishStaleRefresh = deferResponse();
-  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await finishSigne({ submission: { ...item, triageState: 'handled' } });
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   await user.click(button(/Max/));
   expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
@@ -769,13 +769,13 @@ it('restarts reconciliation when another save completes during a silent refresh'
 it('blocks Show more while a silent refresh is reconciling', async () => {
   const user = show();
   await screen.findByRole('article');
-  const finishMalin = deferResponse();
+  const finishSigne = deferResponse();
   await user.click(button('Mark done'));
   answer(firstPage);
   await user.click(button('All'));
   await screen.findByRole('button', { name: 'Show more' });
   const finishRefresh = deferResponse();
-  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await finishSigne({ submission: { ...item, triageState: 'handled' } });
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   expect(button('Show more')).toBeDisabled();
   await finishRefresh({
@@ -828,7 +828,7 @@ it('revalidates a pending submission on page two without dropping paginated rows
     expect(
       await screen.findByRole('combobox', { name: 'Assign' }),
     ).toBeEnabled();
-    expect(button(/Malin/)).toBeVisible();
+    expect(button(/Signe/)).toBeVisible();
     expect(button(/Max/)).toBeVisible();
   } finally {
     jest.useRealTimers();
@@ -838,7 +838,7 @@ it('revalidates a pending submission on page two without dropping paginated rows
 it('does not let an in-flight silent refresh overwrite a saved form owner', async () => {
   const user = show();
   await screen.findByRole('article');
-  const finishMalin = deferResponse();
+  const finishSigne = deferResponse();
   await user.click(button('Mark done'));
   answer(page);
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
@@ -846,7 +846,7 @@ it('does not let an in-flight silent refresh overwrite a saved form owner', asyn
     name: /Follow-up owner/,
   });
   const finishStaleRefresh = deferResponse();
-  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await finishSigne({ submission: { ...item, triageState: 'handled' } });
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   answer({ id: formId, followUpOwnerId: memberId });
   answer({
@@ -962,7 +962,7 @@ it('tracks pending poll attempts per ID and moves on to the second pending row',
       await screen.findByRole('combobox', { name: 'Assign' }),
     ).toBeEnabled();
     const callsBeforeSwitch = fetchMock.mock.calls.length;
-    await user.click(button(/Malin/));
+    await user.click(button(/Signe/));
     await act(async () => {
       jest.advanceTimersByTime(6000);
     });
@@ -1060,7 +1060,7 @@ it('counts an aborted in-flight poll toward the five-attempt cap', async () => {
       jest.advanceTimersByTime(3000);
     });
     const callsAfterSecond = fetchMock.mock.calls.length;
-    await user.click(button(/Malin/));
+    await user.click(button(/Signe/));
     await act(async () => {
       jest.advanceTimersByTime(6000);
     });

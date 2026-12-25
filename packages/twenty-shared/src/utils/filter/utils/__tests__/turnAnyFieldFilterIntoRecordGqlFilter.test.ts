@@ -618,13 +618,13 @@ describe('turnAnyFieldFilterIntoRecordGqlFilter related record filters', () => {
   it('matches through a relation alongside the record own fields', () => {
     const { recordGqlOperationFilter } = turnAnyFieldFilterIntoRecordGqlFilter({
       fields: [textFieldMetadataItem],
-      filterValue: 'Saab',
+      filterValue: 'Granit',
       relatedRecordFilters,
     });
 
     expect(recordGqlOperationFilter).toEqual({
       or: [
-        { textField: { ilike: '%Saab%' } },
+        { textField: { ilike: '%Granit%' } },
         { companyId: { in: ['company-1'] } },
       ],
     });
@@ -633,7 +633,7 @@ describe('turnAnyFieldFilterIntoRecordGqlFilter related record filters', () => {
   it('matches through a relation even when no own field can', () => {
     const { recordGqlOperationFilter } = turnAnyFieldFilterIntoRecordGqlFilter({
       fields: [],
-      filterValue: 'Saab',
+      filterValue: 'Granit',
       relatedRecordFilters,
     });
 

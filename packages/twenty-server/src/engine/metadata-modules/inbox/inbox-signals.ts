@@ -1,5 +1,6 @@
 import {
   type InboxItem,
+  isCareerForm,
   isInboxForm,
   type WebsiteSubmission,
 } from 'twenty-shared/types';
@@ -85,7 +86,7 @@ export const formSignals = (
     if (
       !form ||
       !isInboxForm(form) ||
-      sourceFormId === 'shebang-site:career' ||
+      isCareerForm(sourceFormId) ||
       submission.state === 'spam' ||
       submission.triageState !== 'open'
     )

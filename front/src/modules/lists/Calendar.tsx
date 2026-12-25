@@ -16,6 +16,8 @@ import { doneState, useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
+import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
+import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 import { Select } from '@/ui/input/components/Select';
 import { SelectControl } from '@/ui/input/components/SelectControl';
@@ -128,6 +130,9 @@ export const Calendar = () => {
   const { userTimezone: zone } = useUserTimezone();
   const today = Temporal.Now.plainDateISO(zone);
   const [at, setAt] = useState(today);
+  /** What somebody types to go to a day. */
+  const [typed, setTyped] = useState<string>();
+  const { readDay, writeDay } = useTypedDates();
   const [dragged, setDragged] = useState<string[]>();
   const [over, setOver] = useState<string>();
   const [whole, setWhole] = useState<string>();
@@ -191,7 +196,10 @@ export const Calendar = () => {
       : per === 'month'
         ? said({ month: 'long', year: 'numeric' }, at)
         : `${said({ day: 'numeric', month: 'short', ...(start.year !== end.year && { year: 'numeric' }) }, start)} – ${said({ day: 'numeric', month: 'short', year: 'numeric' }, end.subtract({ days: 1 }))}`;
-  const turn = (way: 1 | -1) => setAt(at.add({ [`${per}s`]: way }));
+  const turn = (way: 1 | -1) => {
+    setAt(at.add({ [`${per}s`]: way }));
+    setTyped(undefined);
+  };
   const picker = `${place}-day`;
 
   if (!groups || !by) return null;
@@ -216,12 +224,23 @@ export const Calendar = () => {
             <SelectControl selectedOption={{ label: words, value: words }} selectSizeVariant="small" />
           </Dropdown.Trigger>
           <DropdownContent initialFocus={false} width="fit-content" align="start" aria-label={t`Select date`}>
+            <TypedLine
+              label={t`Date`}
+              text={typed ?? writeDay(at)}
+              opens="marked"
+              isWrong={typed !== undefined && !readDay(typed)}
+              onType={(typed) => {
+                setTyped(typed);
+                const day = readDay(typed);
+                if (day) setAt(day);
+              }}
+            />
             <DatePicker
               instanceId={picker}
               plainDateString={at.toString()}
-              clearable={false}
-              onChange={(day) => {
-                if (day) setAt(Temporal.PlainDate.from(day));
+              onPick={(day) => {
+                setAt(Temporal.PlainDate.from(day));
+                setTyped(undefined);
                 closeDropdown(picker);
               }}
             />

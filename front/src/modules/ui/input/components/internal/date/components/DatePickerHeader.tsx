@@ -4,7 +4,6 @@ import { t } from '@lingui/core/macro';
 
 import { Select } from '@/ui/input/components/Select';
 
-import { DatePickerInput } from '@/ui/input/components/internal/date/components/DatePickerInput';
 import { getDatePickerDropdownIds } from '@/ui/input/components/internal/date/utils/getDatePickerDropdownIds';
 import { DATE_PICKER_YEAR_SELECT_OPTIONS } from '@/ui/input/components/internal/date/constants/DatePickerYearSelectOptions';
 import { getMonthSelectOptions } from '@/ui/input/components/internal/date/utils/getMonthSelectOptions';
@@ -30,28 +29,24 @@ type DatePickerHeaderProps = {
   instanceId: string;
   date: string | null;
   viewedMonth?: string;
-  onChange?: (date: string | null) => void;
   onChangeMonth: (month: number) => void;
   onChangeYear: (year: number) => void;
   onAddMonth: () => void;
   onSubtractMonth: () => void;
   prevMonthButtonDisabled: boolean;
   nextMonthButtonDisabled: boolean;
-  hideInput?: boolean;
 };
 
 export const DatePickerHeader = ({
   instanceId,
   date,
   viewedMonth,
-  onChange,
   onChangeMonth,
   onChangeYear,
   onAddMonth,
   onSubtractMonth,
   prevMonthButtonDisabled,
   nextMonthButtonDisabled,
-  hideInput = false,
 }: DatePickerHeaderProps) => {
   const { i18n } = useLingui();
 
@@ -64,8 +59,6 @@ export const DatePickerHeader = ({
     : dateParsed;
 
   return (
-    <>
-      {!hideInput && <DatePickerInput date={date} onChange={onChange} />}
       <StyledCustomDatePickerHeader>
         <Select
           dropdownId={monthSelectDropdownId}
@@ -98,6 +91,5 @@ export const DatePickerHeader = ({
           <IconChevronRight />
         </LightIconButton>
       </StyledCustomDatePickerHeader>
-    </>
   );
 };

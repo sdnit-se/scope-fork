@@ -40,7 +40,8 @@ const SEES = () => {
     if (isNew) saw.aims.push(aim)
     isNew = false
   }, true)
-  addEventListener("pointerdown", (event) => {
+  // Safari has no pointerdown for the first press after a drag.
+  addEventListener("mousedown", (event) => {
     if (!event.isTrusted) return
     const now = performance.now(), stands = under(rows(), event)
     saw.presses.push({ stood: under(frames.findLast(({ at }) => at < now - 250)?.all ?? [], event), isSettled: frames.filter(({ at }) => at > now - 500).every(({ all }) => under(all, event) === stands) })

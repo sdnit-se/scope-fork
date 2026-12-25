@@ -166,8 +166,10 @@ test "a list follows a view with the rights of whoever asks, and one that cannot
             for name in ["anna", "cia"] { assert refusal(sven, "list.add", scope.audience.AddToList { list, fits: .Some(Where { field: .Some("given"), equals: .Some(to("x", name).1) }) }) == no }
             assert refusal(sven, "change", these([Change.make("listed", new_id()?, [to("list", list), to("person", cia)])])) == no
             let (other, _) = listed_people(sven, ["doris@acme.example"])?
-            // The one that stays takes over the view, whichever that is.
-            for (into, from) in [(list, other), (other, list)] { assert refusal(sven, "merge", scope.many.Merge { kind: "list", into, from: [from] }) == no }
+            // The one that stays takes over the view, whichever that is, and also when nobody was ever picked for the other.
+            let never = new_id()?
+            let _ = tried(sven, "change", these([Change.make("list", never, [to("name", "Never"), to("view", view)])]))?
+            for (into, from) in [(list, other), (other, list), (other, never), (never, other)] { assert refusal(sven, "merge", scope.many.Merge { kind: "list", into, from: [from] }) == no }
             // Without it, those who were picked are on it again.
             let _ = tried(sven, "change", these([Change.to("list", list, [to("view", std.json.Value.Null)])]))?
             assert left_out(sven, list, "business")? == "anna:gets it Anna-Bo:gets it"

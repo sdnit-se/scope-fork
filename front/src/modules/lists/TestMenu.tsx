@@ -105,7 +105,7 @@ const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: 
   const [words, setWords] = useState('');
   const kinds = useAtomValue(kindsState);
   // What may be of any kind is mostly one of these.
-  const { hits } = useFound(field.links ? [field.links] : ['company', 'person', 'deal'].filter((name) => kindOf(kinds, name)), words);
+  const { hits, isFresh, whenFound } = useFound(field.links ? [field.links] : ['company', 'person', 'deal'].filter((name) => kindOf(kinds, name)), words);
   const picked = listed(test.value);
   const nameOf = useNames(field, picked);
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]);
@@ -116,7 +116,11 @@ const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: 
   );
   return (
     <>
-      <Dropdown.Search autoFocus value={words} placeholder={t`Search`} aria-label={t`Search`} onValueChange={setWords} />
+      <Dropdown.Search autoFocus value={words} placeholder={t`Search`} aria-label={t`Search`} onValueChange={setWords} onKeyDown={(event) => {
+        if (event.key !== 'Enter' || isFresh || words.trim() === '') return;
+        event.preventDefault();
+        whenFound(([best]) => best && toggle(best.id));
+      }} />
       <Dropdown.Separator />
       <Dropdown.Section>
         {onWords && words.trim() !== '' && <Dropdown.ActionItem startIcon={<IconFilter />} onClick={() => onWords(words.trim())}>{t`All with “${words.trim()}” in the name`}</Dropdown.ActionItem>}

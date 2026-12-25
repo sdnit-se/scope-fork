@@ -102,14 +102,33 @@ export const useFound = (kinds: string[], words: string) => {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
+  const isFresh = found.for === asked;
+
+  // Enter or Tab that comes before the answer waits for it, and is for what had been typed then.
+  const [waiting, setWaiting] = useState<{
+    for: string;
+    does: (hits: Picked[]) => void;
+  }>();
+  useEffect(() => {
+    if (!waiting) return;
+    const isMeant = waiting.for === asked;
+    if (isMeant && !isFresh && sorry === undefined) return;
+    setWaiting(undefined);
+    if (isMeant && isFresh) waiting.does(found.hits);
+  });
+
   return {
     hits: found.hits,
     isThere: found.for !== undefined,
     /** What they were asked for with. */
     asked: found.for,
     /** Whether they fit what was typed last, and not what stood there before. */
-    isFresh: found.for === asked,
+    isFresh,
     sorry,
+    /** Does something with what is found by the words that stand there now, once the answer has come. */
+    whenFound: (does: (hits: Picked[]) => void) =>
+      setWaiting({ for: asked, does }),
+    isWaiting: waiting !== undefined,
   };
 };
 
@@ -200,7 +219,8 @@ export const Picker = ({
 }: PickerProps) => {
   const all = useAtomValue(kindsState);
   const [words, setWords] = useState(typed);
-  const { hits, isThere, asked, isFresh, sorry } = useFound(kinds, words);
+  const { hits, isThere, asked, isFresh, sorry, whenFound, isWaiting } =
+    useFound(kinds, words);
   const isLooking = words.trim() !== '';
   // Each answer is a list of its own, so that the best of it has the keyboard and not one that stood in the answer before.
   const list = `${focusId}-list-${asked}`;
@@ -239,27 +259,21 @@ export const Picker = ({
     dependencies: [onLeave],
   });
 
-  // Enter or Tab that comes before the answer waits for it, and is for what had been typed then. What is typed after it is for what comes next.
-  const [waiting, setWaiting] = useState<{
-    words: string;
-    way?: Way;
-    end?: (isGoneOn?: boolean) => void;
-  }>();
+  // What is typed after Enter or Tab, while that waits for the answer, is for what comes next.
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (waiting && !many) box.current?.blur();
+    if (isWaiting && !many) box.current?.blur();
     else box.current?.focus({ preventScroll: true });
   });
-  useEffect(() => {
-    if (!waiting) return;
-    const isMeant = waiting.words === words;
-    if (isMeant && !isFresh && sorry === undefined) return;
-    setWaiting(undefined);
-    const [best] = isMeant && isFresh ? shown : [];
-    if (!best) return;
-    onPick(best, ...(waiting.way ? [waiting.way] : []));
-    setTimeout(() => waiting.end?.(true), GONE_ON_AFTER);
-  });
+  const pickBest = (way?: Way) => {
+    const end = many ? undefined : keepTyped();
+    whenFound((found) => {
+      const best = found.find(({ id }) => !without.includes(id));
+      if (!best) return;
+      onPick(best, ...(way ? [way] : []));
+      setTimeout(() => end?.(true), GONE_ON_AFTER);
+    });
+  };
 
   const parts = [
     <DropdownMenuSearchInput
@@ -274,8 +288,7 @@ export const Picker = ({
         const way = !isTab ? undefined : event.shiftKey ? 'back' : 'on';
         if (isTab) event.preventDefault();
         if (!isLooking) return isTab ? onLeave(way) : undefined;
-        if (!isFresh)
-          setWaiting({ words, way, end: many ? undefined : keepTyped() });
+        if (!isFresh) pickBest(way);
         // Tab goes on with what was typed, as Enter does.
         else if (isTab && shown[0]) onPick(shown[0], way);
       }}

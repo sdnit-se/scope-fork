@@ -114,15 +114,17 @@ export const moves = () => {
   requestAnimationFrame(watch)
 }
 
+const rowOf = ({ target }: Event) => target instanceof Element ? target.closest<HTMLElement>("[data-row]") : null
+
 /** Whether another row stood there a moment ago, or none. */
-const isNewThere = ({ target, clientX: x, clientY: y, timeStamp }: PointerEvent) => {
-  const row = target instanceof Element ? target.closest<HTMLElement>("[data-row]") : null
+const isNewThere = (event: PointerEvent) => {
+  const row = rowOf(event), { clientX: x, clientY: y, timeStamp } = event
   // A machine that has much to do hears of a press some time after it.
   const at = Math.min(timeStamp, performance.now())
   return row !== null && before.some(({ until, rows }) => at < until && rows.length > 0 && !rows.some(({ id, box }) => id === row.dataset.row && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom))
 }
 
-let isForNobody = false, isInList = false, missedUntil = -Infinity, isTold = false
+let isForNobody = false, isInList = false, pressed: string | undefined, missedUntil = -Infinity, isTold = false
 const told = new Set<() => void>()
 /** Has somebody told that what they type goes nowhere, since the row that they pressed had just come there. */
 export const whenMissed = (tell: () => void) => { told.add(tell); return () => void told.delete(tell) }
@@ -148,11 +150,16 @@ const hearPress = (event: Event) => {
     // They may have gone elsewhere since the last frame.
     if (isWatched) look()
     isForNobody = isNewThere(event as PointerEvent)
+    pressed = rowOf(event)?.dataset.row
     // The list to choose from stays open, with the words that were typed in it.
     isInList = event.target instanceof Element && event.target.closest("[role=option]") !== null
     missedUntil = isForNobody && !isInList ? touched + PAUSE : -Infinity
     isTold = false
-  } else if (event.type === "dragstart") isDragged = !isForNobody
+  } else if (event.type === "dragstart") {
+    // A browser drags what lies where the button went down, and a column that has just got more cards may have another one there by then.
+    if (isDown && rowOf(event)?.dataset.row !== pressed) isForNobody = true
+    isDragged = !isForNobody
+  }
   else if (event.type === "pointerup") { touched = performance.now(); endsIn(CLICKED) }
   else if (event.type === "click") endsIn()
   if (!isForNobody) return

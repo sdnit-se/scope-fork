@@ -1,3 +1,4 @@
+import { begin, readsSwedish } from '@/start/begin';
 import { askFirst } from '@/start/questions';
 import { LEAVING } from '~/areas/signin/leaving';
 
@@ -19,7 +20,13 @@ const isLeaving = () => {
 };
 
 if (!isLeaving()) askFirst();
-if (navigator.language.startsWith('sv')) void import('~/areas/swedish');
 if (window.location.pathname.startsWith('/objects/'))
   void import('~/pages/object-record/RecordIndexPage');
-void import('~/main');
+void begin(async () => {
+  const [{ run }] = await Promise.all([
+    import('~/main'),
+    readsSwedish() ? import('~/areas/swedish') : undefined,
+  ]);
+
+  return run;
+});

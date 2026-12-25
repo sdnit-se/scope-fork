@@ -446,6 +446,26 @@ describe('a company that is looked for', () => {
     await waitFor(() => expect(made).toMatchObject([{ set: { firm: 'c2' } }]));
   });
 
+  it('is followed by the next field when it was picked with Enter, and has a page of its own', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Tallmo')).toBeVisible();
+    });
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByLabelText('firm')).toHaveFocus());
+    expect(screen.getByRole('link', { name: /Tallmo/ })).toBeVisible();
+    await userEvent.keyboard('{Tab} C{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(made).toHaveLength(1));
+    expect(made).toMatchObject([
+      { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
+    ]);
+  });
+
   it('is waited for from the next field too', async () => {
     const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
     await begin(around(kinds), ['name', 'firm', 'place']);

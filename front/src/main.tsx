@@ -32,10 +32,12 @@ const renderApp = () => {
   root.render(<App />);
 };
 
-void finishSigningOut().then(() => {
-  start();
-  renderApp();
-});
+/** Is called when all that the first page needs has come, and not before: a start that misses something begins again. */
+export const run = () =>
+  void finishSigningOut().then(() => {
+    start();
+    renderApp();
+  });
 
 // A press on a record takes a tenth of a second, and its page is asked for when that begins.
 document.addEventListener(

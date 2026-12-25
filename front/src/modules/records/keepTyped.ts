@@ -33,6 +33,8 @@ let isGiving = false;
 let isOurs = false;
 /** How often somebody has let go of what they had typed. */
 let drops = 0;
+/** Tells somebody that what they typed is saved nowhere. */
+let tell: ((letters: string) => void) | undefined;
 
 const plain = (key: string): Key => ({
   key,
@@ -162,7 +164,7 @@ const hear = (event: KeyboardEvent) => {
   if (isOurs) return;
   const { key, target } = event;
   if (isWritten(target) && typed.length === 0 && !isGiving) return drop();
-  if (key === 'Escape') return drop();
+  if (key === 'Escape') return letGo();
   const letter = letterOf(event);
   const isCommand = event.ctrlKey || event.metaKey;
   const isMark = isCommand && !event.altKey && key.toLowerCase() === 'a';
@@ -249,11 +251,28 @@ const rest = () => {
   window.removeEventListener('mousedown', hearPress, true);
 };
 
-const drop = () => {
+/** Throws away what nobody has got yet, as somebody means it to be. */
+export const letGo = () => {
   if (typed.length > 0) drops++;
   typed = [];
   forget();
   rest();
+};
+
+/** The same when nobody has said so. What they typed is still theirs then, to copy. */
+const drop = () => {
+  const letters = lettersLeft();
+  letGo();
+  if (letters !== '') tell?.(letters);
+};
+
+/** Hears what somebody has typed for a box that had not come when they went elsewhere, or that never came. */
+export const whenDropped = (hear: (letters: string) => void) => {
+  tell = hear;
+
+  return () => {
+    tell = undefined;
+  };
 };
 
 /**

@@ -117,15 +117,17 @@ export const open = (
     others = [],
     parts = [],
     numberFormat,
+    of = 'deal',
   }: {
     typed?: string;
     others?: Kind[];
     parts?: Field[];
     numberFormat?: NumberFormat;
+    of?: string;
   } = {},
 ) => {
-  const deal = kind('deal', [one, ...parts]);
-  const { store, World } = around([deal, ...others]);
+  const its = kind(of, [one, ...parts]);
+  const { store, World } = around([its, ...others]);
   if (numberFormat)
     store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({
       ...was,
@@ -157,7 +159,7 @@ export const open = (
       <RecordFieldComponentInstanceContext.Provider value={{ instanceId: ID }}>
         <FieldContext.Provider
           value={{
-            kind: 'deal',
+            kind: of,
             recordId: '1',
             field: one.name,
             words: one.name,
@@ -177,7 +179,7 @@ export const open = (
           >
             <Focused>
               <Input
-                kind={deal}
+                kind={its}
                 field={one}
                 row={{ id: '1', ...row } as Row}
                 typed={typed}

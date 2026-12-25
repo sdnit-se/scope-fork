@@ -87,6 +87,8 @@
   line-height: var(--calendar-day-size);
   margin: var(--t-spacing-0_5);
   color: var(--t-font-color-primary);
+  /* The line is as high as this then, also before the bold letters of today have come. */
+  vertical-align: top;
 }
 
 .calendar :global(.react-datepicker__day--keyboard-selected) {

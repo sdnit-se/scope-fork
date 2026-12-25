@@ -30,7 +30,7 @@ export const DatePicker = ({
   return (
     <StyledDatePickerContainer>
       <DatePickerCalendar
-        loadingFallback={<DatePickerLoadingFallback />}
+        loadingFallback={<DatePickerLoadingFallback day={plainDateString} />}
         value={plainDateString ?? null}
         today={today}
         onSelect={onPick}

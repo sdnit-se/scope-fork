@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-import { keepTyped } from '@/records/keepTyped';
+import { keepTyped, whenDropped } from '@/records/keepTyped';
 import { oncePressed } from '@/records/oncePressed';
 
 const New = ({ takes }: { takes: Promise<void> }) => {
@@ -62,12 +62,20 @@ it('keeps it after a double click too', async () => {
 });
 
 it.each([
-  ['presses something else', () => userEvent.click(document.body)],
-  ['takes it back', () => userEvent.keyboard('{Escape}')],
-])('puts nothing in what opens after somebody %s', async (_, leave) => {
+  [
+    'presses something else, and tells them what it was',
+    () => userEvent.click(document.body),
+    [['Rin']],
+  ],
+  ['takes it back', () => userEvent.keyboard('{Escape}'), []],
+])('puts nothing in what opens after somebody %s', async (_, leave, told) => {
+  const tell = jest.fn();
+  const stop = whenDropped(tell);
   keepTyped();
   await userEvent.keyboard('Rin');
   await leave();
+  expect(tell.mock.calls).toEqual(told);
+  stop();
   render(<input autoFocus defaultValue="another" />);
   await userEvent.keyboard('g');
   expect(screen.getByRole('textbox')).toHaveValue('anotherg');

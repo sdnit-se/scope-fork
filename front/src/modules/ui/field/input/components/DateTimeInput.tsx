@@ -5,7 +5,7 @@ import { type Temporal } from 'temporal-polyfill';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
-import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
+import { CalendarBelow } from '@/ui/input/components/internal/date/components/CalendarBelow';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
 import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
 import { DATE_PICKER_CONTAINER_WIDTH } from '@/ui/input/components/internal/date/constants/DatePickerContainerWidth';
@@ -81,7 +81,7 @@ export const DateTimeInput = ({
       )}
       <TypedLine label={t`Time`} text={time} onType={onTypeTime} />
       <InputSorry sorry={sorry} />
-      <DatePicker
+      <CalendarBelow
         instanceId={instanceId}
         plainDateString={at?.toPlainDate().toString() ?? null}
         onPick={onPick}

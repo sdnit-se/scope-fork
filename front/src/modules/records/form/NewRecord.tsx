@@ -48,6 +48,7 @@ import {
 import {
   isAwaited,
   keepTyped,
+  letGo,
   lettersLeft,
   opensNoBox,
 } from '@/records/keepTyped';
@@ -187,7 +188,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
     if (isBusy) return;
     setIsBusy(true);
     // A field that never comes keeps nobody from saving what stands there. What they had typed for it can still be copied.
-    if (told.current !== '' && told.current === lettersLeft()) opensNoBox();
+    if (told.current !== '' && told.current === lettersLeft()) letGo();
     told.current = '';
     // Those that wait may be let go meanwhile, such as when nobody goes by the name that was typed before them.
     const waiting = lettersLeft();

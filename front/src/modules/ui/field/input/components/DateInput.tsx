@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { type Temporal } from 'temporal-polyfill';
 
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
-import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
+import { CalendarBelow } from '@/ui/input/components/internal/date/components/CalendarBelow';
 import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
 import { DATE_PICKER_CONTAINER_WIDTH } from '@/ui/input/components/internal/date/constants/DatePickerContainerWidth';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
@@ -61,7 +61,7 @@ export const DateInput = ({
         onType={onType}
       />
       <InputSorry sorry={sorry} />
-      <DatePicker
+      <CalendarBelow
         instanceId={instanceId}
         plainDateString={day?.toString() ?? null}
         onPick={onPick}

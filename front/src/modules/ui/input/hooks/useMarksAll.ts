@@ -2,20 +2,30 @@ import { type FocusEvent, type MouseEvent, useRef } from 'react';
 
 /**
  * For a box with a number in it, as Excel does it: the press that brings the keyboard there marks all of it, so that what is typed takes its
- * place, and the next press puts the cursor where it is. A box that opens with the keyboard in it has just been pressed.
+ * place, and the next press puts the cursor where it is. A box that opens with the keyboard in it has just been pressed. `once` is for a text,
+ * which is marked when it opens, and whose presses are the browser's own.
  */
-export const useMarksAll = (isOn = true) => {
+export const useMarksAll = (isOn: boolean | 'once' = true) => {
   const isNew = useRef(true);
   const isComing = useRef(false);
   if (!isOn) return {};
 
+  // Only the first time: whoever comes back from another window goes on where they were.
+  const onFocus = ({ currentTarget }: FocusEvent<HTMLInputElement>) => {
+    if (isNew.current) currentTarget.select();
+    isNew.current = false;
+  };
+  if (isOn === 'once') return { onFocus };
+
   return {
-    // Only the first time: whoever comes back from another window goes on where they were.
-    onFocus: ({ currentTarget }: FocusEvent<HTMLInputElement>) => {
-      if (isNew.current) currentTarget.select();
-      isNew.current = false;
-    },
-    onMouseDown: ({ currentTarget }: MouseEvent<HTMLInputElement>) => {
+    onFocus,
+    onMouseDown: ({
+      currentTarget,
+      button,
+      ctrlKey,
+    }: MouseEvent<HTMLInputElement>) => {
+      // This opens the browser's menu, with what is marked to copy or to paste over.
+      if (button !== 0 || ctrlKey) return;
       isComing.current = document.activeElement !== currentTarget;
       const { selectionStart, value } = currentTarget;
       // A phone lets what is marked stay so when somebody presses on it.

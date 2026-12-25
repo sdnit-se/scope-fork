@@ -161,7 +161,7 @@ export const NavigationMenuItemInlineEditor = ({
         instanceId={focusId}
         aria-label={t`Folder name`}
         autoFocus
-        selectOnFocus
+        selectOnFocus="once"
         copyButton={false}
         shouldTrim={false}
         value={name}

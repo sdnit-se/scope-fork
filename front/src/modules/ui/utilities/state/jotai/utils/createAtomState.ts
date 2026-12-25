@@ -23,7 +23,11 @@ type StateAtom<ValueType> = WritableAtom<
   void
 >;
 
-type LocalStorageOptions = { getOnInit?: boolean };
+type LocalStorageOptions = {
+  getOnInit?: boolean;
+  /** What another tab writes is for whoever opens the next one, and this one goes on with its own. */
+  isPerTab?: boolean;
+};
 
 const createValidatedLocalStorage = <ValueType>(
   validateInitFn: (payload: NonNullable<ValueType>) => boolean,
@@ -87,7 +91,12 @@ export const createAtomState = <ValueType>({
     } else if (useLocalStorage) {
       const storage = isDefined(validateInitFn)
         ? createValidatedLocalStorage<ValueType>(validateInitFn)
-        : undefined;
+        : localStorageOptions?.isPerTab === true
+          ? {
+              ...createJSONStorage<ValueType>(() => localStorage),
+              subscribe: undefined,
+            }
+          : undefined;
       baseAtom = atomWithStorage<ValueType>(
         atomKey,
         defaultValue,

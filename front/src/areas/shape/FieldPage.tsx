@@ -188,7 +188,11 @@ const Form = ({
         shown: Object.keys(draft.shown).length > 0 ? draft.shown : null,
         one: draft.one,
         searched: draft.searched,
-        ...(isChoice && { choices: kept(draft.choices) }),
+        // One without a list takes any words, and with an empty list it would take none.
+        ...(isChoice &&
+          (was?.choices !== null || draft.choices.length > 0) && {
+            choices: kept(draft.choices),
+          }),
       };
       if (!field || !was) {
         await scope.make(

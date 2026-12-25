@@ -48,7 +48,7 @@ pub struct World {
 pub fn World.new(setup: Setup, now: i64, chance: str = "") -> World fails { Wrong } {
     let w = World {
         setup: setup.clone(), seed: if setup.seed.is_empty() { chance.clone() } else { setup.seed.clone() }, made: 0, ways: [], heard: [], heard_before: 0, began: 0, google: Google.new(setup.google), kleer: setup.kleer.clone(), resend: Resend { mails: [], hooks: [] },
-        amazon: Amazon { setup: setup.amazon.clone(), blocked: [], queue: [], aside: [] }, letters: [], clef: setup.cloudflare.clone(),
+        amazon: Amazon.new(setup.amazon, now), letters: [], clef: setup.cloudflare.clone(),
     }
     for one in setup.google.accounts { w.opens_account(one, now)? }
     // Amazon says so once in each queue when the reports are switched on, and it is no JSON.

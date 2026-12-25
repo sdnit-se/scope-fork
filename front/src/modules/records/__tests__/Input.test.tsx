@@ -279,6 +279,18 @@ it('offers the choices that are not retired, and none', async () => {
   expect(left).toEqual([{ by: 'submit', saved: { stage: 'lost' } }]);
 });
 
+it.each([
+  ['a choice', stage, 'lost'],
+  ['several choices', field('stage', { ...stage, type: 'choices' }), ['lost']],
+])('%s is looked for by all that was typed on the cell', async (_, one, saved) => {
+  const { left } = open(one, {}, { typed: 'f' });
+  expect(await screen.findByRole('searchbox')).toHaveValue('f');
+  expect(screen.queryByText('Vunnen')).toBeNull();
+  await userEvent.click(screen.getByText('Förlorad'));
+  if (one.type === 'choices') await userEvent.tab();
+  expect(left.at(-1)?.saved).toEqual({ stage: saved });
+});
+
 it('splits a name, and keeps it as it is when nobody touched it', async () => {
   const full = field('name', {
     shown: { as: 'name' },
@@ -302,6 +314,20 @@ it('splits a name, and keeps it as it is when nobody touched it', async () => {
 describe('a link', () => {
   const company = field('company', { type: 'link', links: 'company' });
   const others = [kind('company', [field('name')])];
+
+  it('is looked for by what was typed on the cell', async () => {
+    const call = jest.spyOn(scope, 'call').mockResolvedValue({
+      id: '',
+      changes: [],
+      later: [],
+      answers: [{ hits: [] }, { rows: [], rests: [] }],
+    });
+    const { box } = open(company, {}, { others, typed: 'å' });
+    expect(box()).toHaveValue('å');
+    await waitFor(() =>
+      expect(call.mock.lastCall?.[0][0]).toMatchObject({ with: { words: 'å' } }),
+    );
+  });
 
   it('is found by words and picked', async () => {
     const call = jest
@@ -334,35 +360,39 @@ describe('a link', () => {
     ]);
   });
 
-  it('is never picked from what stood there before the words were looked for', async () => {
-    let answer = () => {};
-    jest.spyOn(scope, 'call').mockImplementation(async ([first]) => {
-      const isSearch = first.do === 'search';
-      if (isSearch) await new Promise<void>((go) => (answer = go));
-      const rows = [{ id: 'c2', name: 'Fjordbyn' }];
-      const hits = [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }];
+  it.each([true, false])(
+    'is the best that is found when Enter is pressed before the answer has come, and never what stood there before (needed: %s)',
+    async (needed) => {
+      let answer = () => {};
+      jest.spyOn(scope, 'call').mockImplementation(async ([first]) => {
+        const isSearch = first.do === 'search';
+        if (isSearch) await new Promise<void>((go) => (answer = go));
+        const rows = [{ id: 'c2', name: 'Fjordbyn' }];
+        const hits = [
+          { id: 'c1', kind: 'company', name: 'Åre Fjäll' },
+          { id: 'c2', kind: 'company', name: 'Fjordbyn' },
+        ];
 
-      return {
-        id: '',
-        changes: [],
-        later: [],
-        answers: isSearch ? [{ hits }, { rows: [] }] : [{ rows }],
-      };
-    });
-    const { box, left } = open({ ...company, needed: true }, {}, { others });
-    expect(await screen.findByText('Fjordbyn')).toBeVisible();
-    await userEvent.type(box(), 'are{Enter}');
-    expect(left).toEqual([]);
+        return {
+          id: '',
+          changes: [],
+          later: [],
+          answers: isSearch ? [{ hits }, { rows: [] }] : [{ rows }],
+        };
+      });
+      const { box, left } = open({ ...company, needed }, {}, { others });
+      expect(await screen.findByText('Fjordbyn')).toBeVisible();
+      await userEvent.type(box(), 'are{Enter}');
+      expect(left).toEqual([]);
 
-    await waitFor(() => {
-      answer();
-      expect(screen.getByText('Åre Fjäll')).toBeVisible();
-    });
-    await userEvent.keyboard('{Enter}');
-    expect(left).toEqual([
-      { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
-    ]);
-  });
+      await waitFor(() => {
+        answer();
+        expect(left).toEqual([
+          { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+        ]);
+      });
+    },
+  );
 });
 
 it('an address is written in its parts, and only what was changed is saved', async () => {

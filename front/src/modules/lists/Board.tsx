@@ -14,9 +14,10 @@ import { useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
+import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { Card, useCards } from '@/lists/Card';
-import { everyGroup, type Part, partsOf, partWords, withinGroup } from '@/lists/groups';
+import { beginningOf, everyGroup, type Part, partsOf, partWords, placesFor, withinGroup } from '@/lists/groups';
 import { LANE, LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
 import { useTotals } from '@/lists/totals';
 import { useList, usePicks } from '@/lists/useList';
@@ -102,7 +103,8 @@ type LaneProps = {
   width: number;
   onHold: (width?: number) => void;
   onDrag: (ids: string[] | undefined) => void;
-  onDrop: (part: Part, at: number, rows: Row[]) => void;
+  /** What is dragged comes to stand at `at` among the other cards of a column, of which `own` are there now. */
+  onDrop: (part: Part, at: number, own: Row[]) => void;
 };
 
 const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold, onDrag, onDrop }: LaneProps) => {
@@ -114,7 +116,11 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
   const [over, setOver] = useState<number>();
   const [isLaneOver, setIsLaneOver] = useState(false);
   const cards = useRef<HTMLDivElement>(null);
+  const { userTimezone: zone } = useUserTimezone();
   const within = withinGroup(groups, by, part.key);
+  /** What a new record has to have to stand here, where the test alone does not say it. */
+  const valueIn = ({ key, group }: Part) =>
+    key === null ? {} : by.type === 'link' ? { [by.name]: group?.key ?? null } : by.type === 'date' || by.type === 'time' ? { [by.name]: beginningOf(by, key, zone) } : {};
   // One more than shows, so that "more" is only said when there is more.
   const { rows } = useRows(kind.name, { fields: askedFor(kind, [...card.columns.map(({ field }) => field.name), groups.by, 'place', 'trashed_at']), where: both(where, within), order, trashed, limit: many + 1 });
 
@@ -175,7 +181,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
           return;
         }
         const at = shown.slice(0, placeAt(event)).filter(({ id }) => !dragged?.includes(id)).length;
-        onDrop(part, at, shown.filter(({ id }) => !dragged?.includes(id)));
+        onDrop(part, at, shown);
       }}
     >
       <LaneHead
@@ -185,7 +191,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
         onHold={onHold}
         onNew={
           kind.may.includes('make') && !trashed
-            ? () => void makeNew(kind, both(view.ask.where, within), part.key === null ? {} : by.type === 'link' ? { [by.name]: part.group?.key ?? null } : {})
+            ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part))
             : undefined
         }
       />
@@ -229,6 +235,7 @@ export const Board = () => {
   const sorry = useSorry();
   const say = useSay();
   const { i18n } = useLingui();
+  const { userTimezone: zone } = useUserTimezone();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
@@ -244,20 +251,24 @@ export const Board = () => {
   const parts = useMemo(() => (groups && by ? partsOf(groups, by, counted) : []), [groups, by, counted]);
   const isPlaced = fieldOf(kind, 'place')?.sets === true && order[0] === 'place';
 
-  const drop = async (part: Part, at: number, rows: Row[]) => {
+  const drop: LaneProps['onDrop'] = async (part, at, own) => {
     if (!dragged || !groups || !by) return;
-    const value = part.key === null ? null : by.type === 'flag' ? part.key === 'true' : part.key;
-    const [before, after] = [rows[at - 1]?.place, rows[at]?.place].map((one) => (typeof one === 'number' ? one : undefined));
-    // Between its neighbours, or a step above the first or below the last.
-    const from = before ?? (after ?? 0) - dragged.length - 1;
-    const step = ((after ?? from + dragged.length + 1) - from) / (dragged.length + 1);
-    const changes = dragged.map((id, n) => {
-      const was = seen(store, id)?.[by.name];
-      const old = typeof was === 'object' && was !== null && 'id' in was ? was.id : (was ?? null);
-      return { kind: kind.name, id, set: { ...(old !== value && { [by.name]: value }), ...(isPlaced && { place: from + step * (n + 1) }) }, ...(old !== value && { from: { [by.name]: old } }) };
-    });
-    const real = changes.filter(({ set }) => Object.keys(set).length > 0);
     setDragged(undefined);
+    const isOwn = (id: string) => own.some((one) => one.id === id);
+    const rows = own.filter(({ id }) => !dragged.includes(id));
+    // One that is let go where it was stays as it is.
+    if (dragged.every(isOwn) && rows.map(({ id }) => id).toSpliced(at, 0, ...dragged).join() === own.map(({ id }) => id).join()) return;
+    const value = part.key === null ? null : by.type === 'flag' ? part.key === 'true' : by.type === 'time' ? beginningOf(by, part.key, zone) : part.key;
+    const places = new Map(isPlaced ? placesFor(dragged, at, rows).map(({ id, place }) => [id, place]) : []);
+    const real = [...new Set([...dragged, ...places.keys()])].flatMap((id) => {
+      const row = seen(store, id);
+      const was = row?.[by.name];
+      const old = typeof was === 'object' && was !== null && 'id' in was ? was.id : (was ?? null);
+      // A column of a month holds many days, and one that stays in it keeps its own.
+      const isMoved = dragged.includes(id) && !isOwn(id) && old !== value;
+      const set = { ...(isMoved && { [by.name]: value }), ...(places.has(id) && { place: places.get(id) }) };
+      return Object.keys(set).length > 0 ? [{ kind: kind.name, id, set, ...(isMoved && row && { from: { [by.name]: old } }) }] : [];
+    });
     if (real.length === 0) return;
     setMoving({ ids: dragged, to: part.key, at });
     try {
@@ -309,7 +320,7 @@ export const Board = () => {
   return (
     <All ref={all} {...ears}>
       {parts.map((part) => (
-        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} here={here} width={held ?? groups.width ?? LANE_WIDTH} onHold={setHeld} onDrag={setDragged} onDrop={(...all) => void drop(...all)} />
+        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} here={here} width={held ?? groups.width ?? LANE_WIDTH} onHold={setHeld} onDrag={setDragged} onDrop={drop} />
       ))}
       {editor}
     </All>

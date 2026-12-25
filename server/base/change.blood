@@ -296,7 +296,7 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = fal
     .Some(std.json.encode(text))
 }
 
-pub fn shortly(text: str) -> str { if text.len() <= 80 { text.clone() } else { "${text[..text.floor_char_boundary(80)]}…" } }
+pub fn shortly(text: str, most: u64 = 80) -> str { if text.len() <= most { text.clone() } else { "${text[..text.floor_char_boundary(most)]}…" } }
 
 /// Whether it is a number somebody could mean: up to a thousand billions, and decimals enough. PostgreSQL would keep one of
 /// a hundred thousand digits. A browser writes a small one as `9.5e-7`, such as the place of a card that was put between two others often.

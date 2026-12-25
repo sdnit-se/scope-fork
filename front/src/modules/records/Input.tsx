@@ -80,7 +80,7 @@ const DateTimeInput = soon(
 );
 
 const DataInput = lazy(() => import('@/records/DataInput'));
-const ProseInput = lazy(() => import('@/records/ProseInput'));
+const ProseInput = soon(() => import('@/records/ProseInput'), <Coming />);
 
 type InputProps = {
   kind: Kind;
@@ -580,10 +580,13 @@ export const Input = (props: InputProps) => {
     !['flag', 'data'].includes(field.type) &&
     wayOf(field) === undefined &&
     (field.type !== 'choices' || Boolean(field.choices));
+  const isText = !['link', 'links', 'any', 'choice', 'choices'].includes(
+    field.type,
+  );
   // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
   useLayoutEffect(
-    () => (isTyped ? keepUntilOpen(begun) : undefined),
-    [isTyped, begun],
+    () => (isTyped ? keepUntilOpen(begun, isText) : undefined),
+    [isTyped, isText, begun],
   );
 
   return (

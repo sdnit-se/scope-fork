@@ -1,10 +1,10 @@
 import { AppNavigationDrawer } from '@/navigation/components/AppNavigationDrawer';
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { useIsMobile } from 'twenty-ui/utilities';
 import { render, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
 
-jest.mock('@/navigation/hooks/useIsSettingsDrawer');
+jest.mock('@/navigation/hooks/useIsSettingsPage');
 jest.mock('twenty-ui/utilities', () => ({
   ...jest.requireActual('twenty-ui/utilities'),
   useIsMobile: jest.fn(),
@@ -55,7 +55,7 @@ jest.mock(
 describe('AppNavigationDrawer', () => {
   beforeEach(() => {
     jest.mocked(useIsMobile).mockReturnValue(false);
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(false);
+    jest.mocked(useIsSettingsPage).mockReturnValue(false);
   });
 
   it('keeps the mode switcher mounted when the drawer content changes', () => {
@@ -66,7 +66,7 @@ describe('AppNavigationDrawer', () => {
 
     expect(screen.getByText('Main content')).toBeInTheDocument();
 
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(true);
+    jest.mocked(useIsSettingsPage).mockReturnValue(true);
     rerender(<AppNavigationDrawer />);
 
     expect(screen.getByText('Settings content')).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('AppNavigationDrawer', () => {
 
   it('leaves mode switching to the navigation bar on mobile', () => {
     jest.mocked(useIsMobile).mockReturnValue(true);
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(true);
+    jest.mocked(useIsSettingsPage).mockReturnValue(true);
 
     render(<AppNavigationDrawer />);
 

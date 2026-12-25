@@ -1,4 +1,4 @@
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 
 import { MainNavigationDrawerContent } from '@/navigation/components/MainNavigationDrawerContent';
 import { MainNavigationDrawerModeSwitcher } from '@/navigation/components/MainNavigationDrawerModeSwitcher';
@@ -18,10 +18,10 @@ export const AppNavigationDrawer = ({
   className,
 }: AppNavigationDrawerProps) => {
   const isMobile = useIsMobile();
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
 
   // The main navigation is the home page on mobile, not a drawer.
-  if (isMobile && !isSettingsDrawer) {
+  if (isMobile && !isSettingsPage) {
     return null;
   }
 
@@ -35,7 +35,7 @@ export const AppNavigationDrawer = ({
       )}
 
       <NavigationDrawerModeTransition>
-        {isSettingsDrawer ? (
+        {isSettingsPage ? (
           <SettingsNavigationDrawerContent />
         ) : (
           <MainNavigationDrawerContent />

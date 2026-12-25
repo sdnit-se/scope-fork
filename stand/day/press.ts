@@ -5,6 +5,7 @@
 //     ./start company anew -- stand/day/press.ts --as=seller --wide=390 --only=/objects/people
 //     ./start company anew -- stand/day/press.ts --as=admin --seed=7     another order, and other choices
 //     ./start company anew -- stand/day/press.ts --as=seller --browser=webkit     in Safari, or `firefox`: see front/browser.ts
+//     ./start company anew -- stand/day/press.ts --grown                 in a company that has been arranged over the years: see arranged.ts
 //     ./start company anew -- stand/day/press.ts                         everybody, everywhere, which takes some hours
 //
 // What has been pressed once on a kind of page is not pressed there again, nor what has been pressed on two others, and of what stands in every
@@ -16,6 +17,7 @@ import { mkdirSync, readdirSync, readFileSync, existsSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { launch, phone as phones, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
+import { grow } from "./arranged.ts"
 import { wait } from "./hands.ts"
 
 const args = process.argv.slice(2), said = (name: string, usual = "") => args.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3) ?? usual
@@ -311,6 +313,7 @@ async function hunt(who: string, wide: number) {
   await browser.close()
 }
 
+if (args.includes("--grown")) await grow()
 const whose = said("as") ? said("as").split(",") : Object.keys(ROLES), widths = said("wide", "1400,390").split(",").map(Number)
 const rounds = widths.flatMap((wide) => whose.map((who) => [who, wide] as const))
 // Three at once, but never the same person twice, since what one of them puts away the other would miss.

@@ -141,6 +141,7 @@
   "When {first} leaves": "När {first} slutar",
   "{first} is signed out for good, and so are the agents that {first} let in. Whoever takes over gets the companies, contacts, deals, tasks and all else that is theirs to do. History keeps the name": "{first} loggas ut för gott, och agenter som {first} har släppt in likaså. Den som tar över får företag, kontakter, affärer, uppgifter och allt annat som {first} har att göra. Historiken har kvar namnet",
   "{first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.": "{first} har gjort de här, och de gäller även efteråt. Det som är ikryssat avslutas också. Ett program som använder en nyckel slutar då fungera, så ge det en ny först.",
+  "A key that has ended stays ended, also if you undo that {first} leaves.": "En nyckel som har avslutats förblir avslutad, även om du ångrar att {first} slutar.",
   "{first} has left.": "{first} har slutat.",
   "The key {name}": "Nyckeln {name}",
   "The invitation to {email}": "Inbjudan till {email}",

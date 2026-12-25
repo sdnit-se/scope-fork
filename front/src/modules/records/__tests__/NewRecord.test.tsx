@@ -193,6 +193,33 @@ it('begins with the first field that is empty, and goes on with Tab from there',
   expect(await screen.findByPlaceholderText('hours')).toHaveFocus();
 });
 
+it('stays with a company that is not there, and is not made without it', async () => {
+  const firm = field('firm', { type: 'link', links: 'company' });
+  const changed = serve(200, {
+    id: '',
+    changes: [],
+    later: [],
+    answers: [{ hits: [], rows: [] }, { rows: [] }],
+  });
+  await begin(
+    around([kind('deal', [field('name'), firm, field('place')]), kind('company', [field('name')])]),
+    ['name', 'firm', 'place'],
+  );
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Åkeriet{Tab}');
+  const box = await screen.findByPlaceholderText('Sök');
+  await userEvent.type(box, 'Nybolaget');
+  await waitFor(() => expect(box).toHaveAttribute('data-finds-nothing'));
+  await userEvent.keyboard('{Tab}');
+  expect(screen.getByRole('button', { name: 'Lägg till ny' })).toHaveFocus();
+  await new Promise((next) => setTimeout(next, 20));
+  expect(screen.getByRole('button', { name: 'Lägg till ny' })).toHaveFocus();
+  changed.length = 0;
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() => expect(box).toHaveFocus());
+  expect(changed).toEqual([]);
+});
+
 it('has the text of a task that is not made yet, in the lines it was typed in', async () => {
   const task = kind('task', [field('name'), field('body', { type: 'prose' })]);
   const changed = serve();

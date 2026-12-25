@@ -72,12 +72,18 @@ export const MultiSelectInput = ({
         }}
         placeholder={t`Search`}
         aria-label={t`Search`}
+        data-finds-nothing={
+          isNonEmptyString(searchFilter) && !isNonEmptyArray(filteredOptions)
+            ? ''
+            : undefined
+        }
       />
       <Dropdown.Separator />
       <Dropdown.Section scrollable>
         {filteredOptions.map((option) => (
           <Dropdown.OptionItem
             key={option.value}
+            data-is={option.value}
             onSelect={() => toggleOption(option.value)}
             selected={values?.includes(option.value) ?? false}
             closeOnSelect={false}

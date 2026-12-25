@@ -151,9 +151,12 @@ async function saves_at_once(who: string) {
   const context = await lets_in(who); await settle(context)
   const page: Page = await context.newPage(), act = acts(context), { type, keys } = blind(page, 20)
   page.setDefaultTimeout(20_000)
+  // Safari draws nothing new while a style is on its way, so of what never comes only the box itself is held back.
   let late = 0, isLost = false
+  // The record that has just been made may still be opening, and Firefox gives up one of the two pages then.
+  const go = async (path: string) => { await page.goto(path).catch(() => page.goto(path)); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(500) }
   await page.route(/\/do$/, async (one) => { await wait(late); await one.continue().catch(() => {}) })
-  await page.route(/\/assets\//, async (one) => { if (isLost) return; await wait(late); await one.continue().catch(() => {}) })
+  await page.route(/\/assets\//, async (one) => { if (isLost && one.request().url().endsWith(".js")) return; await wait(late); await one.continue().catch(() => {}) })
   const n = String(Math.floor(Math.random() * 1e6)).padStart(6, "0")
   const tries: [string, string, (called: string) => Promise<void>, (called: string) => Meant][] = [
     ["notes", "note", async (called) => { await type(called); await keys("Enter"); await type("Tre åäö, tack.") }, (title) => ({ title, body: "Tre åäö, tack." })],
@@ -166,7 +169,7 @@ async function saves_at_once(who: string) {
     const called = `${by}${kind}${n}`, what = `${who} saves a ${kind} at once, with ${by === "Keys" ? "Ctrl+Enter" : "a press"}`
     late = 0
     try {
-      await page.goto(`/objects/${list}`); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(500)
+      await go(`/objects/${list}`)
       late = 2_000
       await page.getByRole("button", { name: "Skapa ny post" }).last().click()
       await writes(called)
@@ -184,7 +187,7 @@ async function saves_at_once(who: string) {
   }
   try {
     late = 0
-    await page.goto("/objects/notes"); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(500)
+    await go("/objects/notes")
     await page.getByRole("button", { name: "Skapa ny post" }).last().click(); await page.getByRole("textbox", { name: "Titel" }).waitFor()
     isLost = true
     await type(`Lost${n}`); await keys("Enter"); await type("Det här kom aldrig fram"); await keys("Control+Enter")

@@ -1,12 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { type Field } from 'scope';
 
 import { useCells } from '@/lists/cells';
 import { around, field, kind } from '@/records/__tests__/cell';
+import { Contacts } from '@/records/Contacts';
 
 const opened = jest.fn();
+const wrote = jest.fn();
 
 jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
+jest.mock('~/areas/mail/useWriteTo', () => ({ useWriteTo: () => wrote }));
 
 const show = (one: Field, value: unknown, more = {}) => {
   const deal = kind('deal', [field('name'), one]);
@@ -73,8 +76,20 @@ it('leaves a colleague to the cell, since they have no page', () => {
   expect(screen.queryByRole('link')).toBeNull();
 });
 
-it('writes to an address', () => {
+it('writes to an address from here, and leaves a number to the phone', () => {
   show(field('x', { type: 'email', shown: { more: 'more' } }), 'a@x.example', { more: ['b@x.example'] });
   expect(screen.getByText('b@x.example').closest('a')).toHaveAttribute('href', 'mailto:b@x.example');
-  expect(fireEvent.click(screen.getByText('b@x.example'), { detail: 1 })).toBe(true);
+  expect(fireEvent.click(screen.getByText('b@x.example'), { detail: 1 })).toBe(false);
+  expect(wrote.mock.calls).toEqual([['b@x.example']]);
+  cleanup();
+  show(field('x', { type: 'phone' }), '+46701234567');
+  expect(fireEvent.click(screen.getByRole('link'), { detail: 1 })).toBe(true);
+  expect(wrote).toHaveBeenCalledTimes(1);
+});
+
+it('writes to an address on a page too', () => {
+  const { World } = around([]);
+  render(<Contacts way="mail" all={['a@x.example']} />, { wrapper: World });
+  expect(fireEvent.click(screen.getByText('a@x.example'))).toBe(false);
+  expect(wrote.mock.calls).toEqual([['a@x.example']]);
 });

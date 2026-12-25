@@ -151,11 +151,11 @@ test "today begins where the caller is, and so does a month" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             let tess = Actor { zone: "Pacific/Auckland", ..hired("Tess", ["seller"])? }
-            // Half an hour into the first of March in Stockholm, which is still February in UTC and long past noon in Auckland.
-            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Early"), to("due", "2027-02-28T23:30:00Z")])]))?
+            // Half an hour into the first of March in Stockholm, which was still February in UTC and long past noon in Auckland.
+            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Early"), to("due", "2026-02-28T23:30:00Z")])]))?
             let ask = asking("task", r#"{"by":"due","per":"month"}"#)
-            assert at(tried(sven, "total", ask)?, "groups.0.key") == "2027-03-01"
-            assert at(tried(Actor { zone: "UTC", ..sven.clone() }, "total", ask)?, "groups.0.key") == "2027-02-01"
+            assert at(tried(sven, "total", ask)?, "groups.0.key") == "2026-03-01"
+            assert at(tried(Actor { zone: "UTC", ..sven.clone() }, "total", ask)?, "groups.0.key") == "2026-02-01"
             // A task due at the first minute of today in Auckland is due today there.
             let start = Db.ask(sql"SELECT to_json((now() AT TIME ZONE 'Pacific/Auckland')::date::timestamp AT TIME ZONE 'Pacific/Auckland') #>> '{}'")?
             let _ = tried(tess, "change", these([Change.make("task", new_id()?, [to("title", "Now"), to("due", start)])]))?

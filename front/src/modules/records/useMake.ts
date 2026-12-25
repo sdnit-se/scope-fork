@@ -1,5 +1,5 @@
 import { useStore } from 'jotai';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { Refused, scope } from 'scope';
 
 import { see } from '@/records/seen';
@@ -13,14 +13,23 @@ const isMade = (error: unknown) =>
 
 /**
  * Makes records, all of them or none, and gives back whether they were made. The same ones once more are the same call, so whoever
- * presses again when no answer came has made them once. What was typed in between is written on what the first try made.
+ * presses again when no answer came has made them once. What was typed in between is written on what the first try made, and what was emptied
+ * is emptied there.
  */
 export const useMake = () => {
   const store = useStore();
   const sorry = useSorry();
+  /** The fields that each was sent with, by its id. */
+  const sent = useRef(new Map<string, Set<string>>());
 
   return useCallback(
     async (...all: Made[]): Promise<boolean> => {
+      const before = new Map(sent.current);
+      for (const { id, values = {} } of all)
+        sent.current.set(
+          id,
+          new Set([...(before.get(id) ?? []), ...Object.keys(values)]),
+        );
       try {
         await scope
           .call([{ do: 'change', with: { changes: all.map(making) } }], {
@@ -31,7 +40,12 @@ export const useMake = () => {
             const changes = all.map(({ kind, id, values = {} }) => ({
               kind,
               id,
-              set: written(values),
+              set: {
+                ...Object.fromEntries(
+                  [...(before.get(id) ?? [])].map((name) => [name, null]),
+                ),
+                ...written(values),
+              },
             }));
 
             return scope.call([{ do: 'change', with: { changes } }]);

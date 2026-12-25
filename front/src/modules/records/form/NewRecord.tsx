@@ -184,7 +184,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
     const values: Values = Object.fromEntries(
       Object.entries(typed).filter(
         ([name, value]) =>
-          value != null && (name in form.values || fieldOf(kind, name)?.sets),
+          value != null &&
+          (name in form.values || fieldOf(kind, name)?.sets !== false),
       ),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);

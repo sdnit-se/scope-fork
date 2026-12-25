@@ -363,3 +363,20 @@ it('can be saved at the next press when a list has meanwhile shown what is worke
     { kind: 'deal', id, make: true, set: { name: 'Åkeriet', place: 'Umeå' } },
   ]);
 });
+
+it('has what was emptied since the first try emptied on the record that it made', async () => {
+  const world = around([deal]);
+  serve(503, { code: 'busy', sentence: 'No answer.' });
+  await begin(world, ['name', 'place']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  await userEvent.click(screen.getByLabelText('place'));
+  await userEvent.clear(await screen.findByRole('textbox'));
+  await userEvent.keyboard('{Enter}');
+
+  const changed = serve(409, { code: 'taken', sentence: 'It is there.' });
+  await make();
+  await waitFor(() => expect(changed).toHaveLength(2));
+  expect(changed[1]).toMatchObject([{ set: { name: 'Åkeriet', place: null } }]);
+});

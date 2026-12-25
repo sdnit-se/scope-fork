@@ -1,5 +1,6 @@
 import { Key } from 'ts-key-enum';
 
+import { useLeaveInput } from '@/ui/input/hooks/useLeaveInput';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { isKeyboardEventTargetActivatedByEnter } from '@/ui/utilities/hotkey/utils/isKeyboardEventTargetActivatedByEnter';
 import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
@@ -34,6 +35,7 @@ export const useRegisterInputEvents = <T>({
     listenerId: focusId,
     enabled: isDefined(onClickOutside),
   });
+  useLeaveInput(() => onClickOutside?.(new MouseEvent('click'), inputValue));
 
   useHotkeysOnFocusedElement({
     keys: [Key.Enter],

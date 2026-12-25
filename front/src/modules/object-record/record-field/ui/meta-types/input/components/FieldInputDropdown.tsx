@@ -7,6 +7,7 @@ import { useFieldInputAnchorContextOrThrow } from '@/object-record/record-field/
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { type Values } from '@/records/values';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
+import { useLeaveInput } from '@/ui/input/hooks/useLeaveInput';
 import { preventDropdownDismissOnInputElement } from '@/ui/layout/dropdown/utils/preventDropdownDismissOnInputElement';
 
 type FieldInputDropdownProps = {
@@ -37,6 +38,9 @@ export const FieldInputDropdown = ({
   const { onTab, onShiftTab } = useContext(FieldInputEventContext);
   const { anchorRef, align, sideOffset, alignOffset, collisionPadding } =
     useFieldInputAnchorContextOrThrow();
+
+  // Of several, those that are ticked are saved when it closes. One is saved as it is picked.
+  useLeaveInput(multiple ? onDismiss : undefined);
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {

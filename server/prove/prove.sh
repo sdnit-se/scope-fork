@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds Scope and tries the whole program from outside.
+# Builds Scope and tries the whole program from outside, and then the letters that it sends. `prove.sh PART` tries only the parts with that in
+# their name, and `prove.sh letters` only the letters.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap '[ ! -e "$WORK/image" ] || docker rmi "$(< "$WORK/image")" >/dev/null; rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
@@ -14,7 +15,7 @@ published() {
     chmod +x "$WORK/before"; return
   done
 }
-published & fetched=$!
+if [ "${1:-}" != letters ]; then published & fetched=$!; fi
 # On main it is built as it goes out, and elsewhere in a sixth of the time.
 if [ "${GITHUB_REF:-}" = refs/heads/main ]; then ./try blood build scope.main -o "$WORK/scope"; else ./try program server "$WORK/scope"; fi
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long. Only two
@@ -34,7 +35,10 @@ esac
 cd server
 ( cd client && bun install --silent --frozen-lockfile && ./node_modules/.bin/tsc -p . )
 SSL_CERT_FILE=$WORK/cert.pem; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$SSL_CERT_FILE" -keyout "$SSL_CERT_FILE.key" 2>/dev/null
-wait $fetched || true
+wait ${fetched:-} || true
+if [ "${1:-}" = letters ]; then set --; else
 # On four cores, as a small server has. Blood gives a program more threads on a large machine, which hides that it asks for too many.
 first=$((RANDOM % ($(nproc) > 4 ? $(nproc) - 3 : 1)))
 taskset --cpu-list $first-$((first + 3)) bun prove/prove.ts "$@"
+fi
+if [ $# = 0 ]; then cd ..; ./try program stand "$WORK/stand"; bun server/letters/prove.ts; fi

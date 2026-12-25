@@ -3,7 +3,7 @@ import { Refused, scope } from 'scope';
 
 import { words } from '~/areas/swedish';
 
-import { history, lists, watchOpen, watchStart } from '../store.ts';
+import { duplicate, history, lists, watchOpen, watchStart } from '../store.ts';
 
 test('a refusal with a name in it is said in the language of the reader', async () => {
   i18n.loadAndActivate({ locale: 'sv-SE', messages: words });
@@ -53,4 +53,13 @@ test('a list that follows a view is counted without the groups that the view hid
 
   expect(await lists()).toMatchObject({ ok: true, body: [{ name: 'Customers', view: true, people: 3 }] });
   expect(act).toHaveBeenCalledWith('total', { kind: 'person', where: { all: [asks.where, { field: 'c_hired', is: [false] }] } });
+});
+
+test('a mail whose design is archived is not copied without its look', async () => {
+  // A list does not say which design that is, but the mail itself does.
+  jest.spyOn(scope, 'call').mockResolvedValue({ answers: [{ name: 'News', content: {}, look: {}, design: 'old', design_name: 'Autumn', used_by: 1, followers: [] }, { rows: [{ id: 'm', state: 'sent' }], rests: [] }] } as never);
+  const make = jest.spyOn(scope, 'make').mockRejectedValue(new Refused({ code: 'unknown', field: 'design', sentence: 'What you chose for Design is gone, in the trash, or closed to you.' }));
+
+  expect(await duplicate({ id: 'm', doc: { kind: 'email' } } as never, 'Copy of News')).toMatchObject({ ok: false, message: 'Designen Autumn är arkiverad, och kopian skulle tappa sitt utseende. Ta tillbaka designen från arkivet först.' });
+  expect(make).toHaveBeenCalledWith('draft', expect.objectContaining({ name: 'Copy of News', design: 'old' }), expect.anything());
 });

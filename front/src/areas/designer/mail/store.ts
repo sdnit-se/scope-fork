@@ -127,7 +127,23 @@ export const makeDesign = (name: string, content: DesignContent) => made('design
 /** A new mail, which begins with the empty sections of its design. */
 export const makeEmail = (of?: Id, starter: Section[] = []) => made('draft', { name: t('New email'), design: of ?? null, content: { subject: '', preheader: '', sections: starter.map(fresh) } });
 
-export const copyOf = (doc: Doc, name = t('Copy of {name}', { name: doc.name }), ground?: Ground | null) => (doc.kind === 'design' ? made('design', { name, content: doc.content }) : made('draft', { name, content: doc.content, design: doc.design?.id ?? null, ground: ground ?? null }));
+export async function copyOf(doc: Doc, name = t('Copy of {name}', { name: doc.name }), ground?: Ground | null): Promise<Outcome<Id>> {
+  if (doc.kind === 'design') return made('design', { name, content: doc.content });
+
+  const copy = await made('draft', { name, content: doc.content, design: doc.design?.id ?? null, ground: ground ?? null });
+
+  // No new mail follows a design that is archived.
+  return !copy.ok && copy.field === 'design' && doc.design ? { ...copy, message: t('The design {name} is archived, and the copy would lose its look. Take the design back from the archive first.', { name: doc.design.name }) } : copy;
+}
+
+/** A copy of one in a list, which does not know of a design that is archived. */
+export async function duplicate({ id, doc }: Line, name: string): Promise<Outcome<Id>> {
+  if (doc.kind === 'design') return copyOf(doc, name);
+
+  const now = await tried(opened('email', id));
+
+  return now.ok ? copyOf(now.body.body.doc, name, now.body.body.ground) : now;
+}
 
 export const keepSection = (name: string, content: Section) => made('section', { name, content });
 

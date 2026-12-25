@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useContext, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
@@ -14,6 +14,7 @@ import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/i
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
+import { keepTyped } from '@/records/keepTyped';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
@@ -21,12 +22,9 @@ import { PartsInput } from '@/records/PartsInput';
 import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
-import { isAbout, lookOf, type Row } from '@/records/values';
+import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
-import { CurrencyInput } from '@/ui/field/input/components/CurrencyInput';
-import { DateInput } from '@/ui/field/input/components/DateInput';
-import { DateTimeInput } from '@/ui/field/input/components/DateTimeInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
 import { MultiSelectInput } from '@/ui/field/input/components/MultiSelectInput';
@@ -39,6 +37,29 @@ import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/com
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
+import { soon } from '~/utils/soon';
+
+const CurrencyInput = soon(
+  () =>
+    import('@/ui/field/input/components/CurrencyInput').then((it) => ({
+      default: it.CurrencyInput,
+    })),
+  null,
+);
+const DateInput = soon(
+  () =>
+    import('@/ui/field/input/components/DateInput').then((it) => ({
+      default: it.DateInput,
+    })),
+  null,
+);
+const DateTimeInput = soon(
+  () =>
+    import('@/ui/field/input/components/DateTimeInput').then((it) => ({
+      default: it.DateTimeInput,
+    })),
+  null,
+);
 
 const DataInput = lazy(() => import('@/records/DataInput'));
 const ProseInput = lazy(() => import('@/records/ProseInput'));
@@ -429,6 +450,20 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   );
 };
 
+const Prose = (props: InputProps) => {
+  const { kind, field, typed } = props;
+  const isApart = isWrittenApart(kind, field);
+  const [begun] = useState(typed);
+  // Its editor and what stands in it are fetched first, and whoever writes does not wait for them.
+  useEffect(() => (isApart ? keepTyped(begun) : undefined), [isApart, begun]);
+
+  return (
+    <Suspense>
+      <ProseInput {...props} />
+    </Suspense>
+  );
+};
+
 const Secret = ({ field }: InputProps) => (
   <FieldInputContainer>
     <TextInput
@@ -484,11 +519,7 @@ export const Input = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return (
-        <Suspense>
-          <ProseInput {...props} />
-        </Suspense>
-      );
+      return <Prose {...props} />;
     case 'data':
       return (
         <Suspense>

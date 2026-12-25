@@ -43,11 +43,12 @@ const nextBox = async (): Promise<Box | undefined> => {
 
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
- * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens.
+ * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens. `begun` is what
+ * was typed to open it.
  */
-export const keepTyped = () => {
+export const keepTyped = (begun = '') => {
   /** Letters, and the names of keys between them. */
-  const typed: string[] = [];
+  const typed: string[] = [...begun];
   let isGiven = false;
   /** The key that is pressed again here. */
   let ours: Event | undefined;
@@ -77,6 +78,20 @@ export const keepTyped = () => {
   };
   const give = async ({ target }: FocusEvent) => {
     if (isGiven || !isWritten(target)) return;
+    if (target instanceof HTMLElement && target.isContentEditable) {
+      end();
+      // An editor puts the place to write where it belongs just after it has taken the keyboard, and hears this as keys.
+      await Promise.resolve();
+      const text = typed.map((one) => (one === 'Enter' ? '\n' : one));
+      if (text.length > 0)
+        document.execCommand(
+          'insertText',
+          false,
+          text.filter((one) => one.length === 1).join(''),
+        );
+
+      return;
+    }
     if (typed.length === 0 || !boxHere()) return end();
     // What is typed from here on comes after the rest.
     isGiven = true;

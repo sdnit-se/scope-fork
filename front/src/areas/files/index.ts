@@ -1,11 +1,10 @@
-import { lazy } from 'react';
-
 import { type Area } from '~/areas/area';
+import { soon } from '~/utils/soon';
 
 export default {
   blocks: {
-    files: lazy(() => import('./Files')),
-    preview: lazy(() => import('./Preview')),
+    files: soon(() => import('./Files')),
+    preview: soon(() => import('./Preview')),
   },
   tabs: { file: [{ type: 'preview', title: 'Preview', icon: 'IconEye' }] },
 } satisfies Area;

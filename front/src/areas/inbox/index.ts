@@ -1,9 +1,9 @@
-import { lazy } from 'react';
 import { AppPath } from 'twenty-shared/types';
 
 import { type Area } from '~/areas/area';
+import { soon } from '~/utils/soon';
 
-const page = lazy(() => import('./InboxPage'));
+const page = soon(() => import('./InboxPage'));
 
 export default {
   addresses: [

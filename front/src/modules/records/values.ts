@@ -154,6 +154,16 @@ export const allAs = (field: Field, all: string[]): Values => {
   return { [field.name]: all[0] ?? null };
 };
 
+/** What to save for nothing to stand in a field any more, with all that is shown in it. What is not written there cannot be emptied there. */
+export const emptied = (kind: Kind, field: Field): Values | undefined => {
+  if (field.needed || isAbout(field)) return undefined;
+  const names = isMade(field) ? partsOf(field).slice(1) : [field.name, lookOf(field).more ?? field.name];
+
+  return Object.fromEntries(
+    names.filter((name) => fieldOf(kind, lookOf(fieldOf(kind, name) ?? field).through ?? name)?.sets).map((name) => [name, null]),
+  );
+};
+
 /** What a record is called. */
 export const nameOf = (
   kind: Kind | undefined,
@@ -191,6 +201,10 @@ export const called = (kind: Kind, name: string): Values => {
     ? { [lookOf(label).through ?? label.name]: name }
     : {};
 };
+
+/** Whether it is the text of a note or a task, which has an editor that saves by itself. */
+export const isWrittenApart = (kind: Kind, field: Field) =>
+  (kind.name === 'note' || kind.name === 'task') && field.name === 'body';
 
 /** Whether a field is edited in a list that opens from its cell, and not in a box over it. */
 export const opensList = (field: Field) =>

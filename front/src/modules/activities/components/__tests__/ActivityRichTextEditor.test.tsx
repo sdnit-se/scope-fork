@@ -83,6 +83,12 @@ const open = async (blocks: string | null, onLeave?: () => void) => {
   const box = () => screen.getByRole<HTMLElement & { editor: Editor }>('textbox');
   await screen.findByRole('textbox');
 
+  /** The page is told that the note is another one now. */
+  const hear = () =>
+    act(async () => {
+      for (const go of [...again]) await go();
+    });
+
   return {
     heard,
     row,
@@ -98,11 +104,10 @@ const open = async (blocks: string | null, onLeave?: () => void) => {
         const { view } = box().editor;
         view.dispatch(view.state.tr.insertText(text));
       }),
+    hear,
     trash: async (at: string | null) => {
       row.trashed_at = at;
-      await act(async () => {
-        for (const go of [...again]) await go();
-      });
+      await hear();
       await waitFor(() => expect(box().editor.isEditable).toBe(at === null));
     },
   };
@@ -154,6 +159,18 @@ it('begins from what a colleague has written since it was closed, and not from t
   type('Och Kim ');
   await waitFor(() => expect(heard).toHaveLength(2));
   expect(heard[1]).toMatchObject({ from: { body: 'Åsa skrev' }, set: { body: 'Och Kim Åsa skrev' } });
+});
+
+it('never writes over what a colleague wrote in the very moment when somebody pressed a key', async () => {
+  const { heard, hear, row, type } = await open(null);
+  type('Kim ringde');
+  await waitFor(() => expect(wordsOf(row.id as string)?.words.sent).toBe(true));
+  type(' igen');
+  Object.assign(row, { body: 'Åsa skrev', blocks: textOf(line('Åsa skrev')) });
+  await hear();
+  await waitFor(() => expect(heard).toHaveLength(2));
+  // The server refuses this, and the words go into a note of their own.
+  expect(heard[1]).toMatchObject({ from: { body: 'Kim ringde' }, set: { body: 'Kim ringde igen' } });
 });
 
 it('says of a file that was still on its way when the text was closed that it did not come into it', async () => {

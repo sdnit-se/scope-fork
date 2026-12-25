@@ -83,20 +83,6 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
   /** What the server had when what is typed next was begun. */
   const from = useRef(plainOf(row.body));
 
-  useEffect(() => {
-    if (there === last.current) {
-      written.current = new Set([there]);
-      from.current = plainOf(row.body);
-    }
-    if (written.current.has(there) || isUnsent) return;
-    // Somebody else has written, and nothing that is typed here is in the way.
-    last.current = there;
-    written.current = new Set([there]);
-    from.current = plainOf(row.body);
-    forget(id);
-    setOthers((n) => n + 1);
-  }, [there, isUnsent, row, id]);
-
   const now = state?.words.id ?? id;
   useEffect(() => {
     if (now === id) return;
@@ -138,6 +124,22 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     KEPT_AFTER,
     { maxWait: KEPT_AFTER },
   );
+  useEffect(() => {
+    if (there === last.current) {
+      written.current = new Set([there]);
+      from.current = plainOf(row.body);
+    }
+    if (written.current.has(there) || isUnsent) return;
+    // What was typed in this very moment is on top of the text before that.
+    keep.flush();
+    if (wordsOf(id)?.words.sent === false) return;
+    // Somebody else has written, and nothing that is typed here is in the way.
+    last.current = there;
+    written.current = new Set([there]);
+    from.current = plainOf(row.body);
+    forget(id);
+    setOthers((n) => n + 1);
+  }, [there, isUnsent, row, id, keep]);
   useEffect(() => {
     const flush = () => void keep.flush();
     document.addEventListener('visibilitychange', flush);

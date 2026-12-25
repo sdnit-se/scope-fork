@@ -160,7 +160,7 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
     );
   }
   if (field.type === 'date' || field.type === 'time') {
-    return <DatePicker instanceId="list-test-date" plainDateString={typed.slice(0, 10) || null} hideHeaderInput clearable={false} onChange={(day) => { setTyped(day ?? ''); onChange(day ?? undefined); }} />;
+    return <DatePicker instanceId="list-test-date" plainDateString={typed.slice(0, 10) || null} onPick={(day) => { setTyped(day); onChange(day); }} />;
   }
   const isNumber = field.type === 'number' || field.type === 'money';
   return (

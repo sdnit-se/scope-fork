@@ -318,10 +318,10 @@ priv fn without(value: std.json.Value, kind: str, g: Gone) -> std.json.Value {
 priv fn left_of(value: std.json.Value, g: Gone) -> std.json.Value {
     if value is .Str(text) { return if text != g.value { value.clone() } else if g.becomes is .Some(other) { .Str { value: other.clone() } } else { .Null } }
     let .List { items } = value else { return value.clone() }
-    let all: Vec<str> = []
+    // Null is the column of those without a value, where whoever loses the choice now stands.
+    let all: Vec<Option<str>> = []
     for i in 0..items.len() {
-        let text = if items.get(i) is .Str(one) { one.clone() } else { continue }
-        let now = if text == g.value { g.becomes.clone() ?? continue } else { text }
+        let now: Option<str> = if items.get(i) is .Str(one) { .Some(if one == g.value { g.becomes.clone() ?? continue } else { one.clone() }) } else { .None }
         if !all.contains(now) { all.push(now) }
     }
     std.json.decode(std.json.encode(all)) ?? .Null

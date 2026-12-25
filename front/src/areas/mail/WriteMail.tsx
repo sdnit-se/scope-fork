@@ -20,6 +20,8 @@ type Draft = Record<
   | 'subject'
   | 'text'
   | 'answers'
+  /** The records that somebody has ticked or unticked themselves. That holds until the mail has gone, however often they mend it. */
+  | 'ticked'
   /** The note that it was last sent as, for whoever never heard whether it went, and all that was written then. */
   | 'note'
   | 'sent',
@@ -49,11 +51,15 @@ export default function WriteMail() {
     begun?.senders.find((one) => one.address === draft.from)?.address ??
     begun?.senders.find((one) => one.usual)?.address ??
     '';
-  const now = asWritten<Draft>(draft, 'note', 'sent');
+  const now = asWritten<Draft>(draft, 'note', 'sent', 'ticked');
   const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
-  const [links, setLinks] = useState<string[]>([]);
+  const ticked: Record<string, boolean> = JSON.parse(draft.ticked || '{}');
+  const links =
+    review?.links
+      .filter((one) => ticked[one.id] ?? one.usual)
+      .map((one) => one.id) ?? [];
   // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
   const [handed, setHanded] = useState<{ note: string; draft: typeof draft }>();
   const note = handed?.note ?? '';
@@ -95,7 +101,7 @@ export default function WriteMail() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [asked]);
 
-  const look = (asking = asks, chosen?: string[]) =>
+  const look = (asking = asks) =>
     run(async () => {
       const { answer } = await scope.act('mail.review', {
         about: id,
@@ -110,9 +116,6 @@ export default function WriteMail() {
 
       setReview(answer);
       setAsks(asking);
-      setLinks(
-        chosen ?? answer.links.filter((one) => one.usual).map((one) => one.id),
-      );
     });
 
   const send = async (reviewed: Review) => {
@@ -462,7 +465,7 @@ export default function WriteMail() {
                 type="checkbox"
                 checked={asks}
                 disabled={busy}
-                onChange={({ target }) => void look(target.checked, links)}
+                onChange={({ target }) => void look(target.checked)}
               />
               <span>
                 {t`Ask whether you may see when they open your mail and what they click on`}
@@ -475,7 +478,7 @@ export default function WriteMail() {
             </label>
           )}
           {review.no_mailings.length > 0 && (
-            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>
+            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}: they do not want any, or mail to them has come back. A personal mail can still be sent.`}</p>
           )}
           {review.just_sent.length > 0 && (
             <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map((at) => time(at, i18n.locale)).join(', ')}. See that it is not the same mail once more.`}</p>
@@ -484,7 +487,9 @@ export default function WriteMail() {
             title={t`Keep on`}
             links={review.links}
             chosen={links}
-            choose={setLinks}
+            choose={(one, isOn) =>
+              write({ ticked: JSON.stringify({ ...ticked, [one]: isOn }) })
+            }
             disabled={busy}
           />
           <div className="actions last">

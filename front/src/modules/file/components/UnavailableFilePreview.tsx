@@ -5,7 +5,7 @@ import { IconDownload } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { fileAddress, type KeptFile } from '@/file/files';
+import { download, type KeptFile } from '@/file/files';
 
 const StyledContainer = styled.div`
   align-items: center;
@@ -49,7 +49,7 @@ export const UnavailableFilePreview = ({
       <StyledMessage>{message}</StyledMessage>
       <Button
         startIcon={<IconDownload />}
-        onClick={() => window.location.assign(fileAddress(file.id, true))}
+        onClick={() => download(file.id)}
         variant="outline"
       >{t`Download File`}</Button>
     </StyledContainer>

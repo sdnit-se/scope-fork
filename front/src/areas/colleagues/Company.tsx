@@ -78,15 +78,15 @@ export const Company = () => {
           <Section.Root>
             <Section.Header title={t`The company`} />
             <Line onSubmit={(event) => event.preventDefault()}>
-              <Text key={`${company.value}`} label={t`Name`} one={company} />
+              <Text key={company.id} label={t`Name`} one={company} />
               <Text
-                key={`zone ${zone.value}`}
+                key={zone.id}
                 label={t`Time zone, which decides when a night begins`}
                 one={zone}
               />
               {privacy && (
                 <Text
-                  key={`privacy ${privacy.value}`}
+                  key={privacy.id}
                   label={t`Privacy policy, which the page where one signs in leads to`}
                   one={privacy}
                 />

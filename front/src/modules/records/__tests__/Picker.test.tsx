@@ -125,6 +125,21 @@ it('leaves what is typed after a Tab that waits for the answer to the next field
   await waitFor(() => expect(screen.getByLabelText('next')).toHaveValue('VD'));
 });
 
+it('forgets the line that somebody went to when it closes', async () => {
+  const { World } = around([kind('company', [field('name')])]);
+  const [onPick, onLeave] = [jest.fn(), jest.fn()];
+  const list = <Focused onPick={onPick} onLeave={onLeave} />;
+  const first = render(list, { wrapper: World });
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+  first.unmount();
+  render(list, { wrapper: World });
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.keyboard('{Tab}');
+  expect(onLeave).toHaveBeenCalledWith('on');
+  expect(onPick).not.toHaveBeenCalled();
+});
+
 describe('Tab', () => {
   const inPanel = (how: Partial<ComponentProps<typeof Picker>>) => (
     <>

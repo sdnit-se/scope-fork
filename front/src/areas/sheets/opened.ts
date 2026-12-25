@@ -1,6 +1,6 @@
 import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 
-import { partsOfAmount, times } from '@/records/numbers';
+import { partsOfAmount } from '@/records/numbers';
 
 const beginOf = (bytes: ArrayBuffer) =>
   String.fromCharCode(...new Uint8Array(bytes).slice(0, 4));
@@ -28,23 +28,22 @@ const isPattern = (format: string) =>
 const isPhone = (shown: string) => /^\(?[+0][\d ()-]{6,}$/.test(shown);
 
 /**
- * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out thousands, as
- * `#,##0,` does, the words count what is left, so the whole amount is said with its currency alone.
+ * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
+ * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
  */
 const withWords = (number: number, bare: string, shown: string) => {
   const [, before = '', after = ''] =
     /^(\D*)\d(?:.*\d)?(\D*)$/s.exec(shown) ?? [];
-  const [first, last] = [before, after].map((beside) =>
-    beside.replace(/[^\p{L}\p{Sc}%]+/gu, ' ').trim(),
-  );
-  const [, leftOut] = /[0#?](,+)(?![0#?,])/.exec(bare) ?? [];
-  const parts = leftOut && partsOfAmount(`${first} 1 ${last}`);
-  const all =
-    leftOut && (first || last) && parts
-      ? [times(number, parts.times / 1000 ** leftOut.length), ...parts.named]
-      : [first, number, last];
+  const isWhole = /[0#?],+(?![0#?,])/.test(bare);
+  const [first, last] = [before, after].map((beside) => {
+    const words = beside.replace(/[^\p{L}\p{Sc}%]+/gu, ' ').trim();
 
-  return all.filter((one) => one !== '').join(' ');
+    return isWhole && words
+      ? (partsOfAmount(`1 ${words}`)?.named.join(' ') ?? words)
+      : words;
+  });
+
+  return [first, number, last].filter((one) => one !== '').join(' ');
 };
 
 /**

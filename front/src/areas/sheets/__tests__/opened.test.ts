@@ -65,8 +65,10 @@ it.each([
   [850_123, '#,##0, "tkr"', 850_123, ['KR']],
   [1_234_567, '0.0,,"M€"', 1_234_567, ['€']],
   [850_123, '#,##0,', 850_123, []],
-  // It is kept in thousands, and shown in millions.
-  [1500, '0.0,"Mkr"', 1_500_000, ['KR']],
+  // What the cell holds is the amount, whatever the format leaves out of it.
+  [850_000, '#,##0, "kr"', 850_000, ['KR']],
+  [850_000, '[>=1000000]0.0,,"Mkr";[>=1000]#,##0,"tkr";0 "kr"', 850_000, ['KR']],
+  [500, '[>=1000000]0.0,,"Mkr";[>=1000]#,##0,"tkr";0 "kr"', 500, ['KR']],
   [850, '[$-41D]#,##0 "kr"', 850, ['KR']],
   [850.5, '[$-10409]#,##0.00', 850.5, []],
   // As Excel writes money by itself: more than nothing, less than nothing, and nothing.

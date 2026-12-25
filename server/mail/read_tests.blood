@@ -27,7 +27,7 @@ test "a mail is read with its letters, its people and its time, in every way the
     assert one.id == "one@example.test" && one.thread == "first@example.test"
 }
 
-test "the plain text of a mail with several forms is read, its files are named, and its pictures are not" {
+test "the plain text of a mail with several forms is read, its files are named, and the pictures in its page are not" {
     let source = """
         From: kim@example.test
         Message-ID: <a@example.test>
@@ -56,6 +56,19 @@ test "the plain text of a mail with several forms is read, its files are named, 
         --out
         Content-Type: image/png
         Content-Disposition: inline; filename="logo.png"
+        Content-ID: <logo>
+        Content-Transfer-Encoding: base64
+
+        AAAA
+        --out
+        Content-Type: application/pdf
+        Content-Disposition: inline; filename="Signed.pdf"
+        Content-Transfer-Encoding: base64
+
+        AAAA
+        --out
+        Content-Type: image/jpeg
+        Content-Disposition: inline; filename="Boat.jpg"
         Content-Transfer-Encoding: base64
 
         AAAA
@@ -63,7 +76,7 @@ test "the plain text of a mail with several forms is read, its files are named, 
         After the end.
         """
     let one = read(source)?
-    assert one.text == "På måndag" && [file.name.clone() for file in one.files] == ["Offer.pdf"] && one.files[0].bytes == 3
+    assert one.text == "På måndag" && [file.name.clone() for file in one.files] == ["Offer.pdf", "Signed.pdf", "Boat.jpg"] && one.files[0].bytes == 3
     assert read(source.replace("UOUgbeVuZGFn", ""))?.text == "As a page"
     // Cut off anywhere it is still read.
     for i in 0..source.len() / 7 { let _ = message_of(part_of(std.bytes.of_str(source)[..i * 7])) }

@@ -379,10 +379,11 @@ priv fn enclosed(part: Part, mut out: Vec<Enclosed>) {
     if name_of(part) is .Some(name) { out.push(Enclosed { name, bytes: part.bytes }) }
 }
 
-/// What a file in a mail is called, or nothing for a part that is none. A picture that stands in the text is none.
+/// What a file in a mail is called, or nothing for a part that is none. A picture that stands in the text is none. Apple Mail calls most files
+/// `inline`, so that word alone says little.
 pub fn name_of(part: Part) -> Option<str> {
     let how = head_in(part.heads, "content-disposition")
-    if !is_file(part) || how.trim().lower().starts_with("inline") || part.kind.starts_with("multipart/") { return .None }
+    if !is_file(part) || part.kind.starts_with("multipart/") || how.trim().lower().starts_with("inline") && part.kind.starts_with("image/") && !head_in(part.heads, "content-id").is_empty() { return .None }
     let name = asked_of(how, "filename")
     if name.is_empty() { name = asked_of(head_in(part.heads, "content-type"), "name") }
     .Some(if name.is_empty() { "unnamed" } else { readable(name) })

@@ -111,11 +111,19 @@ export const useNow = (ids: string[]) => {
   ).filter((row): row is Row => row !== null && row !== undefined);
 };
 
-/** The views of a kind that somebody may see: everybody's, then their own. */
+/**
+ * The views of a kind that somebody may see: everybody's, then their own. One that asks about a field that they do not see is refused by the
+ * server. It is there all the same when it is their own, and for whoever arranges the fields and so sees all that there are: that field is gone,
+ * and nobody else could take the test away, or the view.
+ */
 export const useViews = (kind: Kind | undefined) => {
   // The question that a page begins with, so its answer is there already.
   const all = useRows('view', kind && VIEWS).rows;
-  const rows = useMemo(() => all?.filter(({ ask }) => (ask as View['ask']).kind === kind?.name && isAnswered(kind, (ask as View['ask']).where)), [all, kind]);
+  const mayMend = kindOf(useAtomValue(kindsState), 'field')?.may.includes('change');
+  const rows = useMemo(
+    () => all?.filter(({ ask, owner }) => (ask as View['ask']).kind === kind?.name && (owner || mayMend || isAnswered(kind, (ask as View['ask']).where))),
+    [all, kind, mayMend],
+  );
   const now = useNow(rows?.map(({ id }) => id) ?? []);
   return useMemo(() => {
     if (!kind || rows === undefined) return undefined;

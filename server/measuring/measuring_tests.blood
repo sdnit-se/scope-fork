@@ -16,10 +16,10 @@ priv fn leads_to(page: str, part: str) -> str {
 priv const BROWSER: str = "Mozilla/5.0 (X11; Linux x86_64) Firefox/150.0"
 
 /// Has a program follow one of our links, and gives the status and where that leads.
-priv fn followed_link(url: str, agent: str = BROWSER, method: str = "GET") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
+priv fn followed_link(url: str, agent: str = BROWSER, method: str = "GET", cookie: str = "") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let parts = url.replace("https://crm.example.test/marketing/e/", "").replace("s/", "").split("/")
     let does = if parts[0] == "o" { "measuring.open" } else { "measuring.click" }
-    let reply = run(our_book()?, .Visit { does, method: method.clone(), names: parts.slice(1, parts.len()), query: "", head: "Host: crm.example.test\r\nUser-Agent: $agent\r\n", body: [] })
+    let reply = run(our_book()?, .Visit { does, method: method.clone(), names: parts.slice(1, parts.len()), query: "", head: "Host: crm.example.test\r\nUser-Agent: $agent\r\nCookie: $cookie\r\n", body: [] })
     for one in reply.head { if one.0 == "location" { return "${reply.status} ${one.1}" } }
     "${reply.status} ${reply.kind}"
 }
@@ -70,6 +70,9 @@ test "a customer who is asked says yes, and then whoever wrote to them hears wha
             // A program that looks the mail through is led on like everybody and counts for nobody, and a link that somebody has changed leads nowhere.
             assert followed_link(link, "Barracuda Link Scanner")? == there && followed_link(link, "Mozilla/5.0")? == there && followed_link(link, BROWSER, "HEAD")? == there
             assert followed_link(link.replace(std.enc.base64_str("https://boats.test/offer?a=1&b=2", .UrlNoPad), std.enc.base64_str("https://bad.test/", .UrlNoPad)))?.starts_with("404") && followed_link("${link}x")?.starts_with("404")
+            // Nor does a colleague who looks at the mail that they sent.
+            for ours in [link.clone(), dot.clone()] { let _ = followed_link(ours, BROWSER, "GET", "__Host-$SESSION=a")? }
+            assert Db.ask(sql"SELECT opened_at IS NULL AND clicks IS NULL FROM measured")? == "t"
             assert followed_link(dot)? == "200 image/gif" && Db.ask(sql"SELECT opened_at IS NOT NULL AND clicks IS NULL FROM measured")? == "t"
             assert at(tried(desk.sven, "timeline", scope.activity.Timeline { record: desk.kim })?, "entries.*.opened").len() > 10
             for _ in 0u64..2 { assert followed_link(link)? == there }

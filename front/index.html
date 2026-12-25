@@ -69,11 +69,42 @@
           background-color: var(--theme-light-background-secondary);
         }
       }
+
+      /* Nobody sees it before the program should have been here for long. */
+      .nobody-came {
+        align-items: center;
+        animation: nobody-came 0s 20s forwards;
+        color: CanvasText;
+        color-scheme: light dark;
+        display: flex;
+        flex-direction: column;
+        font: 15px system-ui, sans-serif;
+        gap: 16px;
+        inset: 0;
+        justify-content: center;
+        margin: 0;
+        padding: 16px;
+        position: fixed;
+        text-align: center;
+        visibility: hidden;
+      }
+
+      .nobody-came a {
+        color: inherit;
+      }
+
+      @keyframes nobody-came {
+        to {
+          visibility: visible;
+        }
+      }
     </style>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <!-- What begins again when a file is missing is in a file itself. When that one has not come either, this is there, and needs no script. The
+         program takes its place. -->
+    <div id="root"><p class="nobody-came"><span>Scope går inte att nå. / Scope cannot be reached.</span> <a href="">Ladda om / Reload</a></p></div>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

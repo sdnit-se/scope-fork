@@ -15,7 +15,7 @@ import { goOn } from '@/records/goOn';
 import { fieldOf } from '@/records/kinds';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
-import { isWritten, lookOf, nameOf, partsOf, type Row } from '@/records/values';
+import { isWritten, isWrittenApart, lookOf, nameOf, partsOf, type Row } from '@/records/values';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -97,12 +97,10 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
 
     return { [parts[0]]: first, [parts[1]]: rest.join(' ') };
   };
+  const isNew = Object.values(was).every((text) => text === '');
   const leave = (typed: Record<string, string>) => {
     const isWhole =
-      parts.length > 1 &&
-      at === 0 &&
-      typed[parts[1]] === '' &&
-      Object.values(was).every((text) => text === '');
+      isNew && parts.length > 1 && at === 0 && typed[parts[1]] === '';
     const values = isWhole ? split(typed[parts[0]]) : typed;
     keep('');
     void save(
@@ -125,7 +123,7 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     },
     // It leaves a name as it was. One that had none gets what was typed.
     onEscape: (values) => {
-      if (Object.values(was).every((text) => text === '')) return leave(values);
+      if (isNew) return leave(values);
       keep('');
       onLeave();
     },

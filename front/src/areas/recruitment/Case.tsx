@@ -43,6 +43,36 @@ const useWhy = () => {
   };
 };
 
+/** It saves on its own, or that would switch off the button that somebody goes to straight from it, and the press would be lost. */
+const ClosedOn = ({ id, day }: { id: Id; day: string }) => {
+  const { t } = useLingui();
+  const { sorry, does } = useDoing();
+
+  return (
+    <>
+      <label className="field">
+        {t`Closed on, before it came here`}
+        <input
+          type="date"
+          defaultValue={day}
+          onBlur={({ target: { value } }) =>
+            value !== day &&
+            void does(() =>
+              scope.set(
+                'application',
+                id,
+                { closed_on: value || null },
+                { closed_on: day || null },
+              ),
+            )
+          }
+        />
+      </label>
+      {sorry && <p role="alert">{sorry}</p>}
+    </>
+  );
+};
+
 /** How long an application is kept, with what that comes from: its stages, a day that somebody wrote, and a legal hold. */
 const CaseOf = ({ id }: { id: Id }) => {
   const { t } = useLingui();
@@ -91,25 +121,7 @@ const CaseOf = ({ id }: { id: Id }) => {
         {why(one)}
       </p>
       {(one.keeping === 'check' || one.closed_on) && (
-        <label className="field">
-          {t`Closed on, before it came here`}
-          <input
-            type="date"
-            defaultValue={one.closed_on ?? ''}
-            disabled={busy}
-            onBlur={({ target: { value } }) =>
-              value !== (one.closed_on ?? '') &&
-              void does(() =>
-                scope.set(
-                  'application',
-                  id,
-                  { closed_on: value || null },
-                  { closed_on: one.closed_on },
-                ),
-              )
-            }
-          />
-        </label>
+        <ClosedOn id={id} day={one.closed_on ?? ''} />
       )}
       {sorry && <p role="alert">{sorry}</p>}
       <h3>{t`Changes of stage`}</h3>

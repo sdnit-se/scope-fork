@@ -2,26 +2,55 @@ import { type Id } from 'scope';
 
 import { keepTyped } from '@/records/keepTyped';
 
-/** How long its editor may take to come, which is loaded with the first of them. */
+/** How long the text may take to come, with its editor. */
 const TRIES = 60;
 const PAUSE = 50;
 
-/** Has whoever has just named a note or a task write on in its text, where that is in sight and empty. Otherwise nobody hears what they type. */
-export const writeOnIn = async (id: Id) => {
-  const find = () =>
-    document.querySelector<HTMLElement>(
-      `[data-text-of="${id}"] [contenteditable="true"]`,
-    );
-  let text = find();
-  if (!text) {
-    const end = keepTyped();
-    for (let n = 0; n < TRIES && !text; n++) {
-      await new Promise((next) => setTimeout(next, PAUSE));
-      text = find();
-    }
-    // They have gone elsewhere, or there is something in it already.
-    if (text?.textContent !== '' || document.activeElement !== document.body)
-      return end();
-  }
-  if (text.textContent === '') text.focus();
+/** How to bring the text of a note or a task into sight, where it stands in a tab that is not open. */
+const tabs = new Map<Id, () => void>();
+
+export const offerText = (id: Id, open: () => void) => {
+  tabs.set(id, open);
+
+  return () => void tabs.delete(id);
+};
+
+const textOf = (id: Id) =>
+  document.querySelector<HTMLElement>(
+    `[data-text-of="${id}"] [contenteditable="true"]`,
+  );
+
+const begin = async (id: Id, letter: string) => {
+  const end = keepTyped(letter);
+  tabs.get(id)?.();
+  for (let n = 0; n < TRIES && !textOf(id); n++)
+    await new Promise((next) => setTimeout(next, PAUSE));
+  if (document.activeElement === document.body) textOf(id)?.focus();
+  end();
+};
+
+/**
+ * Has whoever has just named a new note or a task write on in its text. Where that is not in sight it comes with the first letter, and not
+ * before, since they may want something else. Otherwise nobody hears what they type.
+ */
+export const writeOnIn = (id: Id) => {
+  const text = textOf(id);
+  if (text) return text.focus();
+  const stop = () => {
+    window.removeEventListener('keydown', hear, true);
+    window.removeEventListener('pointerdown', stop, true);
+    window.removeEventListener('focusin', stop, true);
+  };
+  const hear = (event: KeyboardEvent) => {
+    if (!document.querySelector(`[data-page-of="${id}"]`)) return stop();
+    const { key, ctrlKey, metaKey, altKey } = event;
+    if (key.length !== 1 || ctrlKey || metaKey || altKey) return;
+    stop();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void begin(id, key);
+  };
+  window.addEventListener('keydown', hear, true);
+  window.addEventListener('pointerdown', stop, true);
+  window.addEventListener('focusin', stop, true);
 };

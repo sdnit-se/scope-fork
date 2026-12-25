@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
+import { offerText } from '@/activities/writeOnIn';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { Title } from '@/records/page/Title';
@@ -23,7 +24,7 @@ const person = {
 const show = (
   row: Row,
   { store, World } = around([task, person]),
-  kind = task,
+  of = task,
 ) => {
   const saved: unknown[] = [];
   jest.spyOn(scope, 'call').mockImplementation((async (steps: {
@@ -33,10 +34,10 @@ const show = (
 
     return { answers: [{}], changes: [], later: [] };
   }) as unknown as typeof scope.call);
-  see(store, kind.name, [row]);
+  see(store, of.name, [row]);
   const { unmount } = render(
     <Title
-      kind={kind}
+      kind={of}
       row={row}
       size="sm"
       place={RecordTitleCellContainerType.ShowPage}
@@ -79,17 +80,45 @@ it('is open with what was typed when the page was closed before that was saved',
   await waitFor(() => expect(saved.at(-1)).toEqual({ name: 'Ring Kim snart' }));
 });
 
-it('has whoever names a new note write on in its text after Enter', async () => {
-  const { saved } = show({ id: 'd' });
-  const text = document.createElement('div');
-  text.innerHTML = '<div contenteditable="true" tabindex="0"></div>';
-  text.dataset.textOf = 'd';
-  document.body.append(text);
-  await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
-  await userEvent.type(screen.getByRole('textbox'), 'Ring Kim{Enter}');
-  expect(text.firstElementChild).toHaveFocus();
-  await waitFor(() => expect(saved).toEqual([{ name: 'Ring Kim' }]));
-  text.remove();
+describe('a new note', () => {
+  const note = kind('note', [field('name'), field('body', { type: 'prose' })]);
+  const textOf = (id: string) => {
+    const text = document.createElement('div');
+    text.dataset.textOf = id;
+    text.innerHTML = '<div contenteditable="true" tabindex="0"></div>';
+    document.body.append(text);
+
+    return text.firstElementChild as HTMLElement;
+  };
+  const name = async (id: string) => {
+    const shown = show({ id }, around([note]), note);
+    await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
+    await userEvent.type(screen.getByRole('textbox'), 'Ring Kim{Enter}');
+
+    return shown;
+  };
+
+  it('is written on in its text after its name and Enter', async () => {
+    const text = textOf('d');
+    const { saved } = await name('d');
+    expect(text).toHaveFocus();
+    await waitFor(() => expect(saved).toEqual([{ name: 'Ring Kim' }]));
+  });
+
+  it('has its text come with the first letter when that is in another tab', async () => {
+    const page = document.createElement('div');
+    page.dataset.pageOf = 'e';
+    document.body.append(page);
+    const open = jest.fn(() => void textOf('e'));
+    offerText('e', open);
+    await name('e');
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.keyboard('H');
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(document.querySelector('[data-text-of="e"] > *')).toHaveFocus(),
+    );
+  });
 });
 
 it.each([

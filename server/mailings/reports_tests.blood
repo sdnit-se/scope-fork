@@ -95,8 +95,8 @@ test "while reports cannot be fetched no mailing leaves, and when they can it be
             queue_holds([])?
             let _ = all_done()?
             assert copies(mailing)? == "anna:sent" && mails_sent() == 1
-            // One that the mail server refuses is not begun again every minute. A round of the next minute would be refused in its place.
-            no_nights()?
+            // One that the mail server refuses is not begun again every minute. The next minute may begin just now, and is not what is refused.
+            Db.say("UPDATE call SET due = now() + interval '1 hour' WHERE timer = 'reports.fetch' AND answer IS NULL")?
             Posted.next(.Refused)
             let _ = pressed(olga, mail_to(olga, list, "business")?)
             let _ = all_done()?

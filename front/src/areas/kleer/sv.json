@@ -89,6 +89,9 @@
   "Kleer gave {had} of the {size} in {path}.": "Kleer gav {had} av {size} i {path}.",
   "Scope cannot read what Kleer says in {what}.": "Scope kan inte läsa vad Kleer säger i {what}.",
   "Nobody who works here has that id.": "Ingen som arbetar här har det id:t.",
+  "The task about a new customer in Kleer: its title, and under it the text": "Uppgiften om en ny kund i Kleer: rubriken, och under den texten",
+  "The task about an assignment that may have ended: its title, and under it the text": "Uppgiften om ett uppdrag som kan ha tagit slut: rubriken, och under den texten",
+  "What the names of products and tags in Kleer mean, and what is not a part of a company's name": "Vad namnen på artiklar och taggar i Kleer betyder, och vad som inte hör till ett företags namn",
   "The company in Kleer is a number, such as 1234.": "Företaget i Kleer är ett nummer, som 1234.",
   "The product {product} can be consulting, software or cost, and not {what}.": "Artikeln {product} kan vara consulting, software eller cost, och inte {what}.",
   "A customer number in Kleer is digits alone.": "Ett kundnummer i Kleer är bara siffror."

@@ -111,6 +111,32 @@ export const plain = (text: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+/** Where each column goes by what its heading says, no two to the same place. What is only called an amount is that, and not its currency. */
+export const meantBy = (
+  headings: string[],
+  all: Place[],
+  called: (place: Place) => string,
+) => {
+  const taken = new Set<string>();
+
+  return headings.map((heading) => {
+    const said = plain(heading);
+    const place = all.find((one) => {
+      const { field, part, by } = one;
+      const id = idOf(one);
+      const names =
+        part === 'currency' || by
+          ? [called(one), id]
+          : [called(one), id, field.name, field.words, called({ field })];
+
+      return !taken.has(id) && said !== '' && names.map(plain).includes(said);
+    });
+    if (place) taken.add(idOf(place));
+
+    return place && idOf(place);
+  });
+};
+
 /** The choice that a cell means, by its value or by how it is called. */
 export const choiceIn = (
   text: string,

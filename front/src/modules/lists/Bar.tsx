@@ -251,8 +251,8 @@ export const Bar = ({ count }: { count?: number }) => {
               {order.map((one, n) => {
                 const { field, down } = sortOf(one);
                 const words = fieldOf(kind, field)?.words;
-                // A view may be sorted by what is closed to whoever looks at it, and then it is sorted without that.
-                if (!words) return null;
+                // A view may be sorted by what is closed to whoever looks at it. Its name may promise the largest all the same.
+                if (!words) return <small key={field} style={{ alignSelf: 'center', color: 'var(--t-font-color-tertiary)' }}>{t`The order of this list is closed to you.`}</small>;
                 return (
                   <Chip
                     key={field}

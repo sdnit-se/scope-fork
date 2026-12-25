@@ -91,7 +91,7 @@ const isNewThere = ({ target, clientX: x, clientY: y, timeStamp }: PointerEvent)
   return row !== null && before.some(({ until, rows }) => at < until && rows.length > 0 && !rows.some(({ id, box }) => id === row.dataset.row && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom))
 }
 
-let isForNobody = false, missedUntil = -Infinity, isTold = false
+let isForNobody = false, isInList = false, missedUntil = -Infinity, isTold = false
 const told = new Set<() => void>()
 /** Has somebody told that what they type goes nowhere, since the row that they pressed had just come there. */
 export const whenMissed = (tell: () => void) => { told.add(tell); return () => void told.delete(tell) }
@@ -113,14 +113,16 @@ const hearPress = (event: Event) => {
     isDown = true
     touched = performance.now()
     isForNobody = isNewThere(event as PointerEvent)
-    missedUntil = isForNobody ? touched + PAUSE : -Infinity
+    // The list to choose from stays open, with the words that were typed in it.
+    isInList = event.target instanceof Element && event.target.closest("[role=option]") !== null
+    missedUntil = isForNobody && !isInList ? touched + PAUSE : -Infinity
     isTold = false
   } else if (event.type === "dragstart") isDragged = !isForNobody
   else if (event.type === "pointerup") { touched = performance.now(); ends = setTimeout(isUp, CLICKED) }
   else if (event.type === "click") { clearTimeout(ends); ends = setTimeout(isUp) }
   if (!isForNobody) return
   stop(event)
-  if (event.type === "contextmenu" || event.type === "dragstart") return
+  if (isInList || event.type === "contextmenu" || event.type === "dragstart") return
   // What stands open closes, as it does for any press beside it.
   ours = new (event.constructor as typeof Event)(event.type, event)
   document.body.dispatchEvent(ours)

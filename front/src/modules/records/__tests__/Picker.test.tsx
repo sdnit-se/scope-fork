@@ -228,7 +228,7 @@ it('leaves the keyboard to whoever writes in the next field when nothing is foun
   expect(onPick).not.toHaveBeenCalled();
 });
 
-it('picks none that has only just come under the mouse', async () => {
+it('picks none that has only just come under the mouse, and stays open', async () => {
   const { World } = around([kind('company', [field('name')])]);
   const picked = jest.fn();
   // Each option is as high as the browser would have it.
@@ -253,8 +253,15 @@ it('picks none that has only just come under the mouse', async () => {
     answer();
     expect(screen.queryByText('Fjordbyn')).toBeNull();
   });
+  const beside = jest.fn();
+  document.body.addEventListener('mousedown', beside);
   await press('Åre Fjäll');
   expect(picked).not.toHaveBeenCalled();
+  expect(beside).not.toHaveBeenCalled();
+  document.body.removeEventListener('mousedown', beside);
+  await userEvent.keyboard('f');
+  expect(screen.getByRole('textbox')).toHaveValue('aref');
+  await userEvent.keyboard('{Backspace}');
   await new Promise((then) => setTimeout(then, 400));
   await press('Åre Fjäll');
   expect(picked).toHaveBeenCalledWith(HIT);

@@ -172,18 +172,20 @@ const places = (page: Page, of: string, edge = 0) => page.locator(of).evaluateAl
 
 /** Presses rows or cards and types an amount after each press. */
 const press = (at: (it: { run: string; own: Act; seller: string }) => Promise<string>, spot: string) => (way: string, _: string, answer: number) => meet(answer, async (it) => {
-  const { page, see, type, keys, after } = it, typed: string[] = []
+  const { page, see, type, keys, after } = it, typed: string[] = [], told: boolean[] = []
   await see(await at(it))
   for (let n = 0; n < 8; n++) {
     const to = some((await places(page, spot, 8)).slice(0, 8))
     if (!to) continue
     await aim(page, to); await page.mouse.up(); await wait(60)
     typed.push(String(200_000 + 1_000 * n + Math.floor(Math.random() * 999)))
-    await page.keyboard.press("Control+a"); await type(typed.at(-1)!); await keys("Enter", "Escape", "Escape", "Escape")
+    await page.keyboard.press("Control+a"); await type(typed.at(-1)!)
+    told.push(await page.getByText("Det du skriver sparas inte någonstans").count() > 0)
+    await keys("Enter", "Escape", "Escape", "Escape")
     await wait(answer)
   }
   const { presses, refused, has } = await after()
-  typed.forEach((text, n) => judge(way, text, presses[n].stood, has((now) => Number(now.amount?.amount) === Number(text)), refused, presses[n].isSettled))
+  typed.forEach((text, n) => judge(way, text, presses[n].stood, has((now) => Number(now.amount?.amount) === Number(text)), refused, presses[n].isSettled && !told[n]))
 })
 
 /** Drags cards of a board to another column. Others leave each card in the column where it is. */

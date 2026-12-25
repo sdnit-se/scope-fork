@@ -145,7 +145,7 @@ export const Calendar = () => {
   /** Cards that have been dropped on a day, until the next answer has them there. */
   const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
 
-  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: () => void takeBack(), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
+  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: ({ repeat }) => void (repeat || takeBack()), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
 
   const { groups } = view;
   const per = groups?.per === 'day' || groups?.per === 'week' ? groups.per : 'month';

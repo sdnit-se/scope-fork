@@ -83,9 +83,9 @@ pub layer Outside.Live(reach: Reach): Outside needs { http.Tls, http.HostLookup,
         if !ask.body.is_empty() || ask.method is .Post | .Put | .Patch { request.body = http.ClientBody.Bytes(ask.body.clone()) }
         let stand = reach is .Stand { .. }
         let config = http.StreamConfig { allow_http: stand || plain_allowed(url), allow_private_ips: stand || !ask.stranger, max_body_bytes: .Some(LARGEST_ANSWER) }
-        let stream = http.HttpStream.open(request, config) catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless) } }
+        let stream = http.HttpStream.open(request, config) catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless, ask.stranger) } }
         defer http.HttpStream.close(move stream)
-        let body = stream.read_all_bytes() catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless) } }
+        let body = stream.read_all_bytes() catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless, ask.stranger) } }
         Got { status: stream.status(), body, headers: stream.headers() }
     }
 
@@ -105,13 +105,13 @@ priv fn too_large(e: http.ClientError, harmless: bool) -> Option<Got> {
 }
 
 /// What went wrong on the way, and whether it may have arrived all the same. A sealed line that breaks once it is sealed is no refusal to
-/// be sealed: by then the question may have gone out.
-priv fn unreached(e: http.ClientError, harmless: bool) -> Refusal needs { std.Log } {
+/// be sealed: by then the question may have gone out. That a stranger's server is broken is no trouble of ours.
+priv fn unreached(e: http.ClientError, harmless: bool, stranger: bool = false) -> Refusal needs { std.Log } {
     if e is http.ClientError.Request { kind: .Insecure, .. } { return Refusal.new(.Invalid, "Nothing leaves this machine without TLS.") }
     let (why, before) = match e {
         http.ClientError.Request { kind, .. } => (std.text.show(kind), kind is .InvalidUrl { .. } | .InvalidHeader { .. } | .Insecure | .Connect { .. } | .Dns { .. } | .Timeout { phase: .Connect } || kind is .Tls { kind: seal, .. } && !(seal is .Protocol)),
         http.ClientError.Response { kind, .. } => (std.text.show(kind), false),
     }
-    std.Log.error("a server outside gave no whole answer", [.Str("why", why), .Bool("unsure", !before && !harmless)])
+    if stranger { std.Log.info("a stranger's server gave no whole answer", [.Str("why", why)]) } else { std.Log.error("a server outside gave no whole answer", [.Str("why", why), .Bool("unsure", !before && !harmless)]) }
     if before || harmless { Refusal.new(.Busy, "The other server cannot be reached.") } else { Refusal.new(.Unsure, "The other server gave no whole answer, so nobody knows whether it did it.") }
 }

@@ -29,17 +29,16 @@ const testedIn = (where: unknown): string[] =>
           : testedIn(value),
       );
 
+/** Whether the server answers that question. It refuses one that sorts out by what somebody may not see, or by what is gone. */
+export const isAnswered = (kind: Kind | undefined, where: unknown) =>
+  kind !== undefined && testedIn(where).every((name) => fieldOf(kind, name));
+
 /** The views that somebody can go to. A kind without one has a list of its first fields. */
 export const views = (kinds: Kind[], every: View[]): Listed[] => {
-  // What somebody may not see, or what is gone, is not among them, nor is one that sorts out by that: the server refuses to answer it.
-  const all = every.filter(({ ask }) => {
-    const kind = kindOf(kinds, (ask as Ask).kind);
-
-    return (
-      kind &&
-      testedIn((ask as Ask).where).every((name) => fieldOf(kind, name))
-    );
-  });
+  // What somebody may not see, or what is gone, is not among them.
+  const all = every.filter(({ ask }) =>
+    isAnswered(kindOf(kinds, (ask as Ask).kind), (ask as Ask).where),
+  );
   const own = listed(kinds)
     .filter(
       ({ name }) =>

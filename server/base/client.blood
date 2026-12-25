@@ -129,7 +129,9 @@ priv const CLIENT: str = """
     export interface How { id?: Id; part_of?: Id; through?: string; preview?: boolean; expect?: string | null }
 
     export class Refused extends Error {
-      constructor(readonly refusal: Refusal) { super(refusal.sentence) }
+      /** How an English sentence is said to whoever reads. A screen in another language sets it once, and then every `message` is in that one. */
+      static says = (english: string) => english
+      constructor(readonly refusal: Refusal) { super(Refused.says(refusal.sentence)) }
     }
     /** The last calls that came to nothing, for whoever says that something is wrong. The server's log has each of them under its id. */
     export const lost: { at: string; call: Id; does: string; code: string }[] = []

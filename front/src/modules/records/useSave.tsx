@@ -21,7 +21,6 @@ import { keepEdit, keptEdits, type Unsaved } from '@/records/unsaved';
 import { lookOf, type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { isStillIn } from '~/areas/signin/standing';
-import { word } from '~/areas/word';
 
 /** What somebody has done since they opened the list before them, the latest last, for Ctrl+Z to take back one by one: its call, or the calls of what was done in parts, the last first. */
 export const doneState = atom<string[][]>([]);
@@ -67,7 +66,7 @@ export const useSorry = () => {
           : { code: undefined, record: undefined };
       const toast = enqueueToast({
         status: 'error',
-        children: word(sentence(error)),
+        children: sentence(error),
         // It has what somebody wrote, so it stays until they have said what becomes of that, also when they looked away.
         ...(again && { duration: 0 }),
         action: again ? (
@@ -179,7 +178,7 @@ const useSending = () => {
         said ??= enqueueToast({
           status: 'warning',
           duration: 0,
-          children: word(sentence(error)),
+          children: sentence(error),
           description: t`What you wrote is not saved yet. It is kept here, and is saved as soon as Scope answers.`,
         });
       };

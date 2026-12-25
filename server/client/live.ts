@@ -4,7 +4,8 @@ import { connect, Refused, type Find, type Id, type Kinds, type Total, type Valu
 
 export * from "./scope.ts"
 export const scope = connect()
-export const sentence = (e: unknown) => (e instanceof Refused ? e.refusal.sentence : "Scope cannot be reached. Try again.")
+/** Why something came to nothing, in the language of whoever reads. */
+export const sentence = (e: unknown) => (e instanceof Refused ? e.message : Refused.says("Scope cannot be reached. Try again."))
 
 export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string) {
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})

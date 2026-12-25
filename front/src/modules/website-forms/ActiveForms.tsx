@@ -4,7 +4,6 @@ import { type Id, scope, sentence, useFind, useTotal } from 'scope';
 
 import { useKind } from '@/records/kinds';
 import { Notice } from '@/settings/mail-sorting/MailSortingParts';
-import { word } from '~/areas/word';
 import { MemberSelect } from './SubmissionParts';
 import { useActiveForms } from './useSubmissions';
 import { activeForms } from './websiteFormsStyles';
@@ -53,7 +52,7 @@ const FormRow = ({ form, mayChange }: FormRowProps) => {
         { owner: owner || null },
         { owner: form.owner?.id ?? null },
       )
-      .catch((error: unknown) => setSorry(word(sentence(error))));
+      .catch((error: unknown) => setSorry(sentence(error)));
     setBusy(false);
   };
   return (

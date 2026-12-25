@@ -10,7 +10,6 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { signOut } from '~/areas/signin/doors';
 import { Frame } from '~/areas/signin/Frame';
 import { type Myself } from '~/areas/signin/standing';
-import { word } from '~/areas/word';
 
 const StyledSteps = styled.ol`
   display: flex;
@@ -55,7 +54,7 @@ export const Waiting = ({ me }: { me: Myself }) => {
   const save = () => {
     if (given === (me.given ?? '') && family === (me.family ?? '')) return;
     void scope.act('profile.change', { given, family }).catch((error) =>
-      enqueueToast({ status: 'error', children: word(sentence(error)) }),
+      enqueueToast({ status: 'error', children: sentence(error) }),
     );
   };
 

@@ -12,7 +12,7 @@ priv fn ways(words: str) -> str { std.text.join([std.text.join(one, "|") for one
 
 test "a word may be meant in several ways, and a number in groups is one word" {
     for (said, meant) in [
-        ("Åsa öb", " asa, ob"), ("asa ASA", " asa"), ("", ""), ("%", ""), ("0701", " 0701| 46701"), ("701", " 701| 46701"), ("+46 (0)70 12", " 4607012| 467012| 464607012|( 46) AND ("), ("2024 20", " 202420| 4620242|"),
+        ("Åsa öb", " asa, ob"), ("asa ASA", " asa"), ("", ""), ("%", ""), ("0701", " 0701| 46701"), ("701", " 701| 46701"), ("+46 (0)70 12", " 4607012| 467012| 464607012|( 46) AND ("), ("2024 20", " 202420| 46202420|( 2024) AND ( 20)"),
     ] { std.test.assert_msg(ways(said).starts_with(meant), "$said is${ways(said)}") }
     assert asked_as("b", "SE")[0][0].starts_with("\" b \" OR \" ba\" OR") && asked_as("b", "SE")[0][0].ends_with("\" b9\"")
 }

@@ -10,7 +10,7 @@ import { ListItem } from 'twenty-ui/primitives/navigation';
 
 import { RecordPickerLoadingSkeletonList } from '@/object-record/record-picker/components/RecordPickerLoadingSkeletonList';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
-import { shapeOf } from '@/records/values';
+import { called, shapeOf } from '@/records/values';
 import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
 import { DropdownMenuItemsContainer } from '@/ui/layout/dropdown/components/DropdownMenuItemsContainer';
 import { DropdownMenuSearchInput } from '@/ui/layout/dropdown/components/DropdownMenuSearchInput';
@@ -136,6 +136,8 @@ const Line = ({
   <SelectableListItem itemId={id} onEnter={() => takesEnter && onPick()}>
     <ListItemButton
       role="option"
+      data-dropdown-item=""
+      data-dropdown-option-item={takesEnter ? '' : undefined}
       onClick={onPick}
       focused={useAtomComponentFamilyStateValue(
         isSelectedItemIdComponentFamilyState,
@@ -211,8 +213,14 @@ export const Picker = ({
     ? kinds.filter((name) => {
         const kind = kindOf(all, name);
 
+        // One that has to have more than a name, as a colleague has an address, cannot be made of what was typed.
         return (
-          kind?.may.includes('make') && fieldOf(kind, kind.label) !== undefined
+          kind?.may.includes('make') &&
+          fieldOf(kind, kind.label) !== undefined &&
+          kind.fields.every(
+            ({ name, needed, sets }) =>
+              !needed || !sets || name in called(kind, 'x y'),
+          )
         );
       })
     : [];
@@ -226,12 +234,6 @@ export const Picker = ({
 
   // Enter that comes before the answer waits for it, and is for what had been typed then.
   const [waiting, setWaiting] = useState<string>();
-  useHotkeysOnFocusedElement({
-    keys: Key.Enter,
-    callback: () => isLooking && !isFresh && setWaiting(words),
-    focusId,
-    dependencies: [isLooking, isFresh, words],
-  });
   useEffect(() => {
     if (waiting === undefined || (waiting === words && !isFresh)) return;
     setWaiting(undefined);
@@ -243,6 +245,9 @@ export const Picker = ({
       key="words"
       value={words}
       onChange={({ target }) => setWords(target.value)}
+      onKeyDown={({ key }) =>
+        key === Key.Enter && isLooking && !isFresh && setWaiting(words)
+      }
       autoFocus
       role="combobox"
     />,

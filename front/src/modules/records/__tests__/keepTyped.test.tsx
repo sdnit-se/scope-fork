@@ -83,3 +83,44 @@ it('goes on to the next box with a Tab that was typed ahead, and ends with Enter
   expect(screen.getByLabelText('Given')).toHaveValue('Nora');
   expect(screen.getByLabelText('Family')).toHaveValue('Nykund');
 });
+
+it('puts it in an editor too, with the letter that opened it', async () => {
+  const written = jest.fn();
+  document.execCommand = written;
+  const editor = document.createElement('div');
+  editor.tabIndex = 0;
+  Object.defineProperty(editor, 'isContentEditable', { value: true });
+  document.body.append(editor);
+  keepTyped('R');
+  await userEvent.keyboard('ing');
+  editor.focus();
+  await Promise.resolve();
+  expect(written.mock.calls).toEqual([['insertText', false, 'Ring']]);
+  editor.remove();
+});
+
+it('goes on after it, also in a box that puts what is typed in another form', async () => {
+  const Amount = () => {
+    const [text, setText] = useState('');
+
+    return (
+      <input
+        autoFocus
+        value={text}
+        onChange={({ target }) =>
+          setText(
+            target.value
+              .replace(/\s/g, '')
+              .replace(/\B(?=(\d{3})+$)/g, ' '),
+          )
+        }
+      />
+    );
+  };
+  keepTyped();
+  await userEvent.keyboard('12345');
+  render(<Amount />);
+  const box = await screen.findByRole<HTMLInputElement>('textbox');
+  await waitFor(() => expect(box).toHaveValue('12 345'));
+  expect(box.selectionStart).toBe(6);
+});

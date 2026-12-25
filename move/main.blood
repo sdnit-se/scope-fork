@@ -93,6 +93,12 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
         let r = ready(everything()?, words, word)?
         match verb {
             "lay" => { lay(r, args.contains("once"))?; 0 },
+            "compare" if args.contains("--after") => {
+                let c = held_after(r)?
+                print(c.said.filter { line => c.differs > 0 && !line.contains(" 0 differ") })
+                print([if c.differs == 0 { "All that changed hands holds the same, but for what has been written here since." } else { "${c.differs} differences." }])
+                if c.differs == 0 { 0 } else { 1 }
+            },
             "compare" => {
                 let (new, c) = looked_over(r, args)?
                 // Were `lay` at work, this would be what was written there in the last moment.
@@ -166,15 +172,15 @@ priv fn told_of(what: str, passed: Passed, ms: u64) needs { std.Log } {
 }
 
 /// Lays what is new and compares, in the same moment of the old program. It also says how much was new.
-priv fn looked_over(plan: Ready, areas: Vec<str>) -> (u64, Compared) needs { Old, New, Crypto } fails { Trouble } {
+priv fn looked_over(plan: Ready, areas: Vec<str>, eyes: Eyes = .Fresh) -> (u64, Compared) needs { Old, New, Crypto } fails { Trouble } {
     let places = old_places()
     for place in places { look_at(place, "READ ONLY")? }
     New.say("BEGIN; $OURS")?
     let went = try {
         let r = plan.again()?
         let live = areas_handed()?
-        let new = gone_through(r, live, [], EVERYTHING)?
-        (new.laid + new.erased + new.lines + new.bettered, compared(r, live, areas)?)
+        let new = gone_through(r, live, [], EVERYTHING, eyes is .First)?
+        (new.laid + new.erased + new.lines + new.bettered, compared(r, live, areas, eyes)?)
     }
     New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
     for place in places { Old.say(place, "ROLLBACK")? }
@@ -188,7 +194,7 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let verb = (args.get(0) ?? "").clone()
         if !(verb is "lay" | "compare" | "hand" | "back") {
-            std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ...")])
+            std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move compare --after, move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ...")])
             return 2
         }
         work(verb, args.slice(1, args.len())) catch { Trouble { why, .. } => {

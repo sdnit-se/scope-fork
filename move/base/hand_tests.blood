@@ -55,6 +55,65 @@ test "what two who become one, and one who is erased, leave on a list that has b
     }
 }
 
+/// Something behind everybody's back in the copies here, as a fault in this program could do it.
+priv fn behind_backs(kind: str, text: str) needs { New } fails { Trouble } { New.say("ALTER TABLE $kind DISABLE TRIGGER USER; $text; ALTER TABLE $kind ENABLE TRIGGER USER") catch { e => fail loud(e) } }
+
+test "what goes wrong between the comparison and the moment when nobody can write is found then, on whichever side" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(101), 'A'), (n(102), 'B'), (n(103), 'C'); INSERT INTO note (id, title, "bodyV2Markdown") VALUES (n(1), 'N', 'N'); INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId") VALUES (n(201), n(1), n(101));
+                INSERT INTO "timelineActivity" (id, "happensAt", "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), '2026-12-01+00', n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"a","after":"A"}}}')
+                """)?
+            let all: Vec<str> = ["shape", "colleagues", "customers", "recruitment", "audience", "activity", "signin", "kleer", "mail"]
+            let r = whole_plan()?
+            for (kind, wrong, right, says) in [
+                ("company", "UPDATE company SET city = 'Lund' WHERE id = n(101)", "UPDATE company SET city = NULL WHERE id = n(101)", "  ${n(101)}: city"),
+                ("about", "UPDATE about SET target = n(102) WHERE id = n(201)", "UPDATE about SET target = n(101) WHERE id = n(201)", "  ${n(201)}: target"),
+                ("change", "UPDATE change SET was = '{\"name\":\"b\"}' WHERE call = n(301)", "UPDATE change SET was = '{\"name\":\"a\"}' WHERE call = n(301)", "history: 1 lines there, 1 differ"),
+                ("word", "UPDATE word SET words = 'nothing' WHERE record = n(102)", "UPDATE word SET words = words('B') WHERE record = n(102)", "  1 are not found by the words that stand in them"),
+                // This program takes it for laid, and it is not.
+                ("company", "UPDATE company SET name = 'c' WHERE id = n(103)", "UPDATE company SET name = 'C' WHERE id = n(103)", "  ${n(103)}: name"),
+            ] {
+                let first = looked_over(r, all, .First)?.1
+                assert first.differs == 0
+                behind_backs(kind, wrong)?
+                let (done, said) = closed_and_handed(r, all, 0, 0)?
+                std.test.assert_msg(!done && said.contains(says) && said[said.len() - 1] == "Nothing has changed hands: 1 differences.", std.text.join(said, "\n"))
+                assert here("SELECT count(*) AS n FROM move.handed")? == "0" && refused_there("UPDATE company SET \"addressAddressCity\" = NULL") == "done"
+                behind_backs(kind, right)?
+            }
+            // And whatever people write there in between comes along, also what shows only in another table.
+            assert looked_over(r, all, .First)?.1.differs == 0
+            there("""
+                UPDATE company SET name = 'A at last' WHERE id = n(101); DELETE FROM company WHERE id = n(103); INSERT INTO company (id, name) VALUES (n(104), 'D'); INSERT INTO task (id, title, status) VALUES (n(2), 'T', 'DONE');
+                INSERT INTO "timelineActivity" (id, "happensAt", "targetTaskId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), '2026-12-02+00', n(2), '{"action":"updated"}', '{"diff":{"status":{"before":"TODO","after":"DONE"}}}')
+                """)?
+            let (done, said) = closed_and_handed(r, all, 0, 0)?
+            std.test.assert_msg(done, std.text.join(said, "\n"))
+            assert here("SELECT name FROM company ORDER BY id")? == "A at last\nB\nD" && here("SELECT finished_at::date AS on FROM task")? == "2026-12-02"
+        }
+    }
+}
+
+test "what has changed hands is compared once more while people work, and what they write is theirs" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'), (n(102), 'B'), (n(103), 'C'); INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'P')")?
+            let all: Vec<str> = ["shape", "colleagues", "customers", "recruitment", "audience", "activity", "signin", "kleer", "mail"]
+            assert handing(all)? == "done"
+            done_here("UPDATE company SET name = 'A here' WHERE id = n(101); INSERT INTO company (id, name) VALUES (n(104), 'New'); DELETE FROM record WHERE id = n(102); UPDATE field SET words = 'Town' WHERE kind = 'company' AND name = 'city'")?
+            assert held_after(whole_plan()?)?.differs == 0
+            // As if it had not come along.
+            there("ALTER TABLE company DISABLE TRIGGER closed; UPDATE company SET \"addressAddressCity\" = 'Lund' WHERE id = n(103); ALTER TABLE company ENABLE TRIGGER closed")?
+            let c = held_after(whole_plan()?)?
+            std.test.assert_msg(c.differs == 1 && c.said.contains("  ${n(103)}: city"), std.text.join(c.said, "\n"))
+        }
+    }
+}
+
 test "nothing changes hands while something differs, does not fit or is half of a kind" {
     provide { Trying } {
         let (old, new) = trial()?

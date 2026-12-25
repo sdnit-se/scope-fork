@@ -11,6 +11,21 @@ pub struct Compared {
     pub said: Vec<str>,
 }
 
+/// How a comparison looks. The one before a hand-over takes minutes while everybody works, and the one after nobody can write any more has to be
+/// short and miss nothing.
+@derive(Copy, Eq)
+pub enum Eyes {
+    /// It looks at everything.
+    Fresh,
+    /// The same, and it writes down in `held` which rows and lines held, by the mark of what stands there and by which version of the row it was
+    /// that stood here.
+    First,
+    /// Everything that was not held then as it stands now, on either side. How it stands there `gone_through` has written down in this moment.
+    Last,
+    /// Everything once more, when it has changed hands and people work here. What they have written since is theirs.
+    After,
+}
+
 @derive(std.Json)
 priv struct Off { id: str, fields: Vec<str> }
 
@@ -19,34 +34,34 @@ priv struct Many { why: str, many: u64 }
 
 /// Compares what the areas named lay, or all that still belong to the old program when none is. What nobody speaks for counts whoever is
 /// named, and what waits for an area when that is one of them. Both sides stand in a transaction of their own.
-priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { Old, New, Crypto } fails { Trouble } {
+priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>, eyes: Eyes = .Fresh) -> Compared needs { Old, New, Crypto } fails { Trouble } {
     let c = Compared { differs: 0, aside: 0, waits: 0, figures: 0, said: [] }
     let areas = if named.is_empty() { [area.clone() for area in r.plan.areas if !live.contains(area)] } else { named.clone() }
     let (tables, some): (Vec<str>, Vec<str>) = ([], with_something(r)?)
-    New.say("TRUNCATE came")?
+    New.say(if eyes is .First { "TRUNCATE came, held" } else { "TRUNCATE came; ANALYZE stands" })?
     for i in 0..r.plan.sources.len() {
         let s: view Source = r.plan.sources[i]
         if s.live(live) { continue }
         let whole = areas.contains(s.area)
-        if whole { records_compared(r, i, some.contains(s.name), mut c)? }
+        if whole { records_compared(r, i, some.contains(s.name), eyes, mut c)? }
         if !tables.contains(s.table) {
             tables.push(s.table.clone())
             columns_spoken_for(r, s.table, s.more.place, whole, areas, mut c)?
         }
     }
     for one in r.plan.betters {
-        if live.contains(one.area) || !areas.contains(one.area) { continue }
+        if live.contains(one.area) || !areas.contains(one.area) || eyes is .After { continue }
         let off = counted(New.ask(bettered(one, true), [better(one)?.rows.clone()])?)?
         if off > 0 { c.differs += off; c.said.push("$off of the kind ${one.kind} are not as people have made them") }
     }
     for one in r.plan.unsettled {
-        if live.contains(one.area) || !areas.contains(one.area) { continue }
+        if live.contains(one.area) || !areas.contains(one.area) || eyes is .After { continue }
         let found: Vec<str> = read(New.ask(one.here, [Old.ask(one.place, one.there, [])?])?)?
         c.aside += found.len()
         for what in found { c.said.push("$what: ${one.why}") }
     }
     if areas.contains("files") {
-        let off = moving.files.bytes_differ()?
+        let off = moving.files.bytes_differ(eyes)?
         c.differs += off.len()
         for one in off { c.said.push(one.clone()) }
     }
@@ -55,26 +70,49 @@ priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { 
         c.differs += off.len()
         for one in off { c.said.push(one.clone()) }
     }
-    lines_compared(r, live, areas, mut c)?
+    lines_compared(r, live, areas, eyes, mut c)?
     for place in [Place.Records, Place.Marketing, Place.Pages] {
         if Old.has(place) { tables_spoken_for(r, place, areas, mut c)? } else if r.plan.stays.any({ one => one.place == place && areas.contains(one.piece) }) {
             c.differs += 1
             c.said.push("Nobody has looked at the old database that ${place.address()} leads to, since it was not given")
         }
     }
+    if eyes is .First { New.say("ANALYZE held")? }
     c
 }
 
-priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs { Old, New, Crypto } fails { Trouble } {
+/// What has changed hands, held against the old program once more while people work here. A hand-over compares only what has changed when nobody can
+/// write any more, and this says that nothing has slipped through there, for as long as going back costs nobody anything.
+priv fn held_after(plan: Ready) -> Compared needs { Old, New, Crypto } fails { Trouble } {
+    let places = old_places()
+    for place in places { look_at(place, "READ ONLY")? }
+    New.say("BEGIN; $OURS")?
+    let went = try {
+        let areas = areas_handed()?
+        if areas.is_empty() { fail trouble("Nothing has been handed over.") }
+        compared(plan.again()?, [], areas, .After)?
+    }
+    New.say("ROLLBACK")?
+    for place in places { Old.say(place, "ROLLBACK")? }
+    went?
+}
+
+/// The rows or lines of a source that were not held as they stand now, given what `n` is here.
+priv fn not_held(name: str, here: str) -> str {
+    "SELECT coalesce(json_agg(DISTINCT x.id ORDER BY x.id), '[]') FROM stands x LEFT JOIN held h ON h.source = x.source AND h.id = x.id LEFT JOIN $here WHERE x.source = ${literal(name)} AND (h.mark IS DISTINCT FROM x.mark OR h.version IS DISTINCT FROM n.xmin::text)"
+}
+
+priv fn records_compared(r: Ready, at: u64, filled: bool, eyes: Eyes, mut c: Compared) needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     let (name, table) = (literal(s.name), quoted(s.kind))
-    let ids: Vec<str> = if !filled { [] } else { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])?)? }
+    let ids: Vec<str> = if !filled { [] } else { read(if eyes is .Last { New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM stands WHERE source = $name", [])? } else { Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])? })? }
+    let new: Vec<str> = if eyes is .Last { read(New.ask(not_held(s.name, "$table n ON n.id = x.id"), [])?)? } else { ids.clone() }
     let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none()]
     let off: Vec<Off> = []
     let figures: Map<str, Vec<Figured>> = Map.new()
     // What was set aside whole is not here, and maybe nobody can read it there either.
     let whole: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM move.misfit WHERE source = $name AND field = ''", [])?)?
-    let (held, from): (Vec<str>, u64) = (if whole.is_empty() { ids.clone() } else { ids.filter { id => !whole.contains(id) } }, 0)
+    let (held, from): (Vec<str>, u64) = (if whole.is_empty() { new.clone() } else { new.filter { id => !whole.contains(id) } }, 0)
     while from < held.len() {
         let some = held.slice(from, std.num.min(from + 500, held.len()))
         from += some.len()
@@ -82,14 +120,23 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         let found: Vec<Off> = read(New.ask("""
             WITH made AS (SELECT coalesce(array_agg(attname::text), '{}') AS names FROM pg_attribute WHERE attrelid = ${literal(table)}::regclass AND attgenerated <> ''),
               -- Most are the same whole but for what is worked out here, and only the others are held against each other field by field.
-              x AS MATERIALIZED (SELECT * FROM (SELECT c.id, to_jsonb(n) - made.names AS there, (SELECT to_jsonb(t) - made.names FROM $table t WHERE t.id = c.id) AS here
-                FROM made, came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '') OFFSET 0) y WHERE there IS DISTINCT FROM here)
-            SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM (SELECT x.id, CASE WHEN bool_or(x.here IS NULL) THEN '["it is not here"]'::json ELSE json_agg(f) END AS fields FROM x CROSS JOIN unnest(${listed(fields)}) f
-              WHERE x.there -> f IS DISTINCT FROM x.here -> f AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = x.id AND m.field = f) GROUP BY x.id) y
+              pair AS MATERIALIZED (SELECT c.id, c.mark, to_jsonb(n) - made.names AS there, h.here, h.version
+                FROM made CROSS JOIN came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n LEFT JOIN LATERAL (SELECT to_jsonb(t) - made.names AS here, t.xmin::text AS version FROM $table t WHERE t.id = c.id OFFSET 0) h ON true
+                WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '')),
+              x AS MATERIALIZED (SELECT * FROM pair WHERE there IS DISTINCT FROM here),
+              off AS MATERIALIZED (SELECT x.id, CASE WHEN bool_or(x.here IS NULL) THEN '["it is not here"]'::json ELSE json_agg(f) END AS fields FROM x CROSS JOIN unnest(${listed(fields)}) f
+                WHERE x.there -> f IS DISTINCT FROM x.here -> f AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = x.id AND m.field = f) GROUP BY x.id)${if eyes is .First { """
+            ,
+              -- In the same moment, and nothing of which a part was set aside.
+              kept AS (INSERT INTO held SELECT $name, b.id, b.mark, b.version FROM pair b WHERE NOT EXISTS (SELECT FROM off WHERE off.id = b.id) AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = b.id))
+            """ } else { "" }}
+            SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM off
             """, [])?)?
         off.append_move(move found)
         New.say("TRUNCATE came")?
-        off.append_move(sealed_compared(r, s, some)?)
+        let sealed = sealed_compared(r, s, some)?
+        if eyes is .First && !sealed.is_empty() { New.say("DELETE FROM held WHERE source = $name AND id = ANY ('${as_list([one.id.clone() for one in sealed])}')")? }
+        off.append_move(move sealed)
         for one in figures_compared(r, at, some)? { figures.push_entry(one.name.clone(), one.clone()) }
     }
     // Nobody else makes records of a copied kind.
@@ -101,6 +148,14 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     if staying(r, s.kind) {
         let ours: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT h.record), '[]') FROM change h JOIN move.written w ON h.n > w.since AND h.n <= w.until AND h.kind = ANY (w.kinds) WHERE h.kind = ${literal(s.kind)}", [])?)?
         off = off.filter { one => !ours.contains(one.id) }
+    }
+    // Whoever has written in one here since has another version of the row than the hand-over left.
+    if eyes is .After && !off.is_empty() {
+        let theirs: Vec<str> = read(New.ask("""
+            SELECT coalesce(json_agg(x), '[]') FROM unnest($$1::uuid[]) x WHERE EXISTS (SELECT FROM $table t WHERE t.id = x AND age(t.xmin) < (SELECT max(age(h.xid::xid)) FROM move.handed h))
+              OR EXISTS (SELECT FROM change h WHERE h.record = x AND h.now ? 'erased' AND h.n > (SELECT min(line) FROM move.handed))
+            """, [as_list([one.id.clone() for one in off])])?)?
+        off = off.filter { one => !theirs.contains(one.id) }
     }
     let words = counted(New.ask("SELECT count(*) FROM $table t JOIN field f ON f.kind = ${literal(s.kind)} AND f.searched AND f.formula IS NULL LEFT JOIN word w ON w.record = t.id AND w.field = f.name WHERE coalesce(w.words, '') <> coalesce(words(to_jsonb(t) ->> f.name), '')", [])?)?
     let (aside, kept) = (counted(New.ask("SELECT count(*) FROM move.misfit WHERE source = $name", [])?)?, counted(New.ask("SELECT count(*) FROM move.laid l JOIN $table t USING (id) WHERE l.source = $name AND l.kept", [])?)?)
@@ -115,7 +170,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         let whys: Vec<Many> = read(New.ask("SELECT json_agg(x) FROM (SELECT concat_ws(' ', nullif(field, '') || ':', why) AS why, count(*) AS many FROM move.misfit WHERE source = $name GROUP BY 1 ORDER BY 2 DESC LIMIT 20) x", [])?)?
         for one in whys { c.said.push("  set aside, ${one.many}: ${one.why}") }
     }
-    if !filled { return }
+    if !filled || eyes is .After { return }
     for one in s.odd {
         let many = counted(Old.ask(s.more.place, "SELECT count(*) FROM ${from_there(s)} WHERE (${s.more.only}) AND (${one.0})", [])?)?
         if many > 0 { c.aside += many; c.said.push("  $many are laid, but look at them: ${one.1}") }
@@ -271,10 +326,13 @@ priv fn tables_spoken_for(r: Ready, place: Place, areas: Vec<str>, mut c: Compar
     }
 }
 
+priv const SAME: str = "(h.at, h.by, h.via, h.kind, h.record, h.was, h.now) IS NOT DISTINCT FROM (l.at, l.by, l.via, l.kind, l.record, l.was, l.now)"
+
 /// Every line of the old history is here, and here is no other about a copy. Those of a record that is kept here stay as they were told.
-priv fn lines_compared(r: Ready, live: Vec<str>, areas: Vec<str>, mut c: Compared) needs { Old, New } fails { Trouble } {
+priv fn lines_compared(r: Ready, live: Vec<str>, areas: Vec<str>, eyes: Eyes, mut c: Compared) needs { Old, New } fails { Trouble } {
     if r.tells().is_empty() { return }
-    let ids: Vec<str> = read(Old.ask(.Records, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${lines_marked(r, "")}) x", [])?)?
+    let ids: Vec<str> = read(if eyes is .Last { New.ask(not_held("history", "change n ON n.call = x.id"), [])? } else { Old.ask(.Records, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${lines_marked(r, "")}) x", [])? })?
+    let many = if eyes is .Last { counted(New.ask("SELECT count(*) FROM stands WHERE source = 'history'", [])?)? } else { ids.len() }
     // Nobody can read these on the old side either.
     let unread: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM move.misfit WHERE source = 'history'", [])?)?
     if !unread.is_empty() { ids = ids.filter { id => !unread.contains(id) } }
@@ -283,15 +341,17 @@ priv fn lines_compared(r: Ready, live: Vec<str>, areas: Vec<str>, mut c: Compare
         let some = ids.slice(from, std.num.min(from + LINES, ids.len()))
         from += some.len()
         come(Old.ask(.Records, "SELECT coalesce(json_agg(json_build_object('id', id, 'mark', mark, 'at', at, 'row', row)), '[]') FROM (${lines_whole(r)}) x", [as_list(some)])?)?
-        off += counted(New.ask("WITH $LINE SELECT count(*) FROM line l WHERE $WORTH AND NOT EXISTS (SELECT FROM change h WHERE h.call = l.id AND (h.record IN $KEPT OR (h.at, h.by, h.via, h.kind, h.record, h.was, h.now) IS NOT DISTINCT FROM (l.at, l.by, l.via, l.kind, l.record, l.was, l.now)))", [])?)?
+        // One that stays as it was told, or that is not told for what became of its record, is looked at both times.
+        if eyes is .First { New.say("WITH $LINE INSERT INTO held SELECT 'history', l.id, c.mark, h.xmin::text FROM line l JOIN came c USING (id) LEFT JOIN change h ON h.call = l.id WHERE $SAME AND h.record NOT IN $KEPT OR h.call IS NULL AND l.was = '{}' AND l.now = '{}' ON CONFLICT DO NOTHING")? }
+        off += counted(New.ask("WITH $LINE SELECT count(*) FROM line l WHERE $WORTH AND NOT EXISTS (SELECT FROM change h WHERE h.call = l.id AND (h.record IN $KEPT OR $SAME))", [])?)?
         New.say("TRUNCATE came")?
     }
     let copies = [s.kind.clone() for s in r.plan.sources if !s.live(live) && !s.more.beside && !s.more.adds]
-    let strange = counted(New.ask("SELECT count(*) FROM change c WHERE c.kind = ANY (${listed(copies)}) AND coalesce(c.rule, '') NOT IN ('release', 'move') AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = 'history' AND l.id = c.call) AND NOT EXISTS (SELECT FROM move.written w WHERE c.n > w.since AND c.n <= w.until AND c.kind = ANY (w.kinds))", [])?)?
+    let strange = counted(New.ask("SELECT count(*) FROM change c WHERE c.kind = ANY (${listed(copies)}) AND coalesce(c.rule, '') NOT IN ('release', 'move') AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = 'history' AND l.id = c.call) AND NOT EXISTS (SELECT FROM move.written w WHERE c.n > w.since AND c.n <= w.until AND c.kind = ANY (w.kinds))${if eyes is .After { " AND c.n <= (SELECT min(line) FROM move.handed)" } else { "" }}", [])?)?
     let aside = unread.len()
     c.differs += off + strange
     c.aside += aside
-    c.said.push("history: ${ids.len() + unread.len()} lines there, $off differ${if aside > 0 { ", $aside set aside" } else { "" }}")
+    c.said.push("history: $many lines there, $off differ${if aside > 0 { ", $aside set aside" } else { "" }}")
     if strange > 0 { c.said.push("  $strange lines about a copy that did not come from there") }
     let tables: Vec<str> = []
     for one in r.tells() {

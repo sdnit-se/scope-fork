@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useContext, useState } from 'react';
+import { lazy, Suspense, useContext, useLayoutEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
@@ -14,6 +14,7 @@ import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/i
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
+import { keepTyped } from '@/records/keepTyped';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
@@ -21,7 +22,7 @@ import { PartsInput } from '@/records/PartsInput';
 import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
-import { isAbout, lookOf, type Row } from '@/records/values';
+import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -189,6 +190,7 @@ const Number = ({ field, row, typed }: InputProps) => {
             onTyping();
           }}
           copyButton={!isShare}
+          aria-invalid={sorry !== undefined || undefined}
           {...leaving}
         />
         {isShare && (
@@ -462,11 +464,8 @@ const Secret = ({ field }: InputProps) => (
   </FieldInputContainer>
 );
 
-/**
- * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
- * leaves it, and what it gives that is `Values`: the fields to save.
- */
-export const Input = (props: InputProps) => {
+/** What each sort of field is edited in. */
+const InputOf = (props: InputProps) => {
   const { field } = props;
 
   if (wayOf(field) !== undefined) return <Several {...props} />;
@@ -504,16 +503,30 @@ export const Input = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return (
-        <Suspense>
-          <ProseInput {...props} />
-        </Suspense>
-      );
+      return <ProseInput {...props} />;
     case 'data':
-      return (
-        <Suspense>
-          <DataInput {...props} />
-        </Suspense>
-      );
+      return <DataInput {...props} />;
   }
+};
+
+/**
+ * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
+ * leaves it, and what it gives that is `Values`: the fields to save.
+ */
+export const Input = (props: InputProps) => {
+  const { kind, field, typed } = props;
+  const [begun] = useState(isWrittenApart(kind, field) ? typed : undefined);
+  const isTyped =
+    !['flag', 'data'].includes(field.type) && wayOf(field) === undefined;
+  // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
+  useLayoutEffect(
+    () => (isTyped ? keepTyped(begun) : undefined),
+    [isTyped, begun],
+  );
+
+  return (
+    <Suspense>
+      <InputOf {...props} />
+    </Suspense>
+  );
 };

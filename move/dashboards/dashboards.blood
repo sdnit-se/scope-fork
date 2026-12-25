@@ -3,6 +3,7 @@
 namespace moving.dashboards
 
 pub fn area(mut p: moving.Plan) {
+    p.opens("fields_named", "SELECT json_agg(f) FROM ($NAMED_THERE) f", .Open)
     // Tabs, blocks and fields stand in other tables, so every look goes through all of it.
     p.lays("dashboard", "dashboard", always: true)
     p.same("name", "title")
@@ -33,9 +34,14 @@ priv fn layout() -> str {
         .replace("{figure}", named("c ->> 'aggregateFieldMetadataId'", "''")).replace("{where}", asked("c -> 'filter'")).replace("{share}", named("c #>> '{ratioAggregateConfig,fieldMetadataId}'", "''"))
 }
 
-/// Every old field under its new name, as `f`. One that became several stands here once for each, first the one that holds the same.
-pub const NAMES: str = """
-    f AS MATERIALIZED (
+/// Every old field under its new name, as `f`, and the same by their ids in `known`, since hundreds of charts and tests ask for one each.
+/// Working that out takes long, so `opens` does it once and not for each question.
+priv const NAMES: str = "f AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(nullif({fields_named}, '')::jsonb) x ($SHAPE)), known AS MATERIALIZED (SELECT jsonb_object_agg(id, its) AS by_id FROM (SELECT x ->> 'id' AS id, jsonb_agg(x) AS its FROM jsonb_array_elements(nullif({fields_named}, '')::jsonb) x GROUP BY 1) y)"
+priv const SHAPE: str = "id text, object uuid, kind text, field text, name text, type text, reads jsonb, renamed jsonb, leads uuid, same boolean, nr bigint"
+/// Those of one id, as `f`.
+priv fn known(id: str) -> str { "jsonb_to_recordset((SELECT by_id FROM known) -> ($id)) f ($SHAPE)" }
+/// One that became several stands here once for each, first the one that holds the same.
+priv const NAMED_THERE: str = """
       SELECT f.id::text AS id, o.id AS object, x ->> 'kind' AS kind, x ->> 'field' AS field, f.name, f.type::text AS type, x -> 'reads' AS reads, x -> 'renamed' AS renamed, f."relationTargetObjectMetadataId" AS leads,
         x -> 'reads' IN (jsonb_build_array(f.name), jsonb_build_array(f.name || 'Id')) AS same, nr
       FROM jsonb_array_elements({fields}::jsonb) WITH ORDINALITY e (x, nr) JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_')
@@ -44,7 +50,7 @@ pub const NAMES: str = """
       FROM (SELECT DISTINCT x ->> 'kind' AS kind, ltrim(x ->> 'table', '_') AS table FROM jsonb_array_elements({fields}::jsonb) x) k JOIN core."objectMetadata" o ON o."nameSingular" = k.table JOIN core."fieldMetadata" f ON f."objectMetadataId" = o.id
         JOIN (VALUES ('id', 'id'), ('createdAt', 'made_at'), ('createdBy', 'made_by'), ('updatedAt', 'changed_at'), ('updatedBy', 'changed_by'), ('deletedAt', 'trashed_at')) c (name, field) ON c.name = f.name
       -- The stage that the old program came with stays behind. People have only seen the other one, so that is what they meant.
-      UNION ALL SELECT f.id::text, o.id, 'deal', 'stage', f.name, 'TEXT', '[]', '{}', NULL, true, 0 FROM core."objectMetadata" o JOIN core."fieldMetadata" f ON f."objectMetadataId" = o.id AND f.name = 'stage' WHERE o."nameSingular" = 'opportunity')
+      UNION ALL SELECT f.id::text, o.id, 'deal', 'stage', f.name, 'TEXT', '[]', '{}', NULL, true, 0 FROM core."objectMetadata" o JOIN core."fieldMetadata" f ON f."objectMetadataId" = o.id AND f.name = 'stage' WHERE o."nameSingular" = 'opportunity'
     """
 
 /// The new name of a field by its id, given a `part` of it, such as the city of an address, which is a field of its own here. Through a link
@@ -54,7 +60,7 @@ priv const NAMED: str = """
     coalesce((SELECT CASE WHEN f.type = 'ACTOR' AND {part} = 'source' THEN replace(f.field, '_by', '_via') WHEN f.type = 'FULL_NAME' AND {part} = '' THEN 'name'
         WHEN f.type = 'RELATION' AND {part} !~ '^(name.*)?$$' THEN f.field || '.' || coalesce((SELECT g.field FROM f g WHERE g.object = f.leads AND g.name = split_part({part}, '.', 1)
           ORDER BY g.reads ? (g.name || upper(left(split_part({part}, '.', 2), 1)) || substr(split_part({part}, '.', 2), 2)) DESC, g.same DESC, g.nr LIMIT 1), 'nothing') ELSE f.field END
-      FROM f WHERE f.id = {id} ORDER BY f.reads ? (f.name || upper(left({part}, 1)) || substr({part}, 2)) DESC, f.same DESC, f.nr LIMIT 1), 'nothing')
+      FROM ${known("{id}")} ORDER BY f.reads ? (f.name || upper(left({part}, 1)) || substr({part}, 2)) DESC, f.same DESC, f.nr LIMIT 1), 'nothing')
     """
 
 /// A filter of the old program as the test that `find` takes. A group may hold others, but those hold tests alone. Needs `NAMES`.
@@ -94,7 +100,7 @@ priv const TEST: str = """
       FROM (SELECT *, CASE span[3] WHEN 'DAY' THEN 'today' ELSE lower(span[3]) END AS start, CASE span[3] WHEN 'HOUR' THEN 'h' WHEN 'DAY' THEN 'd' WHEN 'WEEK' THEN 'w' WHEN 'YEAR' THEN 'y' ELSE 'm' END AS unit, CASE span[3] WHEN 'QUARTER' THEN 3 ELSE 1 END AS size,
           coalesce(nullif(span[2], ''), '1')::int AS times, jsonb_build_object('field', field, 'is', 'asked in the old Scope: ' || (r - 'id' - 'recordFilterGroupId')::text) AS unsaid,
           (SELECT coalesce(jsonb_agg(CASE WHEN type = 'RELATION' THEN one ELSE coalesce(renamed ->> one, lower(one)) END), '[]') FROM jsonb_array_elements_text(CASE jsonb_typeof(given) WHEN 'array' THEN given WHEN 'object' THEN CASE WHEN given ->> 'isCurrentWorkspaceMemberSelected' = 'true' THEN '["me"]' ELSE '[]' END::jsonb || coalesce(given -> 'selectedRecordIds', '[]') END) one) AS many
-        FROM (SELECT {named} AS field, r ->> 'operand' AS op, r ->> 'value' AS value, (SELECT type FROM f WHERE f.id = r ->> 'fieldMetadataId' LIMIT 1) AS type, (SELECT renamed FROM f WHERE f.id = r ->> 'fieldMetadataId' ORDER BY same DESC, nr LIMIT 1) AS renamed,
+        FROM (SELECT {named} AS field, r ->> 'operand' AS op, r ->> 'value' AS value, (SELECT type FROM ${known("r ->> 'fieldMetadataId'")} LIMIT 1) AS type, (SELECT renamed FROM ${known("r ->> 'fieldMetadataId'")} ORDER BY same DESC, nr LIMIT 1) AS renamed,
           regexp_match(r ->> 'value', '^(THIS|PAST|NEXT)_([0-9]*)_?(HOUR|DAY|WEEK|MONTH|QUARTER|YEAR)') AS span, CASE WHEN r ->> 'value' ~ '^[[{]' THEN (r ->> 'value')::jsonb END AS given) x) y)
     """
 
@@ -104,7 +110,7 @@ priv const GROUP: str = """
         'order', CASE x ->> 'order' WHEN 'MANUAL' THEN (SELECT jsonb_agg(CASE WHEN type LIKE '%SELECT' THEN coalesce(renamed ->> one, lower(one)) ELSE one END) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(x -> 'mine') = 'array' THEN x -> 'mine' END) one)
           WHEN 'VALUE_ASC' THEN '"value"' WHEN 'VALUE_DESC' THEN '"-value"' WHEN 'FIELD_POSITION_ASC' THEN '"key"' WHEN 'FIELD_POSITION_DESC' THEN '"-key"'
           WHEN 'FIELD_ASC' THEN CASE WHEN type LIKE '%SELECT' THEN '"name"' ELSE '"key"' END::jsonb WHEN 'FIELD_DESC' THEN CASE WHEN type LIKE '%SELECT' THEN '"-name"' ELSE '"-key"' END::jsonb END)
-      FROM (SELECT x, {named} AS field, (SELECT type FROM f WHERE f.id = x ->> 'field' LIMIT 1) AS type, (SELECT renamed FROM f WHERE f.id = x ->> 'field' ORDER BY same DESC, nr LIMIT 1) AS renamed FROM (SELECT {x} AS x) one WHERE x ->> 'field' IS NOT NULL) y)
+      FROM (SELECT x, {named} AS field, (SELECT type FROM ${known("x ->> 'field'")} LIMIT 1) AS type, (SELECT renamed FROM ${known("x ->> 'field'")} ORDER BY same DESC, nr LIMIT 1) AS renamed FROM (SELECT {x} AS x) one WHERE x ->> 'field' IS NOT NULL) y)
     """
 
 /// The whole of it. `said` is what a chart is divided into, by the same names for every kind of chart.
@@ -120,7 +126,7 @@ priv const LAYOUT: str = """
                 'sum', CASE WHEN how = 'SUM' THEN jsonb_build_array(figure) END, 'figures', CASE WHEN works IS NOT NULL THEN jsonb_build_array(jsonb_build_object('works', works, 'field', figure)) END),
               'share', CASE WHEN how = 'PERCENTAGE_EMPTY' THEN empty WHEN how = 'PERCENTAGE_NOT_EMPTY' THEN empty || '{"empty": false}'
                 WHEN c #>> '{ratioAggregateConfig,optionValue}' IS NOT NULL THEN jsonb_build_object('field', {share}, 'is', CASE WHEN c #>> '{ratioAggregateConfig,optionValue}' IN ('true', 'false') THEN (c #>> '{ratioAggregateConfig,optionValue}')::jsonb
-                  ELSE to_jsonb(coalesce((SELECT renamed ->> (c #>> '{ratioAggregateConfig,optionValue}') FROM f WHERE id = c #>> '{ratioAggregateConfig,fieldMetadataId}' ORDER BY same DESC, nr LIMIT 1), lower(c #>> '{ratioAggregateConfig,optionValue}'))) END) END,
+                  ELSE to_jsonb(coalesce((SELECT renamed ->> (c #>> '{ratioAggregateConfig,optionValue}') FROM ${known("c #>> '{ratioAggregateConfig,fieldMetadataId}'")} ORDER BY same DESC, nr LIMIT 1), lower(c #>> '{ratioAggregateConfig,optionValue}'))) END) END,
               'order', by -> 'order', 'then_order', then_ -> 'order', 'color', nullif(c ->> 'color', 'auto'), 'skip_empty', CASE WHEN c -> 'omitNullValues' = 'true' OR c -> 'hideEmptyCategory' = 'true' THEN true END, 'lying', CASE WHEN to_jsonb(c ->> 'layout' = 'HORIZONTAL') = 'true' THEN true END,
               'stacked', CASE WHEN then_ IS NOT NULL THEN CASE WHEN to_jsonb(c ->> 'groupMode' = 'STACKED') = 'true' OR to_jsonb(c ->> 'configurationType' = 'LINE_CHART' AND coalesce(c -> 'isStacked', 'true') = 'true') = 'true' THEN true END END, 'running', CASE WHEN c -> 'isCumulative' = 'true' THEN true END,
               'values', CASE WHEN c -> 'displayDataLabel' = 'true' THEN true END, 'no_legend', CASE WHEN c -> 'displayLegend' = 'false' THEN true END, 'whole', CASE WHEN c ->> 'configurationType' = 'PIE_CHART' AND coalesce(c -> 'showCenterMetric', 'true') <> 'false' THEN true END,

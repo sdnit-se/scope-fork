@@ -1,7 +1,8 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { type MouseEvent, type UIEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
 import { scope, type Where } from 'scope';
@@ -10,15 +11,20 @@ import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
+import { keepTyped } from '@/records/keepTyped';
 import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
-import { useSave, useSorry } from '@/records/useSave';
-import { askedFor, mayEdit, type Row } from '@/records/values';
+import { doneState, useSave, useSorry } from '@/records/useSave';
+import { askedFor, emptied, isEmpty as hasNothing, mayEdit, type Row } from '@/records/values';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
+import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
+import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
+import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useCells } from '@/lists/cells';
@@ -32,12 +38,20 @@ import { Line } from '@/lists/Line';
 import { CHECK, GUTTER, ROW, TRAIL } from '@/lists/styles';
 import { Tip } from '@/lists/Tip';
 import { useTotals } from '@/lists/totals';
+import { useSay } from '@/lists/useSay';
 import { useStill } from '@/lists/useStill';
+import { useTakeBack } from '@/lists/useTakeBack';
+import { useCellText } from '@/lists/useCellText';
 import { useList, usePicks } from '@/lists/useList';
 import { both, columnsOf, type Shown } from '@/lists/view';
+import { word } from '~/areas/word';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 /** So many rows the server gives at once. */
 const MOST = 2000;
+
+/** As long as somebody holds the mouse down when they press something, in milliseconds. */
+const A_PRESS = 1000;
 
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
@@ -104,6 +118,10 @@ export const Table = () => {
   const { place, kind, view, where, order, trashed, words, limit = Infinity } = list;
   const picks = usePicks(place);
   const save = useSave();
+  const say = useSay();
+  const takeBack = useTakeBack(kind.name);
+  const textOf = useCellText();
+  const { copyToClipboard } = useCopyToClipboard();
   const sorryFor = useSorry();
   const { formatNumber } = useNumberFormat();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
@@ -237,6 +255,8 @@ export const Table = () => {
     asked.current = question;
     if (scroller) scroller.scrollTop = 0;
   }, [question, scroller]);
+  // What was done on another list is not taken back from this one.
+  useEffect(() => store.set(doneState, []), [store, name]);
 
   const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
     left.set(name, currentTarget.scrollTop);
@@ -257,6 +277,7 @@ export const Table = () => {
     return line?.querySelector<HTMLElement>(`[data-cell="${column}"]`) ?? undefined;
   };
 
+  const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
   const go = (line: number, column: string | null) => {
     let to = line;
     const step = spot && line < spot.n ? -1 : 1;
@@ -280,12 +301,47 @@ export const Table = () => {
     const element = cellOf(id, column.field.name);
     const row = seen(store, id);
     if (!element || !row || !mayEdit(kind, column.field, row)) return;
-    if (column.field.type === 'flag') void save(kind.name, id, { [column.field.name]: row[column.field.name] !== true });
-    else setEdited({ row, column, element, typed });
+    if (column.field.type !== 'flag') setEdited({ row, column, element, typed });
+    // It is turned by a press, and no letter says which way.
+    else if (typed === undefined) void save(kind.name, id, { [column.field.name]: row[column.field.name] !== true });
   });
+  const empty = async (id: string, column: Shown) => {
+    const { field } = column;
+    const values = emptied(kind, field);
+    // Without its name nobody knows what the row was, so another one is written there in place of none.
+    if (field.name === kind.label || !values) return open(id, column, '');
+    const fieldLabel = word(field.words);
+    if (hasNothing(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
+    const calls = store.get(doneState).at(-1);
+    say(t`${fieldLabel} was emptied`, () => takeBack(calls));
+  };
+
+  /** The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too. */
+  const pressed = useRef<{ id: string; column: Shown; at: number } | undefined>(undefined);
+  const hearPress = useStill((event: PointerEvent) => {
+    const target = event.target as HTMLElement;
+    const [id, name] = [target.closest<HTMLElement>('[data-row]')?.dataset.row, target.closest<HTMLElement>('[data-cell]')?.dataset.cell];
+    const column = columns.find(({ field }) => field.name === name);
+    const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
+    pressed.current = isMeant ? { id, column, at: performance.now() } : undefined;
+  });
+  const isEditing = edited !== undefined;
+  useEffect(() => {
+    if (!isEditing) return;
+    document.addEventListener('pointerdown', hearPress, true);
+    return () => document.removeEventListener('pointerdown', hearPress, true);
+  }, [isEditing, hearPress]);
 
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);
+    const to = pressed.current;
+    pressed.current = undefined;
+    if (!way && to && performance.now() - to.at < A_PRESS) {
+      setSpot({ id: to.id, n: lineOf(to.id, spot?.n ?? 0) ?? 0, column: to.column.field.name });
+      // What is turned by a press asks for one of its own.
+      if (to.column.field.type !== 'flag') open(to.id, to.column);
+      return;
+    }
     if (!way || !spot || spot.column === null) return;
     const at = columns.findIndex(({ field }) => field.name === spot.column);
     const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
@@ -325,17 +381,40 @@ export const Table = () => {
 
   const handleKey = (event: KeyboardEvent) => {
     const { key, shiftKey, altKey } = event;
-    const isCommand = event.ctrlKey || event.metaKey;
+    // With AltGr one writes such as @, though Windows calls it Ctrl and Alt.
+    const isCommand = (event.ctrlKey || event.metaKey) && !event.getModifierState('AltGraph');
     const target = event.target as HTMLElement;
     if (edited || target.closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
     if (event.repeat && !key.startsWith('Arrow')) return;
     const done = () => event.preventDefault();
     const here = spot && lineOf(spot.id, spot.n);
     const column = columns.findIndex(({ field }) => field.name === spot?.column);
+    const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
+    // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
+    const isOpening = isWritten || (key === Key.Enter && !isCommand && !shiftKey);
+    if (here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
+      done();
+      go(here, spot.column);
+      if (!isOpening || !mayEdit(kind, columns[column]?.field, seen(store, spot.id))) return;
+      // What is typed until the row has been drawn again goes into the box that opens then.
+      keepTyped();
+      requestAnimationFrame(() => open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined));
+      return;
+    }
 
     if (isCommand && key.toLowerCase() === 'a') {
       done();
       picks.set({ all: true, ids: [] });
+    } else if (isCommand && key.toLowerCase() === 'z' && !shiftKey) {
+      done();
+      void takeBack();
+    } else if (isCommand && key.toLowerCase() === 'c') {
+      const field = columns[Math.max(column, 0)]?.field;
+      const row = spot && seen(store, spot.id);
+      // What somebody has marked with the mouse is what they mean.
+      if (!row || !field || window.getSelection()?.toString()) return;
+      done();
+      void copyToClipboard(textOf(field, row));
     } else if (key === Key.Escape) {
       if (spot && spot.column !== null) setSpot({ ...spot, column: null });
       else {
@@ -364,16 +443,48 @@ export const Table = () => {
       if (key.toLowerCase() === 'x' && !isCommand && !altKey) pick(spot.id, here, shiftKey);
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
-      if (!columns[column].field.needed) void save(kind.name, spot.id, { [spot.column]: null });
-    } else if (key.length === 1 && !isCommand && !altKey && columns[column]) {
+      void empty(spot.id, columns[column]);
+    } else if (isWritten && columns[column]) {
       done();
-      open(spot.id, columns[column], key);
+      // A space opens the cell as Enter does, and does not take the place of what stands there.
+      open(spot.id, columns[column], key === ' ' ? undefined : key);
     }
   };
+  const isOnCell = spot !== undefined && spot.column !== null;
+  const page = surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex;
+  const onCell = `${place}-cell`;
+  const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
+  const { removeFocusItemFromFocusStackById } = useRemoveFocusItemFromFocusStackById();
+  // On a cell a letter is a letter, and G and P after each other are no way to another page.
+  useLayoutEffect(() => {
+    if (!isOnCell) return;
+    pushFocusItemToFocusStack({ focusId: onCell, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: onCell }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: false } });
+    return () => removeFocusItemFromFocusStackById({ focusId: onCell });
+  }, [isOnCell, spot?.id, spot?.column, onCell, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+  const hearOutside = useStill((event: globalThis.MouseEvent | ClipboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (!spot || edited || store.get(currentFocusIdSelector.atom) !== (isOnCell ? onCell : page)) return;
+    if (event.type === 'paste') {
+      const text = (event as ClipboardEvent).clipboardData?.getData('text/plain').trim();
+      const column = columns.find(({ field }) => field.name === spot.column);
+      if (!text || !column || target.closest('input, textarea, [contenteditable]')) return;
+      // The box that opens has the keyboard at once, and would be given it a second time.
+      event.preventDefault();
+      open(spot.id, column, text);
+    } else if (!scroller?.contains(target)) setSpot(undefined);
+  });
+  useEffect(() => {
+    document.addEventListener('mousedown', hearOutside);
+    document.addEventListener('paste', hearOutside);
+    return () => {
+      document.removeEventListener('mousedown', hearOutside);
+      document.removeEventListener('paste', hearOutside);
+    };
+  }, [hearOutside]);
   useHotkeysOnFocusedElement({
     keys: ['*'],
     callback: handleKey,
-    focusId: surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex,
+    focusId: isOnCell ? onCell : page,
     dependencies: [handleKey],
     options: { enableOnFormTags: false, enableOnContentEditable: false, preventDefault: false },
   });

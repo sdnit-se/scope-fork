@@ -18,6 +18,7 @@
   import { designFrom, fresh, lookOf, withHeader } from './document.ts';
   import { Editor } from './editor.svelte.ts';
   import Inspector from './Inspector.svelte';
+  import { onKey } from './keys.ts';
   import { firstWords } from './look.ts';
   import { type SavedSection, type Section, limits } from './model.ts';
   import PartsPanel from './PartsPanel.svelte';
@@ -280,34 +281,7 @@
   }
 
   function shortcut(event: KeyboardEvent) {
-    if (!editor || event.defaultPrevented || current > 0 || locked) return;
-
-    const at = document.activeElement;
-    const typing = at instanceof HTMLElement && (at.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(at.tagName));
-    const command = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
-
-    if (command && key === 'z') {
-      event.preventDefault();
-
-      if (event.shiftKey) editor.redo();
-      else editor.undo();
-    } else if (command && key === 'y') {
-      event.preventDefault();
-      editor.redo();
-    } else if (command && key === 'd' && !typing) {
-      event.preventDefault();
-      editor.duplicate();
-    } else if ((event.key === 'Delete' || event.key === 'Backspace') && !typing && editor.selection.layer !== 'page' && document.querySelector('dialog[open]') === null) {
-      event.preventDefault();
-      editor.remove();
-    } else if (event.key === 'Escape' && at instanceof HTMLElement && at.isContentEditable) {
-      event.preventDefault();
-      at.blur();
-    } else if (event.key === 'Escape' && editor.selection.layer !== 'page' && !typing) {
-      event.preventDefault();
-      editor.selectOut();
-    }
+    if (editor && current === 0 && !locked) onKey(event, editor);
   }
 
   const STEPS = [t('Compose'), t('Recipients'), t('Review and send')] as const;

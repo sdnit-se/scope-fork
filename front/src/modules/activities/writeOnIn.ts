@@ -1,6 +1,7 @@
 import { type Id } from 'scope';
 
 import { keepTyped } from '@/records/keepTyped';
+import { letterOf } from '@/records/letterOf';
 
 /** How long the text may take to come, with its editor. */
 const TRIES = 60;
@@ -43,12 +44,12 @@ export const writeOnIn = (id: Id) => {
   };
   const hear = (event: KeyboardEvent) => {
     if (!document.querySelector(`[data-page-of="${id}"]`)) return stop();
-    const { key, ctrlKey, metaKey, altKey } = event;
-    if (key.length !== 1 || ctrlKey || metaKey || altKey) return;
+    const letter = letterOf(event);
+    if (!letter) return;
     stop();
     event.preventDefault();
     event.stopImmediatePropagation();
-    void begin(id, key);
+    void begin(id, letter);
   };
   window.addEventListener('keydown', hear, true);
   window.addEventListener('pointerdown', stop, true);

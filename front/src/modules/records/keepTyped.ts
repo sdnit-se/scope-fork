@@ -1,3 +1,5 @@
+import { bringAccent, letterOf } from '@/records/letterOf';
+
 const isWritten = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input, textarea'));
@@ -56,6 +58,13 @@ const writeIn = (keys: string[]) => {
     .join('');
   if (text !== '') document.execCommand('insertText', false, text);
 };
+
+const putAccent = () =>
+  bringAccent((letter) => {
+    const box = boxHere();
+    if (box) putIn(box, letter);
+    else writeIn([...letter]);
+  });
 
 /** Types what nobody has got where the keyboard is by now, such as on a cell that opens at the first letter. */
 const typeAgain = async (keys: string[]) => {
@@ -116,12 +125,15 @@ export const keepTyped = (begun = '') => {
       (event.ctrlKey || event.metaKey) &&
       !event.altKey &&
       event.key.toLowerCase() === 'a';
-    if (!isMark && (event.ctrlKey || event.metaKey || event.altKey)) return;
+    const letter = letterOf(event);
+    const isOther = event.ctrlKey || event.metaKey || event.altKey;
+    if (!isMark && !letter && isOther) return;
     const key = isMark ? MARK : event.key;
     if (key === 'Escape') return drop();
     if (key === 'Backspace') typed.pop();
     // Enter alone may be the press that opens it, which is still held.
-    else if (key.length === 1 || isMark || key === 'Tab' || (key === 'Enter' && typed.length > 0))
+    else if (letter) typed.push(...letter);
+    else if (isMark || key === 'Tab' || (key === 'Enter' && typed.length > 0))
       typed.push(key);
     else return;
     event.preventDefault();
@@ -136,6 +148,7 @@ export const keepTyped = (begun = '') => {
   };
   const give = async ({ target }: FocusEvent) => {
     if (isGiven || !isWritten(target)) return;
+    putAccent();
     if (target instanceof HTMLElement && target.isContentEditable) {
       const left = [...typed];
       end();

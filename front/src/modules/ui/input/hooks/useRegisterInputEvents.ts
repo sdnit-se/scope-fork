@@ -46,7 +46,8 @@ export const useRegisterInputEvents = <T>({
     focusId,
     dependencies: [onEnter, inputValue],
     options: {
-      ignoreEventWhen: isKeyboardEventTargetActivatedByEnter,
+      ignoreEventWhen: (event) =>
+        onEnter === undefined || isKeyboardEventTargetActivatedByEnter(event),
     },
   });
 

@@ -15,7 +15,8 @@ export type TextAreaInputProps = {
   placeholder?: string;
   autoFocus?: boolean;
   value: string;
-  onEnter: (newText: string) => void;
+  /** Without it Enter begins a new line. */
+  onEnter?: (newText: string) => void;
   onEscape: (newText: string) => void;
   onTab?: (newText: string) => void;
   onShiftTab?: (newText: string) => void;

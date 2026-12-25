@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type Kind } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { formState, useOpenForm } from '@/records/form/form';
@@ -44,11 +45,12 @@ const serve = (status = 200, refusal?: object) => {
   return changed;
 };
 
-const Begin = () => {
+const Begin = ({ of }: { of: Kind }) => {
   const openForm = useOpenForm();
+  const values = of === deal ? { place: 'Umeå' } : {};
 
   return (
-    <button onClick={() => openForm(deal, { place: 'Umeå' }, true)}>
+    <button onClick={() => openForm(of, values, true)}>
       begin
     </button>
   );
@@ -57,13 +59,14 @@ const Begin = () => {
 const begin = async (
   { store, World } = around([deal]),
   fields = ['name', 'place'],
+  of = deal,
 ) => {
   store.set(pagesState, [
     {
       id: 'form',
       name: null,
       sort: 'form',
-      kind: 'deal',
+      kind: of.name,
       layout: {
         tabs: [
           {
@@ -81,7 +84,7 @@ const begin = async (
       <SidePanelPageComponentInstanceContext.Provider
         value={{ instanceId: page }}
       >
-        <Begin />
+        <Begin of={of} />
         <NewRecord />
       </SidePanelPageComponentInstanceContext.Provider>
     </World>
@@ -135,6 +138,25 @@ it('has all of what is typed right after a Tab in the next field', async () => {
   await waitFor(() =>
     expect(changed).toMatchObject([
       [{ set: { name: 'Åkeriet', place: 'Umeå-Holmsund' } }],
+    ]),
+  );
+});
+
+it('has the text of a task that is not made yet, in the lines it was typed in', async () => {
+  const task = kind('task', [field('name'), field('body', { type: 'prose' })]);
+  const changed = serve();
+  await begin(around([task]), ['name', 'body'], task);
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Call Kim{Tab}Wants the price{Enter}and a day');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue(
+      'Wants the price\nand a day',
+    ),
+  );
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { name: 'Call Kim', body: 'Wants the price\nand a day' } }],
     ]),
   );
 });

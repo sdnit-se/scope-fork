@@ -39,7 +39,7 @@ const shown = (value: unknown, most = 600) => { const text = typeof value === "s
 
 /** What makes two differences the same one, found by other steps. */
 const mark = (step: Step, one: Difference) => {
-  const does = step.call ? [...new Set(step.call.steps.map((it) => it.do))].join(" ") : step.visit ? `${step.visit.method} ${step.visit.path.replace(/[0-9a-f-]{36}|[A-Za-z0-9_-]{24,}/g, "…").replace(/\?.*/, "")}` : step.world ? `the world: ${step.world.path}` : "time"
+  const does = step.call ? [...new Set(step.call.steps.map((it) => it.do))].join(" ") : step.visit ? `${step.visit.method} ${step.visit.path.replace(/[0-9a-f-]{36}|[A-Za-z0-9_-]{24,}/g, "…").replace(/\?.*/, "")}` : step.signs ? "somebody signs in" : step.world ? `the world: ${step.world.path}` : "time"
   const where = one.at.replace(/\d+/g, "").replace(/\.+/g, "."), said = where === "sentence" || where === "status" ? `${shown(one.old, 60)} ${shown(one.new, 60)}`.replace(/[0-9a-f-]{36}/g, "…") : ""
   return `${does} · ${where} · ${one.why ?? ""}${said}`
 }
@@ -59,10 +59,13 @@ async function start(name: string): Promise<{ pair: Pair; end: () => Promise<voi
   ends.push(() => pair.end())
   await pair.begin()
   await pair.company(company ??= (await said([stands.stand, "company"])).split("\n"))
+  begun ??= pair.first
   for (const [step, came] of pair.first) for (const one of came.differs) { const it = `the company is made: ${mark(step, one)}`, there = found.get(it); if (there) there.times++; else found.set(it, { mark: it, step, before: [], one, times: 1, came, few: [step] }) }
   return { pair, end: async () => { await pair.end(); await postgres.end() } }
 }
-let company: string[] | undefined
+let company: string[] | undefined, begun: Pair["first"] | undefined
+/** What is each server's own, such as how many bytes its database takes. */
+const OWN = /^production\.look · answers#\.(bytes|backup)/
 /** How long each operation took, for how many of them. */
 const times = new Map<string, { n: number; all: number; old: number; new: number }>()
 const ends: (() => Promise<void>)[] = []
@@ -83,6 +86,10 @@ async function day(pair: Pair, { area, part }: { area: string; part: number }, a
     times.set(what, { n: spent.n + 1, all: spent.all + came.ms, old: spent.old + (came.old?.ms ?? 0), new: spent.new + (came.new?.ms ?? 0) })
     seen.takes(step, came)
     if (came.lines.length) work.learns(came.lines as never, step.who)
+    came.differs = came.differs.filter((one) => !OWN.test(mark(step, one)))
+    // Where the ids of a kind are each server's own, nobody can say what comes after one of them.
+    const cut = step.call?.steps.length === 1 && (step.call.steps[0].do === "beside" ? (step.call.steps[0].with as any).list?.kind : step.call.steps[0].do === "find" && ((step.call.steps[0].with as any).after || (step.call.steps[0].with as any).skip || (step.call.steps[0].with as any).limit) ? (step.call.steps[0].with as any).kind : undefined)
+    if (cut && came.differs.length && work.ids(cut).some((id) => pair.match.own(id))) return
     if (!came.differs.length) { if (!pair.looks(step)) before.push(step); return }
     for (const one of came.differs) { const it = mark(step, one), there = found.get(it); if (there) there.times++; else found.set(it, { mark: it, step, before: [...before], one, times: 1, came }) }
     // After something was written in two ways nothing that follows says anything.
@@ -180,9 +187,10 @@ try {
     writeFileSync(file, JSON.stringify(it.few ?? [...it.before, it.step], null, 1))
     const one = it.came?.differs.find((one) => mark(it.step, one).split(" · ")[1] === it.mark.split(" · ")[1]) ?? it.one
     console.log(`\n${i + 1}. ${it.mark}  (${it.times} times, ${it.few ? `shown by ${it.few.length} step${it.few.length > 1 ? "s" : ""}` : `not shown again by itself, ${it.before.length} steps before it`})`)
-    for (const step of (it.few ?? [it.step]).slice(-4)) console.log(`   ${step.who}: ${shown(step.call ? { ...step.call, id: undefined } : (step.visit ?? step.world ?? `${step.later} s later`), 500)}`)
+    for (const step of (it.few ?? [it.step]).slice(-4)) console.log(`   ${step.who}: ${shown(step.call ? { ...step.call, id: undefined } : (step.visit ?? step.signs ?? step.world ?? `${step.later} s later`), 500)}`)
     console.log(`   at ${one.at}: old ${shown(one.old, 300)}\n   ${" ".repeat(one.at.length + 4)}new ${shown(one.new, 300)}`)
   })
+  for (const [step, came] of begun ?? []) seen.takes(step, came)
   const missing = seen.missing(areas, never), total = (name: string) => missing[name].length
   writeFileSync(`${out}/never-met.json`, JSON.stringify(missing, null, 1)); writeFileSync(`${out}/met.json`, JSON.stringify([...seen.all].sort(), null, 1)); writeFileSync(`${out}/notes.json`, JSON.stringify(Object.fromEntries(notes), null, 1))
   console.log(`\n${steps} steps in ${Math.round((performance.now() - began) / 1000)} s, seed ${seed}. ${found.size ? `${found.size} differences, in .look/same` : "Everything was the same"}.`)

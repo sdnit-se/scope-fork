@@ -13,13 +13,13 @@ export function digits(secret: string, on = 0, now = Date.now()) {
   return String((mark.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0")
 }
 
-function found(kept: Kept, name: string, path: string, more: string): unknown {
+function found(kept: Kept, name: string, path: string, more: string, now: number): unknown {
   let value = kept.get(name)
   for (const part of path.split(".").filter(Boolean)) value = Array.isArray(value) ? value.at(Number(part)) : (value as Record<string, unknown> | undefined)?.[part]
   for (const one of more.split("|").filter(Boolean)) {
     const text = typeof value === "string" ? value : JSON.stringify(value) ?? ""
     if (one.startsWith("/")) value = text.match(new RegExp(one.slice(1, one.lastIndexOf("/")), "s"))?.[1]
-    else if (one.startsWith("totp")) value = digits(text, Number(one.slice(4) || 0))
+    else if (one.startsWith("totp")) value = digits(text, Number(one.slice(4) || 0), now)
     else if (one === "sha256") value = createHash("sha256").update(text).digest("hex")
     else if (one === "open") value = decodeURIComponent(text.replaceAll("+", " "))
     else if (one === "mail") value = text.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
@@ -31,14 +31,14 @@ function found(kept: Kept, name: string, path: string, more: string): unknown {
 }
 
 /** The same with everything filled in. What is not there is said, since a step without it would try something else. */
-export function filled<T>(value: T, kept: Kept): T {
+export function filled<T>(value: T, kept: Kept, now = Date.now()): T {
   if (typeof value === "string") {
     const whole = value.match(/^«([^:»]+):([^|»]*)((?:\|[^»]+)?)»$/)
-    if (whole) { const one = found(kept, whole[1], whole[2], whole[3]); if (one === undefined) throw new Missing(value); return structuredClone(one) as T }
-    return value.replace(REF, (all, name, path, more) => { const one = found(kept, name, path, more); if (one === undefined) throw new Missing(all); return String(one) }) as T
+    if (whole) { const one = found(kept, whole[1], whole[2], whole[3], now); if (one === undefined) throw new Missing(value); return structuredClone(one) as T }
+    return value.replace(REF, (all, name, path, more) => { const one = found(kept, name, path, more, now); if (one === undefined) throw new Missing(all); return String(one) }) as T
   }
-  if (Array.isArray(value)) return value.map((one) => filled(one, kept)) as T
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, filled(one, kept)])) as T
+  if (Array.isArray(value)) return value.map((one) => filled(one, kept, now)) as T
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, filled(one, kept, now)])) as T
   return value
 }
 export class Missing extends Error { constructor(readonly what: string) { super(`There is no ${what} yet.`) } }

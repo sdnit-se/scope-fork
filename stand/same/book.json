@@ -29,9 +29,12 @@
    "kinds": [],
    "more": [],
    "doors": [
-    "GET agent.door",
-    "GET agent.way",
-    "/mcp agent.posts",
+    "GET /.well-known/oauth-protected-resource",
+    "GET /.well-known/oauth-protected-resource/mcp",
+    "GET /.well-known/oauth-authorization-server",
+    "GET /.well-known/oauth-authorization-server/mcp",
+    "GET /mcp",
+    "DELETE /mcp",
     "POST /oauth/register",
     "POST /oauth/token",
     "POST /oauth/revoke"
@@ -60,8 +63,10 @@
     "GET /marketing/newsletter/preferences/{token}/tracking",
     "POST /marketing/newsletter/preferences/{token}",
     "POST /marketing/newsletter/preferences/{token}/tracking",
-    "GET way_out.show",
-    "POST way_out.press"
+    "GET /marketing/e/s/p/{choice}/{signature}",
+    "GET /marketing/e/s/p/{choice}/{signature}/{invitation}",
+    "POST /marketing/e/s/p/{choice}/{signature}",
+    "POST /marketing/e/s/p/{choice}/{signature}/{invitation}"
    ]
   },
   "ground": {
@@ -142,7 +147,7 @@
    ],
    "more": [],
    "doors": [
-    "GET $PICTURES/{sha}"
+    "GET /platform/api/mail/assets/{sha}"
    ]
   },
   "files": {
@@ -160,7 +165,8 @@
     "file"
    ],
    "more": [
-    null,
+    "person",
+    "member",
     "company"
    ],
    "doors": [
@@ -328,9 +334,7 @@
    "kinds": [
     "unlike"
    ],
-   "more": [
-    null
-   ],
+   "more": [],
    "doors": []
   },
   "measuring": {
@@ -346,8 +350,10 @@
     "mailing"
    ],
    "doors": [
-    "GET measuring.click",
-    "GET measuring.open"
+    "GET /marketing/e/c/{mail}/{link}/{mark}",
+    "GET /marketing/e/s/c/{mail}/{link}/{mark}",
+    "GET /marketing/e/o/{mail}/{mark}",
+    "GET /marketing/e/s/o/{mail}/{mark}"
    ]
   },
   "menu": {
@@ -374,7 +380,40 @@
    "kinds": [],
    "more": [],
    "doors": [
-    "old.window "
+    "GET /graphql",
+    "GET /metadata",
+    "POST /graphql",
+    "POST /metadata",
+    "GET /rest/*rest",
+    "GET /marketing/*rest",
+    "GET /platform/*rest",
+    "GET /scope/*rest",
+    "GET /s/*rest",
+    "GET /admin-panel/*rest",
+    "POST /rest/*rest",
+    "POST /marketing/*rest",
+    "POST /platform/*rest",
+    "POST /scope/*rest",
+    "POST /s/*rest",
+    "POST /admin-panel/*rest",
+    "PUT /rest/*rest",
+    "PUT /marketing/*rest",
+    "PUT /platform/*rest",
+    "PUT /scope/*rest",
+    "PUT /s/*rest",
+    "PUT /admin-panel/*rest",
+    "PATCH /rest/*rest",
+    "PATCH /marketing/*rest",
+    "PATCH /platform/*rest",
+    "PATCH /scope/*rest",
+    "PATCH /s/*rest",
+    "PATCH /admin-panel/*rest",
+    "DELETE /rest/*rest",
+    "DELETE /marketing/*rest",
+    "DELETE /platform/*rest",
+    "DELETE /scope/*rest",
+    "DELETE /s/*rest",
+    "DELETE /admin-panel/*rest"
    ]
   },
   "pages": {
@@ -2569,7 +2608,14 @@
    "closed": false,
    "program": true
   },
-  "undefined.picture": {
+  "person.picture": {
+   "area": "files",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "member.picture": {
    "area": "files",
    "type": "link",
    "figure": false,
@@ -3988,13 +4034,6 @@
    "type": "text",
    "figure": false,
    "closed": true,
-   "program": true
-  },
-  "undefined.merged_into": {
-   "area": "many",
-   "type": "link",
-   "figure": false,
-   "closed": false,
    "program": true
   },
   "unlike.one": {

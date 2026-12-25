@@ -62,21 +62,28 @@ if (import.meta.main) {
     const text = (await Bun.$`git show ${`${commit}:${name}`}`.cwd(root).text()).split("\n").map((one) => (/^\s*\/\//.test(one) ? "" : one)).join("\n")
     const area = name.split("/")[1].replace(/^base$|\.blood$/, "ground")
     const its = (book.areas[area] ??= { does: [], kinds: [], more: [], doors: [] })
-    let kind = ""
+    let kind = "", several: string[] = []
     for (const found of text.matchAll(/\bb\.(kind|more|field|setting|reads|writes|asks|sends|door)\(/g)) {
       const all = whole(text, found.index + found[0].length - 1), said = strings(all), of = found[1]
-      if (of === "kind") { kind = said[0]; its.kinds.push(kind) }
-      if (of === "more") { kind = said[0]; its.more.push(kind) }
+      if (of === "kind") { kind = said[0]; several = [kind]; its.kinds.push(kind) }
+      // A field may be named for several kinds at once: `for kind in ["person", "member"] { b.more(kind)`.
+      if (of === "more") { several = said.length ? said : strings(text.slice(0, found.index).match(/for \w+ in (\[[^\]]*\]) \{[^{}]*$/)?.[1] ?? ""); kind = several[0]; its.more.push(...several) }
       if (of === "field") {
         const line = all.replace(/"(?:[^"\\]|\\.)*"/g, '""')
-        for (const one of said[0].includes("$") ? [] : [said[0]]) book.fields[`${kind}.${one}`] = { area, type: (all.match(/,\s*\.([A-Z]\w*)/)?.[1] ?? "").toLowerCase(), figure: /\bformula:/.test(line), closed: /\bclosed: true/.test(line), program: /\bprogram: true/.test(line) }
+        for (const its of said[0].includes("$") ? [] : several) book.fields[`${its}.${said[0]}`] = { area, type: (all.match(/,\s*\.([A-Z]\w*)/)?.[1] ?? "").toLowerCase(), figure: /\bformula:/.test(line), closed: /\bclosed: true/.test(line), program: /\bprogram: true/.test(line) }
       }
       if (of === "setting") book.settings[said[0]] = area
       if (/reads|writes|asks|sends/.test(of)) {
         its.does.push(said[0])
         book.does[said[0]] = { how: of, open: all.match(/\bopen: \.(\w+)/)?.[1] ?? "Everybody", area, ...(/\bevery: "/.test(all) ? { every: all.match(/\bevery: "([^"]*)"/)![1] } : {}) }
       }
-      if (of === "door" && !said[0].includes("$")) its.doors.push(`${said[0]} ${said[1] ?? ""}`)
+      if (of === "door") {
+        // As the fields: a door may be named for several addresses or methods, in the loops around it.
+        const line = text.slice(text.lastIndexOf("\n", found.index) + 1, found.index), before = /^\s*$/.test(line) ? text.slice(0, found.index).split("\n").slice(-4).join("\n") : line, args = all.slice(1, -1).split(/,\s*(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+        const loop = (name: string) => strings(before.match(new RegExp(`for ${name} in (\\[[^\\]]*\\])`))?.[1] ?? "")
+        const those = (one: string) => (one.startsWith('"') ? strings(one) : loop(one)).flatMap((one) => (one.startsWith("$PICTURES") ? [one.replace("$PICTURES", "/platform/api/mail/assets")] : one.startsWith("$") ? loop(one.match(/^\$(\w+)/)![1]).map((it) => one.replace(/^\$\w+/, it)) : [one]))
+        for (const method of those(args[0])) for (const path of those(args[1])) its.doors.push(`${method} ${path}`)
+      }
     }
     // Every text in a refusal that is a sentence, and the reasons that a line before it puts in a name.
     const sentences = new Set<string>()

@@ -35,8 +35,19 @@ export class Matcher {
 
   constructor(readonly places: [old: string, now: string, both: string][] = []) {}
 
+  /** One that knows as much, and goes on by itself. */
+  copy(): Matcher {
+    const out = new Matcher(this.places)
+    out.to = new Map(this.to); out.from = new Map(this.from); out.lines = new Map(this.lines)
+    for (const at of this.sent) out.sent.add(at)
+    return out
+  }
+
   /** What the old one calls `text`, as the new one does. */
   there(text: string): string { return this.to.get(text) ?? text }
+  /** Whether a record's id was made by each server for itself, so that nothing can be said of where it stands by it. */
+  own(row: unknown): boolean { const id = typeof row === "string" ? row : (row as Row | undefined)?.id; return typeof id === "string" && (this.to.get(id) ?? id) !== id || (typeof id === "string" && (this.from.get(id) ?? id) !== id) }
+
   /** Everything in something that is to be sent, as the new one calls it. */
   over<T>(value: T): T {
     if (typeof value === "string") {
@@ -89,6 +100,8 @@ export class Matcher {
 
   private walk(a: unknown, b: unknown, at: string, rules: Rules, out: Difference[]) {
     if (isNothing(a) && isNothing(b)) { if (a !== b) this.note("nothing is written as null in one and left out in the other", at); return }
+    // It is written once in some minutes, by whichever question came just then.
+    if (/(^|\.)used_at$/.test(at) && typeof a === typeof b) return
     if (typeof a === "string" && typeof b === "string") { const why = this.text(a, b, at); if (why !== true) out.push({ at, old: a, new: b, ...(why ? { why } : {}) }); return }
     if (typeof a === "number" && typeof b === "number") { if (!this.number(a, b, at)) out.push({ at, old: a, new: b }); return }
     if (Array.isArray(a) && Array.isArray(b)) return this.list(a, b, at, rules, out)
@@ -178,7 +191,7 @@ export class Matcher {
     // What one statement wrote stands in history in any order.
     const by = rules.sorted?.(plain) ?? (/(^|\.)(changes|history|moves)$/.test(plain) ? ["call", "kind", "rule"] : plain.endsWith("hits") ? [] : undefined)
     for (const [i, j] of pairs) this.walk(a[i], b[j], `${at}.${i}`, rules, out)
-    const equal = (x: unknown, y: unknown) => by !== undefined && by.every((name) => { const [one, other] = [key(x, name), key(y, name)]; return one !== undefined && other !== undefined && this.same(one, other, at, {}) })
+    const equal = (x: unknown, y: unknown) => by !== undefined && by.every((name) => { if (/^-?id$/.test(name)) return this.own(x) || this.own(y); const [one, other] = [key(x, name), key(y, name)]; return one !== undefined && other !== undefined && this.same(one, other, at, {}) })
     // At the edge of a list that is cut off, one of several equal ones may stand here and another there.
     const edge = by && a.length === b.length && alone.length && equal(a.at(-1), b.at(-1)) && alone.every((i) => equal(a[i], a.at(-1))) && others.every((j) => equal(b[j], b.at(-1)))
     if (edge) this.note("which of several equal rows is the last of a list that is cut off", plain)

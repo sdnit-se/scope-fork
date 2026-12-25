@@ -1,6 +1,6 @@
 // Two Scopes that go through the same day. Each step is done in both at once, and what comes of it is held against each other: what is answered,
 // what is heard of on the open pages, what is left to be done, and what went out into the world.
-import { createHash, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { Matcher, type Difference } from "./match.ts"
 import { filled, Missing, type Kept } from "./refs.ts"
@@ -12,7 +12,15 @@ export interface Step {
   who: string
   call?: Call
   /** At a door, or any other address. */
-  visit?: { method: string; path: string; head?: Record<string, string>; body?: string; base64?: boolean }
+  visit?: { method: string; path: string; head?: Record<string, string>; body?: string; base64?: boolean
+    /** Signed as the website or the mail service does, when it is sent. With `late` it was signed so many seconds ago. */
+    sign?: { as: "website" | "delivery"; id?: string; secret?: string; key?: string; late?: number }
+    /** Who has a session from then on, if this gives one. */
+    enters?: string }
+  /** Somebody signs in with an account at Google. */
+  signs?: { email: string; back?: string; head?: Record<string, string> }
+  /** From then on `who` comes with this as a key. */
+  key?: string
   /** The world outside is told something. */
   world?: { path: string; body?: unknown; method?: string }
   /** So many seconds pass. */
@@ -34,6 +42,8 @@ function sorting(step: Step) {
   step.call?.steps.forEach((one, i) => {
     const ask = one.with as Record<string, any> | undefined
     // Without an order they stand by their ids, which nobody chooses.
+    if (one.do === "jobs") by[`answers#${i}.jobs`] = ["state", "at"]
+    if (one.do === "ways") by[`answers#${i}.ways`] = ["made_at"]
     if (one.do === "find") by[`answers#${i}.rows`] = ask?.order ?? []
   })
   return by
@@ -50,7 +60,7 @@ export class Pair {
 
   private places(): [string, string, string][] {
     const out: [string, string, string][] = [[`http://127.0.0.1:${this.old.place.port}`, `http://127.0.0.1:${this.now.place.port}`, "<here>"]]
-    for (const name of ["http", "https", "smtp", "smtps", "control"]) for (const host of ["127.0.0.1", "localhost"]) out.push([`${this.old.outside[name]}`.replace(/127\.0\.0\.1|localhost/, host), `${this.now.outside[name]}`.replace(/127\.0\.0\.1|localhost/, host), `<${name}>`])
+    for (const name of ["http", "https", "smtp", "smtps", "control"]) for (const host of ["127.0.0.1", "localhost"]) out.push([`${host}:${this.old.outside[name]?.split(":")[2]}`, `${host}:${this.now.outside[name]?.split(":")[2]}`, `<${name}>`])
     return out
   }
 
@@ -91,9 +101,9 @@ export class Pair {
     ]) {
       const came = await this.does({ who: "owner", call: { id: named(call), ...JSON.parse(call) }, about: "the company is made" })
       if (came.old?.status !== 200) throw new Error(`The company cannot be made: ${JSON.stringify(came.old?.body)}`)
-      if (came.differs.length) this.first.push([{ who: "owner", call: JSON.parse(call), about: "the company is made" }, came])
+      this.first.push([{ who: "owner", call: JSON.parse(call), about: "the company is made" }, came])
     }
-    await this.both(async (side) => { for (const who of ["admin", "seller", "colleague", "recruiter", "marketer"]) await side.signsIn(who, `${who}@scope.example.test`) })
+    await this.both(async (side) => { for (const who of ["admin", "seller", "colleague", "recruiter", "marketer"]) { const got = await side.signsIn(who, `${who}@scope.example.test`); if (!side.heads.has(who)) throw new Error(`${side.name} does not let ${who} in: ${got.status} ${got.head.location ?? JSON.stringify(got.body)}`) } })
     for (const role of ["seller", "recruiter", "admin"]) {
       const key = `scope_${role}-key-of-the-trial`, id = named(key)
       await this.both((side) => side.must("admin", "key.make", { id, name: `The ${role}'s program`, role, hash: createHash("sha256").update(key).digest("hex") }, { id: named(`make ${key}`) }))
@@ -104,9 +114,29 @@ export class Pair {
     this.morning(1)
     await this.forgets()
     this.lastKept = [...this.last]
+    this.first.push([{ who: "scope", about: "everything that is there" }, { differs: await this.sweep(), lines: [], ms: 0 }])
+    this.known = this.match.copy()
   }
-  /** In what they were not alike while the company was made. */
+
+  /** Holds every record against the other's, with every field that it has, those in the trash too. */
+  async sweep(count?: (kind: string, old: number, now: number) => void): Promise<Difference[]> {
+    const kinds = await this.both((side) => side.must<{ kinds: { name: string; fields: { name: string; type: string }[] }[] }>("scope", "kinds"))
+    const differs = this.match.differs(kinds[0].kinds, kinds[1].kinds, "kinds")
+    const all = async (side: Side, kind: string, fields: string[], trashed: boolean) => {
+      const out: { id: string }[] = []
+      for (let after: string | undefined; ; after = out.at(-1)!.id) { const { rows } = await side.must<{ rows: { id: string }[] }>("scope", "find", { kind, fields, trashed, limit: 500, after }); out.push(...rows); if (rows.length < 500) return out }
+    }
+    // Who is let in is matched first, since most other records say who made them.
+    for (const kind of kinds[0].kinds.sort((x, y) => Number(y.name === "member") - Number(x.name === "member"))) for (const trashed of [false, true]) {
+      const [a, b] = await this.both((side) => all(side, kind.name, kind.fields.map((one) => one.name).filter((one) => one !== "used_at"), trashed))
+      count?.(`${kind.name}${trashed ? " in the trash" : ""}`, a.length, b.length)
+      differs.push(...this.match.differs(a, b, kind.name, { loose: () => true, sorted: () => undefined }))
+    }
+    return differs
+  }
+  /** How the company was made, and whether all that is there then is alike. */
   first: [Step, Came][] = []
+  private known = new Matcher()
   private lastKept: [number, number] = [0, 0]
 
   /** What has been heard and has gone out until now is no part of what comes. */
@@ -123,7 +153,7 @@ export class Pair {
   async again() {
     this.morning(1)
     await this.both((side) => side.again())
-    this.match = new Matcher(this.places())
+    this.match = this.known.copy()
     this.last = [...this.lastKept]
     await this.forgets()
   }
@@ -137,7 +167,9 @@ export class Pair {
     let theirs: Step
     try {
       theirs = this.match.over(step)
-      ;[step, theirs] = [filled(step, this.kept[0]), filled(theirs, this.kept[1])]
+      const now = Date.now() + (await this.ahead())
+      ;[step, theirs] = [filled(step, this.kept[0], now), filled(theirs, this.kept[1], now)]
+      for (const one of [step, theirs]) if (one.visit?.sign) one.visit = signed(one.visit, now)
     } catch (e) { if (e instanceof Missing) return { differs: [], ms: 0, lines: [], missing: e.what }; throw e }
     if (step.world) {
       const [a, b] = await Promise.all([this.old.tell(step.world.path, step.world.body, step.world.method), this.now.tell(theirs.world!.path, theirs.world!.body, theirs.world!.method)])
@@ -147,7 +179,13 @@ export class Pair {
     }
     this.moments(step)
     this.match.knows(step.call ?? step.visit)
-    const ask = (side: Side, one: Step) => one.call ? side.do(one.who, one.call) : side.ask(one.visit!.method, one.visit!.path, { ...side.heads.get(one.who), ...one.visit!.head }, one.visit!.base64 ? Buffer.from(one.visit!.body!, "base64") : one.visit!.body)
+    if (step.key) { this.old.heads.set(step.who, { authorization: `Bearer ${step.key}` }); this.now.heads.set(step.who, { authorization: `Bearer ${theirs.key}` }); return { differs: [], lines: [], ms: 0 } }
+    const ask = async (side: Side, one: Step): Promise<Got> => {
+      if (one.signs) return await side.signsIn(one.who, one.signs.email, one.signs.back, one.signs.head)
+      const got = await this.asks(side, one)
+      if (one.visit?.enters) side.enters(one.visit.enters, got)
+      return got
+    }
     const [a, b] = await Promise.all([ask(this.old, step), ask(this.now, theirs)])
     if (step.as) { this.kept[0].set(step.as, a); this.kept[1].set(step.as, b) }
     const differs: Difference[] = []
@@ -161,8 +199,15 @@ export class Pair {
     return { old: a, new: b, differs: [...differs, ...after.differs], lines: after.lines, ms: performance.now() - since }
   }
 
+  private asks(side: Side, one: Step): Promise<Got> {
+    if (one.call) return side.do(one.who, one.call)
+    const { method, path, head, body, base64 } = one.visit!
+    return side.ask(method, path, { ...side.heads.get(one.who), ...head }, base64 ? Buffer.from(body!, "base64") : body)
+  }
+
   /** Whether a step can only look, so that several may go at once. */
   looks(step: Step): boolean {
+    if (step.signs || step.world || step.later !== undefined) return false
     if (step.call) return step.call.steps.every((one) => { const how = this.how[one.do]; return !how || how === "reads" })
     return step.visit?.method === "GET" && /^\/($|assets|scope\.ts|healthz|version|readyz|\.well-known|settings|objects)/.test(step.visit.path)
   }
@@ -173,14 +218,17 @@ export class Pair {
   private moments(step: Step) { for (const [one] of JSON.stringify(step).matchAll(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^"\\ ]*/g)) { const at = Date.parse(one); if (!Number.isNaN(at)) this.match.sent.add(at) } }
 
   /** What comes after a step: what is left to be done is done, history has lines about it, the open pages hear of it, and something may go out. */
-  private async follows(): Promise<{ differs: Difference[]; lines: Line[] }> {
+  private async follows(loose = false): Promise<{ differs: Difference[]; lines: Line[] }> {
     const differs: Difference[] = []
     await this.quiet()
     const [jobs, told] = await Promise.all([this.both((side) => side.must<{ jobs: unknown[] }>("scope", "jobs")), Promise.all([this.told(this.old, 0), this.told(this.now, 1)])])
-    differs.push(...this.match.differs(told[0], told[1], "history"), ...this.match.differs(jobs[0].jobs.filter(this.lasts), jobs[1].jobs.filter(this.lasts), "jobs", { sorted: () => ["state", "at"] }))
+    differs.push(...this.match.differs(told[0], told[1], "history", loose ? { sorted: () => [] } : {}), ...this.match.differs(jobs[0].jobs.filter(this.lasts), jobs[1].jobs.filter(this.lasts), "jobs", { sorted: () => ["state", "at"] }))
     const heard = told[0].map((one) => one.kind), alike = () => this.old.news.size === this.now.news.size && [...this.old.news].every((one) => this.now.news.has(one)) && heard.every((one) => this.old.news.has(one))
     for (const since = performance.now(); ; await wait(3)) {
       if (alike() && performance.now() - Math.max(this.old.heardAt, this.now.heardAt, since) > 15) break
+      // Of a round that comes by itself the pages hear whenever it was in trouble for a moment.
+      const but = (all: Set<string>) => [...all].filter((one) => one !== "job").sort().join()
+      if (performance.now() - since > 400 && but(this.old.news) === but(this.now.news) && heard.every((one) => this.old.news.has(one))) break
       if (performance.now() - since > 1_500) { differs.push({ at: "news", old: [...this.old.news].sort().join(" "), new: [...this.now.news].sort().join(" ") }); break }
     }
     this.old.news.clear(); this.now.news.clear()
@@ -202,7 +250,7 @@ export class Pair {
     if (at() < 57_500) return undefined
     while (at() > 57_000) await wait(20)
     await wait(1_300)
-    return { ...(await this.follows()), ms: performance.now() - since }
+    return { ...(await this.follows(true)), ms: performance.now() - since }
   }
 
   /** The time that each day here begins with: nine in the morning in Greenwich, and a little. */
@@ -236,11 +284,20 @@ export class Pair {
   private async passes(seconds: number, since: number): Promise<Came> {
     writeFileSync(this.clock, String(Math.round((await this.ahead()) / 1000 + seconds)))
     await wait(1_300)
-    return { ...(await this.follows()), ms: performance.now() - since }
+    return { ...(await this.follows(true)), ms: performance.now() - since }
   }
 }
 
 const lettered = (one: { from: string; to: string[]; raw: string }) => ({ from: one.from, to: one.to, raw: one.raw })
+/** What a visit is sent with to show that the website or the mail service sent it. */
+function signed(visit: NonNullable<Step["visit"]>, now: number): NonNullable<Step["visit"]> {
+  const { as, id = "msg_1", secret, key, late = 0 } = visit.sign!, time = String(Math.floor(now / 1000) - late), body = visit.body ?? ""
+  const mark = (word: Buffer | string, text: string, how: "hex" | "base64") => createHmac("sha256", word).update(text).digest(how)
+  const head = as === "website" ? { "x-scope-key": key ?? "website", "x-scope-signature": `t=${time},v1=${mark(secret ?? "start-website", `${time}.${body}`, "hex")}` }
+    : { "svix-id": id, "svix-timestamp": time, "svix-signature": `v1,${mark(Buffer.from(secret ?? "c2VjcmV0", "base64"), `${id}.${time}.${body}`, "base64")}` }
+  return { ...visit, head: { "content-type": "application/json", ...head, ...visit.head } }
+}
+
 /** An id made of a text, so that the same trial has the same ids. */
 export function named(text: string): string {
   const hex = createHash("sha256").update(text).digest("hex")

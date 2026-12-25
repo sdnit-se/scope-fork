@@ -69,7 +69,7 @@ export class Side {
     await this.world()
     Object.assign(this.place.env, {
       SCOPE_SECRET: SECRET, SCOPE_ADDRESS: HOME, SCOPE_LISTEN: `127.0.0.1:${port}`, SSL_CERT_FILE: `${this.folder}/../cert.pem`,
-      SCOPE_OUTSIDE: `${this.outside.http} ${this.outside.smtp}`, LD_PRELOAD: this.tools.mover, CLOCK: this.tools.clock,
+      SCOPE_OUTSIDE: `${this.outside.http} ${this.outside.smtp}`.replaceAll("127.0.0.1", "localhost"), LD_PRELOAD: this.tools.mover, CLOCK: this.tools.clock,
     })
     await this.program.begin(this.place)
     await this.ready()
@@ -161,17 +161,22 @@ export class Side {
     return { asked, letters: fresh }
   }
 
-  /** Signs in as a browser does: to Google, where the account is chosen, and back. */
-  async signsIn(who: string, email: string) {
-    const jar: Record<string, string> = {}, cookies = () => Object.entries(jar).map(([name, value]) => `${name}=${value}`).join("; ")
-    const takes = (got: Got) => { for (const one of (got.head["set-cookie"] ?? "").split("\n")) { const [, name, value] = one.match(/^([^=]+)=([^;]*)/) ?? []; if (name) jar[name] = value } }
-    const begun = await this.ask("GET", "/auth/google?to=/", { "user-agent": "Same" }); takes(begun)
+  /** Signs in as a browser does: to Google, where the account is chosen, and back. Gives the last answer. Whoever is let in is `who` from then on,
+   * and what a browser carries while somebody is still on their way is kept as `who on the way`. */
+  async signsIn(who: string, email: string, back = "/", more: Record<string, string> = {}): Promise<Got> {
+    const jar: Record<string, string> = {}, head = () => ({ cookie: Object.entries(jar).map(([name, value]) => `${name}=${value}`).join("; "), "user-agent": "Same", ...more })
+    const takes = (got: Got) => { for (const one of (got.head["set-cookie"] ?? "").split("\n")) { const [, name, value] = one.match(/^([^=]+)=([^;]*)/) ?? []; if (name && value) jar[name] = value; else if (name) delete jar[name] } }
+    const begun = await this.ask("GET", `/auth/google?back=${encodeURIComponent(back)}`, head()); takes(begun)
     const google = begun.head.location?.replace("/auth?", "/choose?")
-    if (!google) throw new Error(`${this.name} does not send ${who} to Google: ${begun.status} ${JSON.stringify(begun.body)}`)
-    const chosen = await fetch(`${google}&account=${encodeURIComponent(email)}`, { redirect: "manual" }), back = chosen.headers.get("location")
-    if (!back) throw new Error(`Google keeps ${who}: ${await chosen.text()}`)
-    const met = await this.ask("GET", back.slice(HOME.length), { cookie: cookies(), "user-agent": "Same" }); takes(met)
-    if (!jar["twenty-session"]) throw new Error(`${this.name} does not let ${who} in: ${met.status} ${met.head.location ?? JSON.stringify(met.body)}`)
-    this.heads.set(who, { cookie: `twenty-session=${jar["twenty-session"]}`, origin: HOME })
+    if (!google?.startsWith("http")) return begun
+    const chosen = await fetch(`${google}&${email === "nobody" ? "cancel=1" : `account=${encodeURIComponent(email)}`}`, { redirect: "manual" }), to = chosen.headers.get("location")
+    if (!to) return { status: chosen.status, head: {}, body: await chosen.text(), ms: 0 }
+    const met = await this.ask("GET", to.slice(HOME.length), head()); takes(met)
+    if (jar["twenty-session"]) this.heads.set(who, { cookie: `twenty-session=${jar["twenty-session"]}`, origin: HOME })
+    if (jar["scope-way"]) this.heads.set(`${who} on the way`, { cookie: `scope-way=${jar["scope-way"]}`, origin: HOME })
+    return met
   }
+
+  /** Whoever came in at a door with a code has a session from then on. */
+  enters(who: string, got: Got) { const [, token] = (got.head["set-cookie"] ?? "").match(/twenty-session=([^;]+)/) ?? []; if (token) this.heads.set(who, { cookie: `twenty-session=${token}`, origin: HOME }) }
 }

@@ -222,9 +222,11 @@ export class Work {
         [1, () => ({ kind: kind.name, where: { all: [this.test(kind, sees, right), { field: "id", is: c.some(this.ids(kind.name), 5) }] }, set: this.set(kind, right, false) })],
       ])()
     }
-    // Who may come in, and what the program goes by, are not for a throw of the dice: after a step or two nobody could do anything.
-    if (["member", "holds", "pass", "role", "rights", "kind", "field", "setting"].includes(kind.name) && who !== "scope" && !c.once(3)) return undefined
+    // Who may come in, and what the program goes by, are not for a throw of the dice: after a step or two nobody could do anything. New ones
+    // may come, and those may change.
+    const stands = new Set((["member", "holds", "pass", "role", "rights", "kind", "field", "setting", "mailbox"].includes(kind.name) ? [...(this.rows.get(kind.name)?.values() ?? [])] : []).filter((row) => !/^c_/.test(row.name ?? row.kind ?? "")).map((row) => row.id))
     const steps = [{ do: "change", with: { changes: Array.from({ length: c.weighed([[8, 1], [2, 2], [1, 4]]) }, one) } }]
+    if (steps[0].with.changes.some((one) => stands.has(one.id) || (stands.size && one.where) || (one.make && ["holds", "rights", "pass"].includes(kind.name)))) return undefined
     if (c.once(12)) steps.push({ do: "change", with: { changes: [one()] } })
     return { who, call: { id: c.id(), steps, ...(c.once(6) ? { preview: true } : {}), ...(c.once(15) ? { through: "import" } : {}), ...(c.once(15) ? { part_of: c.once(2) && this.calls.length ? c.one(this.calls).id : c.id() } : {}) } }
   }

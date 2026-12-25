@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { sentence } from 'scope';
 import { themeCssVariables as theme } from 'twenty-ui/theme';
 
-import { word } from '~/areas/word';
 
 /** The frame of what is done with mail beside a record. */
 export const MailPanel = styled.section`
@@ -223,7 +222,7 @@ export const useOneAtATime = () => {
       await work();
       return true;
     } catch (error) {
-      setSorry(word(sentence(error)));
+      setSorry(sentence(error));
       return false;
     } finally {
       running.current = false;

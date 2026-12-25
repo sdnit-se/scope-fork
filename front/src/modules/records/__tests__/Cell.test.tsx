@@ -27,6 +27,22 @@ it('opens a field that is pressed beside its short value', async () => {
   expect(await screen.findByRole('textbox')).toHaveValue('Umeå');
 });
 
+it('leaves a value marked when somebody marks it and lets go beside it', () => {
+  const deal = kind('deal', [field('place')]);
+  const { World } = around([deal]);
+  render(
+    <Cell kind={deal} field={deal.fields[0]} row={{ id: 'd1', place: 'Umeå' }} place="page" isNamed />,
+    { wrapper: World },
+  );
+  const value = screen.getByText('Umeå');
+  window.getSelection()?.selectAllChildren(value);
+  fireEvent.click(value.closest('[data-field]')?.parentElement as HTMLElement);
+
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(window.getSelection()?.toString()).toBe('Umeå');
+  window.getSelection()?.removeAllRanges();
+});
+
 it('chooses a record where none is linked yet, also beside the word that stands there', async () => {
   const company = kind('company', [field('name')]);
   const deal = kind('deal', [field('firm', { type: 'link', links: 'company' })]);

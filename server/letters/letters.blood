@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("said", "What the mail server said", .Text, program: true)
     b.field("known_as", "Id in the mail server's reports and in answers", .Text, program: true)
     b.field("held", "Why it did not leave", .Text, program: true)
-    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: STATE, reads: "sent_at held")
+    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: STATE, reads: "sent_at held job.*")
     b.once("letter.found", "CREATE INDEX letter_job ON call ((steps -> 0 -> 'with' ->> 'letter')) WHERE steps IS NOT NULL; CREATE INDEX letter_left ON letter (greatest(handed_at, sent_at))")
 
     b.rule("written-letter-goes", ["letter"], ["recipient"], letters_go)?

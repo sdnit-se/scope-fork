@@ -246,6 +246,9 @@ export const keepTyped = (begun = '', goesOn = false) => {
   return end;
 };
 
+/** For what has opened and has no box to write in. */
+export const opensNoBox = () => drop();
+
 /** The same for a field that has just opened. Its box may have the keyboard already, or be fetched first. */
 export const keepUntilOpen = (begun = '') => {
   if (!boxHere() && !isEditorHere()) return keepTyped(begun);

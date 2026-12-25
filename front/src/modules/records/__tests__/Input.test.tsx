@@ -129,6 +129,29 @@ describe('a day', () => {
     expect(left[0].saved).toEqual({ due: '2026-12-28T13:37:12Z' });
   });
 
+  it('is not replaced by the time alone while it cannot be read', async () => {
+    const { box, left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    await userEvent.clear(box());
+    await userEvent.type(box(), '26-12-24');
+    await userEvent.type(screen.getAllByRole('textbox')[1], '0830{Enter}');
+    expect(box()).toHaveValue('26-12-24');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
+  it('is the one that has been, for a note, and the one to come for a deal', async () => {
+    const happened = field('happened', { type: 'time' });
+    for (const [one, is] of [
+      [happened, /^2026-06-30/],
+      [closes, /^2027-06-30$/],
+    ] as const) {
+      const { left, unmount } = open(one);
+      await userEvent.keyboard('30/6{Enter}');
+      expect(left[0].saved?.[one.name]).toMatch(is);
+      unmount();
+    }
+  });
+
   it('is not left with a time that is none', async () => {
     const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
     const time = screen.getAllByRole('textbox')[1];
@@ -614,7 +637,7 @@ describe('the choice that is marked', () => {
     const { left } = open(step, { step: 'held' });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
     await userEvent.keyboard('{Tab}');
-    expect(left).toEqual([{ by: 'tab', saved: { step: 'held' } }]);
+    expect(left).toEqual([{ by: 'tab' }]);
   });
 
   it('is not left for one that no choice goes by', async () => {

@@ -272,7 +272,7 @@ const SettingsTab = ({
     await scope.call(steps).then(
       () => navigate(SettingsPath.Objects),
       (e) => {
-        enqueueToast({ status: 'error', children: word(sentence(e)) });
+        enqueueToast({ status: 'error', children: sentence(e) });
         setBusy(false);
       },
     );
@@ -418,7 +418,7 @@ const Shown = ({ kind, shape }: { kind: KindRow; shape: Shape }) => {
       )
       .then(
         () => setChanged(undefined),
-        (e) => enqueueToast({ status: 'error', children: word(sentence(e)) }),
+        (e) => enqueueToast({ status: 'error', children: sentence(e) }),
       );
     setBusy(false);
   };

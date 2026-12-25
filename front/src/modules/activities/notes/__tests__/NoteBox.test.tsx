@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type Change, scope } from 'scope';
+import { type Change, Refused, scope } from 'scope';
 
 import { NoteBox } from '@/activities/notes/NoteBox';
 import { begin } from '@/activities/words';
@@ -22,8 +22,8 @@ const start = () => {
   }) as unknown as typeof scope.act);
   const { World } = around([]);
   const onNote = jest.fn();
-  const show = () =>
-    render(<NoteBox about={COMPANY} onNote={onNote} />, { wrapper: World });
+  const show = (about = COMPANY) =>
+    render(<NoteBox about={about} onNote={onNote} />, { wrapper: World });
 
   return { heard, onNote, show };
 };
@@ -95,6 +95,56 @@ test('what is typed right after one is filed is the next one, also before the se
     { kind: 'note', set: { body: 'Mejla Bo' } },
     { kind: 'about' },
   ]);
+});
+
+describe('a note that does not come through while the next one is being written', () => {
+  const refuse = (code: Refused['refusal']['code'], sentence: string) => {
+    const act = jest.mocked(scope.act);
+    let answer = () => {};
+    act.mockImplementationOnce(
+      () =>
+        new Promise((_, no) => {
+          answer = () => no(new Refused({ code, sentence }));
+        }),
+    );
+
+    return () => answer();
+  };
+  const writeTwo = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(box(), 'Ringde Åsa');
+    await user.keyboard('{Control>}{Enter}{/Control}Mejla Bo');
+  };
+
+  test('is sent again without a word when Scope was away for a moment', async () => {
+    const { heard, show } = start();
+    const answer = refuse('busy', 'Scope cannot be reached. Try again.');
+    const user = userEvent.setup();
+    show(crypto.randomUUID());
+    await writeTwo(user);
+    await waitFor(() => expect(scope.act).toHaveBeenCalled());
+    await act(async () => answer());
+    await waitFor(() =>
+      expect(heard).toContainEqual(
+        expect.objectContaining({
+          kind: 'note',
+          set: expect.objectContaining({ body: 'Ringde Åsa' }),
+        }),
+      ),
+    );
+    expect(screen.queryByText('Ringde Åsa')).toBeNull();
+    expect(box().value).toBe('Mejla Bo');
+  });
+
+  test('is told of when it is refused', async () => {
+    const { show } = start();
+    const answer = refuse('forbidden', 'You may not do that.');
+    const user = userEvent.setup();
+    show(crypto.randomUUID());
+    await writeTwo(user);
+    await waitFor(() => expect(scope.act).toHaveBeenCalled());
+    await act(async () => answer());
+    expect(await screen.findByText('Ringde Åsa')).toBeVisible();
+  });
 });
 
 test('whoever leaves before it is sent finds the words again', async () => {

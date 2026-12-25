@@ -18,7 +18,7 @@ import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUs
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { Card, useCards } from '@/lists/Card';
 import { beginningOf, everyGroup, type Part, partsOf, partWords, placesFor, withinGroup } from '@/lists/groups';
-import { LANE, LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
+import { LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
 import { useTotals } from '@/lists/totals';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
@@ -76,8 +76,12 @@ const Lane = styled.section`
     pointer-events: auto;
   }
 
-  &[data-over] {
+  &[data-over='before'] {
     box-shadow: inset 2px 0 0 ${themeCssVariables.color.blue};
+  }
+
+  &[data-over='after'] {
+    box-shadow: inset -2px 0 0 ${themeCssVariables.color.blue};
   }
 
   & > hr {
@@ -100,15 +104,18 @@ type LaneProps = {
   card: ReturnType<typeof useCards>['card'];
   moving?: Moving;
   dragged?: string[];
+  /** The column that somebody carries by its name to another place. */
+  carried?: Part['key'];
   here?: string;
   width: number;
   onHold: (width?: number) => void;
   onDrag: (ids: string[] | undefined) => void;
+  onCarry: (key: Part['key'] | undefined) => void;
   /** What is dragged comes to stand at `at` among the other cards of a column, of which `own` are there now. */
   onDrop: (part: Part, at: number, own: Row[]) => void;
 };
 
-const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold, onDrag, onDrop }: LaneProps) => {
+const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width, onHold, onDrag, onCarry, onDrop }: LaneProps) => {
   const store = useStore();
   const { place, kind, view, where, order, trashed, set } = useList();
   const picks = usePicks(place);
@@ -119,6 +126,10 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
   const cards = useRef<HTMLDivElement>(null);
   const { userTimezone: zone } = useUserTimezone();
   const within = withinGroup(groups, by, part.key);
+  // One that comes from the left lands on the right side of the one it is let go on, or none would come to stand last.
+  const keys = groups.shown ?? everyGroup(by);
+  const [from, to] = [carried === undefined ? -1 : keys.indexOf(carried), keys.indexOf(part.key)];
+  const side = from < 0 || to < 0 || from === to ? undefined : from < to ? 'after' : 'before';
   /** What a new record has to have to stand here, where the test alone does not say it. */
   const valueIn = ({ key, group }: Part) =>
     key === null ? {} : by.type === 'link' ? { [by.name]: group?.key ?? null } : by.type === 'date' || by.type === 'time' ? { [by.name]: beginningOf(by, key, zone) } : {};
@@ -156,12 +167,11 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
     <Lane
       style={{ width }}
       data-lane={String(part.key)}
-      data-over={isLaneOver || undefined}
+      data-over={isLaneOver ? side : undefined}
       onDragOver={(event) => {
-        const isLane = event.dataTransfer.types.includes(LANE);
-        if (!dragged && !isLane) return;
+        if (!dragged && !side) return;
         event.preventDefault();
-        if (isLane) setIsLaneOver(true);
+        if (side) setIsLaneOver(true);
         else setOver(placeAt(event));
       }}
       onDragLeave={(event) => {
@@ -173,14 +183,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
         event.preventDefault();
         setOver(undefined);
         setIsLaneOver(false);
-        const lane = event.dataTransfer.getData(LANE);
-        if (lane) {
-          const key = JSON.parse(lane) as Part['key'];
-          const keys = groups.shown ?? everyGroup(by);
-          const [from, to] = [keys.indexOf(key), keys.indexOf(part.key)];
-          if (from !== to && from >= 0 && to >= 0) set({ groups: { ...groups, shown: moved(keys, from, to) } });
-          return;
-        }
+        if (side) return set({ groups: { ...groups, shown: moved(keys, from, to) } });
         const at = shown.slice(0, placeAt(event)).filter(({ id }) => !dragged?.includes(id)).length;
         onDrop(part, at, shown);
       }}
@@ -190,6 +193,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
         by={by}
         groups={groups}
         onHold={onHold}
+        onCarry={onCarry}
         onNew={
           mayBegin(kind) && !trashed
             ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part))
@@ -241,6 +245,7 @@ export const Board = () => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
+  const [carried, setCarried] = useState<Part['key']>();
   const [moving, setMoving] = useState<Moving>();
   const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
@@ -297,6 +302,8 @@ export const Board = () => {
 
   const handleKey = (event: KeyboardEvent) => {
     if (isEditing || (event.target as HTMLElement).closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
+    // Whoever holds Ctrl+Z a moment too long means it once.
+    if (event.repeat && !event.key.startsWith('Arrow')) return;
     const lanes = [...(all.current?.querySelectorAll('[data-lane]') ?? [])].map((lane) => [...lane.querySelectorAll<HTMLElement>('[data-card]')]);
     const x = lanes.findIndex((lane) => lane.some((card) => card.dataset.card === here));
     const y = x < 0 ? -1 : lanes[x].findIndex((card) => card.dataset.card === here);
@@ -331,7 +338,7 @@ export const Board = () => {
   return (
     <All ref={all} {...ears}>
       {parts.map((part) => (
-        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} here={here} width={held ?? groups.width ?? LANE_WIDTH} onHold={setHeld} onDrag={setDragged} onDrop={drop} />
+        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} carried={carried} here={here} width={held ?? groups.width ?? LANE_WIDTH} onHold={setHeld} onDrag={setDragged} onCarry={setCarried} onDrop={drop} />
       ))}
       {editor}
     </All>

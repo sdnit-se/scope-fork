@@ -10,7 +10,6 @@ import { many } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
-import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { type About, KindAbout } from './KindAbout';
 import { nameOf, useShape } from './shape';
@@ -69,7 +68,7 @@ const NewKind = () => {
       ]);
       navigate(SettingsPath.ObjectDetail, { objectNamePlural: many(name) });
     } catch (e) {
-      enqueueToast({ status: 'error', children: word(sentence(e)) });
+      enqueueToast({ status: 'error', children: sentence(e) });
       setBusy(false);
     }
   };

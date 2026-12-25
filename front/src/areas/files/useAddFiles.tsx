@@ -3,7 +3,6 @@ import { type Id, sentence } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { sendFile } from '@/file/files';
-import { word } from '~/areas/word';
 
 /** Puts files on a record, one after the other. One that cannot be sent is named, and the others go on. */
 export const useAddFiles = (on: Id) => {
@@ -24,7 +23,7 @@ export const useAddFiles = (on: Id) => {
           // It has to be chosen again, so whoever looked away hears of it.
           duration: 0,
           children: t`Failed to upload "${file.name}"`,
-          description: word(sentence(e)),
+          description: sentence(e),
         }),
       );
       closeToast(said);

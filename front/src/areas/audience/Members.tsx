@@ -91,7 +91,7 @@ export default function Members() {
     <MailPanel aria-label={t`Who is on the list`}>
       <h2>{title}</h2>
       {(unread ?? sorry) && <p role="alert">{unread ?? sorry}</p>}
-      {answer?.refused && <p role="alert">{word(answer.refused)}</p>}
+      {answer?.refused && <p role="alert">{answer.refused}</p>}
       {answer && !answer.refused && (
         <p>
           {answer.view

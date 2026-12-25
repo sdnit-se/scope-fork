@@ -6,17 +6,18 @@ import { standing } from "./standing.ts"
 export * from "./scope.ts"
 export * from "./standing.ts"
 export const scope = connect()
-export const sentence = (e: unknown) => (e instanceof Refused ? e.refusal.sentence : "Scope cannot be reached. Try again.")
+/** Why something came to nothing, in the language of whoever reads. */
+export const sentence = (e: unknown) => (e instanceof Refused ? e.message : Refused.says("Scope cannot be reached. Try again."))
 
 /**
  * The answer to a question, which is another one when `key` is. While somebody has their hands on the screen it stands as it did, or as `asStood`
- * makes it of that and the new one. It is asked again when `turn` is another.
+ * makes it of that and the new one.
  */
-export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T, turn = 0) {
+export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T) {
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})
   const { hear, leave } = useMemo(() => standing<T>((answer) => show({ answer }), asStood), [key])
   useEffect(() => leave, [leave])
-  useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear, turn])
+  useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear])
   return now
 }
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type Change, type Find, scope } from 'scope';
 
 import { Board } from '@/lists/Board';
+import { Calendar } from '@/lists/Calendar';
 import { cameFrom, cameOf, ListContext, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
@@ -29,22 +30,23 @@ const start = async (of = deal, shown = view, groups = choices.map(({ is }) => (
   const asked = jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => ({
     answer: does === 'total' ? { groups } : { rests: [], rows: [...(JSON.stringify(ask.where).includes('open') ? above : []), ...rowsIn(JSON.stringify(ask.where))] },
   })) as unknown as typeof scope.act);
-  const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: 'the call', changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
+  const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: `call ${changed.mock.calls.length}`, changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
   const { store, World } = around([of]);
   store.set(focusStackState.atom, [{ focusId: PageFocusId.RecordIndex, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: DEFAULT_GLOBAL_HOTKEYS_CONFIG }]);
   const List = () => (
     <ListContext.Provider value={useListOf('place', of, [shown], shown)}>
-      <Board />
+      {shown.looks === 'calendar' ? <Calendar /> : <Board />}
     </ListContext.Provider>
   );
   render(<List />, { wrapper: World });
   await screen.findByText('Boats');
   const card = (id: string) => document.querySelector(`[data-card="${id}"]`)!;
-  const drop = async (id: string, lane: string) => {
+  const drop = async (id: string, to: string) => {
     const dataTransfer = { types: [], setData: () => {}, getData: () => '' };
     fireEvent.dragStart(card(id), { dataTransfer });
-    fireEvent.dragOver(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer });
-    await act(async () => void fireEvent.drop(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer }));
+    const place = document.querySelector(`[data-lane="${to}"], [data-day="${to}"]`)!;
+    fireEvent.dragOver(place, { dataTransfer });
+    await act(async () => void fireEvent.drop(place, { dataTransfer }));
   };
   /** A colleague makes a deal that comes to stand first. */
   const add = (id: string) => {
@@ -63,7 +65,20 @@ it('takes back the last card that was moved with Ctrl+Z, and leaves alone one th
   await drop('a', 'won');
   expect(changed.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'a', set: expect.objectContaining({ stage: 'won' }), from: { stage: 'open' } })]);
   await userEvent.keyboard('{Control>}z{/Control}');
-  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'the call' }));
+  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 1' }));
+});
+
+it.each(['board', 'calendar'])('takes back one move and not two when Ctrl+Z is held a moment too long, on a %s', async (looks) => {
+  const month = new Date().toISOString().slice(0, 7);
+  const [first, second, third] = [`${month}-01`, `${month}-02`, `${month}-03`];
+  const dated = kind('deal', [field('name'), field('closes', { type: 'date' })]);
+  const byDay = viewOf({ ...view, id: looks, looks, groups: { by: 'closes', per: looks === 'board' ? 'day' : 'month' } });
+  const { asked, drop } = await start(dated, byDay, [first, second, third].map((key) => ({ key, count: 1 })), (where) => (where.includes(`"from":"${second}"`) || where.includes(`"from":"${third}"`) ? [] : [{ id: 'a', name: 'Boats', closes: first }]));
+  await drop('a', second);
+  await drop('a', third);
+  await userEvent.keyboard('{Control>}{z>3/}{/Control}');
+  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 2' }));
+  expect(asked).not.toHaveBeenCalledWith('undo', { call: 'call 1' });
 });
 
 it('keeps the hour of what is dragged to another day', async () => {
@@ -73,6 +88,22 @@ it('keeps the hour of what is dragged to another day', async () => {
   const { changed, drop } = await start(task, byDay, ['2026-10-24', '2026-10-26'].map((key) => ({ key, count: 1 })), rowsIn);
   await drop('a', '2026-10-26');
   expect(changed.mock.calls[0][0]).toEqual([{ kind: 'task', id: 'a', set: { due: '2026-10-26T12:00:00Z' }, from: { due: '2026-10-24T12:00:00+00:00' } }]);
+});
+
+it.each([
+  ['open', 'won', 'after', ['won', 'open']],
+  ['won', 'open', 'before', ['won', 'open']],
+])('puts the column %s on the side of %s where the line stands', async (carried, on, side, after) => {
+  await start();
+  const lane = (key: string) => document.querySelector(`[data-lane="${key}"]`)!;
+  const dataTransfer = {};
+  fireEvent.dragStart(lane(carried).querySelector('header')!, { dataTransfer });
+  fireEvent.dragOver(lane(carried), { dataTransfer });
+  expect(lane(carried)).not.toHaveAttribute('data-over');
+  fireEvent.dragOver(lane(on), { dataTransfer });
+  expect(lane(on)).toHaveAttribute('data-over', side);
+  fireEvent.drop(lane(on), { dataTransfer });
+  expect([...document.querySelectorAll<HTMLElement>('[data-lane]')].map(({ dataset }) => dataset.lane).slice(0, 2)).toEqual(after);
 });
 
 /** The list of a board on which somebody has chosen which columns show. */

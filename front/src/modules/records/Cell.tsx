@@ -294,11 +294,13 @@ export const Cell = (props: CellProps) => {
         mayEdit={may}
         id={id}
         onClick={(event) => {
-          // Beside a short value the hand shows too. What stands open there belongs to this without lying in it, and is no press on it.
+          // Beside a short value the hand shows too. What stands open there belongs to this without lying in it, and is no press on it. Whoever
+          // marks the value and lets go beside it wants the words, to copy them.
           if (
             event.target === event.currentTarget &&
             field.type !== 'flag' &&
-            !isHead
+            !isHead &&
+            window.getSelection()?.isCollapsed !== false
           )
             press();
         }}

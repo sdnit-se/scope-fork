@@ -13,7 +13,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { fieldOf, mayBegin } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
-import { askedFor, type Row } from '@/records/values';
+import { aheadOf, askedFor, type Row } from '@/records/values';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
 import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
@@ -139,18 +139,18 @@ export const Calendar = () => {
   const [at, setAt] = useState(today);
   /** What somebody types to go to a day. */
   const [typed, setTyped] = useState<string>();
-  const { readDay, writeDay } = useTypedDates();
   const [dragged, setDragged] = useState<string[]>();
   const [over, setOver] = useState<string>();
   const [whole, setWhole] = useState<string>();
   /** Cards that have been dropped on a day, until the next answer has them there. */
   const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
 
-  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: () => void takeBack(), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
+  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: ({ repeat }) => void (repeat || takeBack()), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
 
   const { groups } = view;
   const per = groups?.per === 'day' || groups?.per === 'week' ? groups.per : 'month';
   const by = groups ? fieldOf(kind, groups.by) : undefined;
+  const { readDay, writeDay } = useTypedDates(aheadOf(by));
   const isTime = by?.type === 'time';
   const [first, last] = per === 'month' ? [at.with({ day: 1 }), at.with({ day: at.daysInMonth })] : [at, at];
   const start = per === 'day' ? at : first.subtract({ days: first.dayOfWeek - 1 });

@@ -8,8 +8,6 @@ import { Key } from 'ts-key-enum';
 import { SettingsPath } from 'twenty-shared/types';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 
-import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { getSeparatorsForNumberFormat } from '@/localization/utils/getSeparatorsForNumberFormat';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/input/components/FieldInputDropdown';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
@@ -20,12 +18,12 @@ import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
-import { amountIn, inThrees, isInPoints } from '@/records/numbers';
+import { inThrees, isInPoints } from '@/records/numbers';
 import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
 import { useTold } from '@/records/useTold';
-import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
+import { aheadOf, isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -243,26 +241,23 @@ const USUAL = ['SEK', 'EUR', 'USD', 'NOK', 'DKK', 'GBP'];
 
 const Amount = ({ field, row, typed }: InputProps) => {
   const now = row?.[field.name] as Money | null | undefined;
-  const { numberFormat } = useNumberFormat();
-  const marks = getSeparatorsForNumberFormat(numberFormat);
+  const { marks, read, write } = useNumbers(field);
   const [currency, setCurrency] = useState(
     now?.currency ?? lookOf(field).currency ?? 'SEK',
   );
   const [text, setText] = useState(
-    () =>
-      typed ??
-      inThrees(String(now?.amount ?? '').replace('.', marks.radix), marks),
+    () => typed ?? inThrees(write(now?.amount ?? ''), marks),
   );
   const { sorry, onTyping, leaving } = useReading(
     field,
     (text: string) => {
-      const amount = amountIn(text, marks, currency);
+      const amount = read(text, currency);
 
       return typeof amount === 'number' ? { amount, currency } : amount;
     },
     (text) => {
       const other = USUAL.find(
-        (one) => typeof amountIn(text, marks, one) === 'number',
+        (one) => typeof read(text, one) === 'number',
       );
       if (other)
         return t`The amount is in ${other}, and the box is in ${currency}. Choose ${other} beside it first.`;
@@ -303,7 +298,7 @@ const Amount = ({ field, row, typed }: InputProps) => {
 
 const Day = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
-  const { readDay, writeDay } = useTypedDates();
+  const { readDay, writeDay } = useTypedDates(aheadOf(field));
   const value = row?.[field.name];
   const [was] = useState(() =>
     typeof value === 'string' ? writeDay(Temporal.PlainDate.from(value)) : '',
@@ -337,7 +332,9 @@ const Day = ({ field, row, typed }: InputProps) => {
 
 const Moment = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
-  const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates();
+  const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates(
+    aheadOf(field),
+  );
   const value = row?.[field.name];
   const [was] = useState(() =>
     typeof value === 'string'
@@ -387,7 +384,9 @@ const Moment = ({ field, row, typed }: InputProps) => {
         setTime(time);
         onTyping();
         const read = readTime(time);
-        if (read) write((at ?? rest).withPlainTime(read));
+        // A day that cannot be read stays as it was typed, for whoever typed it to put right.
+        if (read && at !== undefined)
+          write((at ?? rest).withPlainTime(read));
       }}
       onPick={(day) =>
         pick(
@@ -456,7 +455,9 @@ const One = ({ kind, field, row, typed }: InputProps) => {
     <FieldInputDropdown
       label={word(field.words)}
       // The line for none has no value.
-      value={(marked = value ?? '') => ({ [field.name]: marked || null })}
+      value={(marked) =>
+        marked === undefined ? undefined : { [field.name]: marked || null }
+      }
       words={words}
       onDismiss={() => onCancel?.()}
     >

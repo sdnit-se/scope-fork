@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { type Change, type Id, Refused, scope, sentence } from 'scope';
 import { v4 } from 'uuid';
 
-import { word } from '~/areas/word';
 
 /**
  * Words that somebody types in a note or a task. They are kept in the browser from the first key until the server has them, so
@@ -61,8 +60,8 @@ type Sending = {
 export const SORTS = ['note', 'call', 'meeting', 'email'] as const;
 export type Sort = (typeof SORTS)[number];
 
-/** How it goes with them: on their way, there, or refused with a sentence. */
-export type State = { words: Words; sorry?: string };
+/** How it goes with them: on their way, there, or not there with a sentence that says why. Unless they are refused they are sent again. */
+export type State = { words: Words; sorry?: string; isRefused: boolean };
 
 const AFTER = 1_000;
 const AT_MOST = 30_000;
@@ -134,8 +133,12 @@ const now = (id: Id): Id => {
 const show = (id: Id, sorry?: string) => {
   const text = texts.get(id);
   if (text === undefined) return;
-  const { made, from, at } = knownOf(id, text);
-  all.set(id, { words: { ...text, made, from, sent: at >= text.at }, sorry });
+  const { made, from, at, sending } = knownOf(id, text);
+  all.set(id, {
+    words: { ...text, made, from, sent: at >= text.at },
+    sorry,
+    isRefused: sorry !== undefined && sending === undefined,
+  });
   for (const listener of listeners) listener();
 };
 
@@ -367,7 +370,7 @@ const sendNow = async (id: Id) => {
     learn(
       id,
       { ...known, sending: isAway ? sending : undefined },
-      word(sentence(error)),
+      sentence(error),
     );
     if (!isAway) return;
     const count = (tries.get(id) ?? 0) + 1;
@@ -388,6 +391,19 @@ export const send = (first: Id): Promise<void> => {
 
   return turn;
 };
+
+/** Ends when the server has the words or has refused them, however long it is away. */
+export const settled = (id: Id) =>
+  new Promise<void>((done) => {
+    const look = () => {
+      const state = wordsOf(id);
+      if (state && !state.words.sent && !state.isRefused) return;
+      listeners.delete(look);
+      done();
+    };
+    listeners.add(look);
+    look();
+  });
 
 const sendAll = () => {
   for (const [id, { words }] of all) if (!words.sent) void send(id);

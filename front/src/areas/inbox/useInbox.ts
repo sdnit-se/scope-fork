@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useReducer } from 'react';
 import {
   type InboxItem as Item,
   type InboxMark,
@@ -7,25 +7,18 @@ import {
   useAnswer,
 } from 'scope';
 
-const MINUTE = 60_000;
-
-/**
- * What waits for me, true for as long as it is on the screen. Something that was set aside comes back when its time comes, which no change
- * tells of, so it is asked again each minute too.
- */
+/** What waits for me, true for as long as it is on the screen. */
 export const useInbox = () => {
   const [turn, refresh] = useReducer((turn: number) => turn + 1, 0);
-  useEffect(() => {
-    const timer = setInterval(refresh, MINUTE);
-    return () => clearInterval(timer);
-  }, []);
 
   return {
     ...useAnswer(
-      () => scope.act('inbox', {}).then(({ answer }) => answer),
-      'inbox',
-      undefined,
-      turn,
+      // Whoever presses to have it anew is not given what was kept.
+      () =>
+        scope
+          .act('inbox', {}, turn > 0 ? {} : undefined)
+          .then(({ answer }) => answer),
+      `inbox ${turn}`,
     ),
     refresh,
   };

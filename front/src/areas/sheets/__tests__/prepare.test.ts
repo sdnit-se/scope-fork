@@ -212,7 +212,6 @@ it('sends rows whose answer was lost as the same call, so that none is told of a
     [{ nr: 1, change: { kind: 'company', id: 'a', make: true } }],
     'whole',
     () => true,
-    ({ sentence }) => sentence,
   );
   jest.restoreAllMocks();
   expect(kept).toMatchObject({ saved: 1, refused: [], parts: [{ rows: 1 }] });

@@ -23,7 +23,6 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
-import { word } from '~/areas/word';
 import { formatToHumanReadableDate } from '~/utils/date-utils';
 
 const StyledRow = styled(Card.Content)`
@@ -101,7 +100,7 @@ export const FileRow = ({ file, canChange, divider, onShow }: FileRowProps) => {
   const address = fileAddress(file.id);
 
   const tell = (e: unknown) =>
-    enqueueToast({ status: 'error', children: word(sentence(e)) });
+    enqueueToast({ status: 'error', children: sentence(e) });
 
   const rename = () => {
     if (typed === undefined) return;

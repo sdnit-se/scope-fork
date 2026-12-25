@@ -25,6 +25,7 @@ import {
 } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
+import { v4 } from 'uuid';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { BoxedCell } from '@/records/Cell';
@@ -36,14 +37,20 @@ import {
   useNewDraft,
   useTakeLeft,
 } from '@/records/form/form';
-import { keepTyped } from '@/records/keepTyped';
+import {
+  isPressedHere,
+  TAKES_TYPED,
+  takeTyped,
+  wrongInput,
+} from '@/records/form/takeTyped';
+import { keepTyped, opensNoBox } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
 import { seen, useRows } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
-import { useMake } from '@/records/useMake';
-import { DraftContext } from '@/records/useSave';
+import { isUnanswered, useMake } from '@/records/useMake';
+import { DraftContext, same, written } from '@/records/useSave';
 import { isEmpty, type Row, type Values } from '@/records/values';
 import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
@@ -52,7 +59,6 @@ import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
-import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { SidePanelFooter } from '@/ui/layout/side-panel/components/SidePanelFooter';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -90,28 +96,6 @@ const StyledLeft = styled.div`
 
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 
-/** Whether an input holds what cannot be kept, such as half an address or a name that no company goes by. It stays open then, and says so. */
-const wrongInput = () =>
-  document.querySelector<HTMLInputElement>(
-    'input[aria-invalid="true"], input[data-finds-nothing]',
-  );
-
-/** Whether somebody has typed a word there for a choice or a link, and not picked one yet. */
-const isLooking = (box: EventTarget): box is HTMLInputElement =>
-  box instanceof HTMLInputElement &&
-  box.matches('[data-dropdown-search]') &&
-  box.value.trim() !== '';
-
-/** Picks what is looked for, as Tab does, and waits for what is found. Gives back whether nothing is left there. */
-const pickTyped = async (box: HTMLInputElement) => {
-  const how = { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true };
-  box.dispatchEvent(new window.KeyboardEvent('keydown', how));
-  for (let n = 0; n < 100 && box.isConnected; n++)
-    await new Promise((next) => setTimeout(next, 50));
-
-  return !box.isConnected;
-};
-
 type FormProps = { form: Form; kind: Kind; page: string };
 
 const Fields = ({ form, kind, page }: FormProps) => {
@@ -137,7 +121,6 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const boxes = useRef<HTMLDivElement>(null);
   const last = useRef<Element | null>(null);
-  const isPicking = useRef(false);
   const options = useId();
 
   // Whoever may make a record may write in all of it until it is made.
@@ -155,55 +138,67 @@ const Fields = ({ form, kind, page }: FormProps) => {
       fields.find((field) => field.type !== 'flag' && isEmpty(field, row))
         ?.name,
   );
+  useEffect(() => {
+    if (first === undefined) opensNoBox();
+  }, [first]);
   const count = shown.length + others.length;
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);
 
   // It may have been made, and only the answer was lost. Whoever took it back then would write the next record over it.
+  const { sent, values: wrote = {} } = form.left ?? {};
   const { rows: before } = useRows(
     kind.name,
-    form.left && { fields: [], where: { field: 'id', is: form.left.id } },
+    sent && { fields: [], where: { field: 'id', is: sent.id } },
   );
-  const wasMade = before?.[0];
+  const wasMade = sent && before?.[0];
+  // What they wrote after that was not sent, so it can still be had, for another one.
+  const isMore =
+    wasMade !== undefined &&
+    Object.entries(wrote).some(
+      ([name, value]) => !same(value, sent?.values[name]),
+    );
+  const isDone = wasMade && !isMore;
   const keepForm = useCallback(() => {
-    if (!isMade.current) keep(wasMade ? { ...form, left: undefined } : form);
-  }, [keep, form, wasMade]);
+    if (!isMade.current) keep(isDone ? { ...form, left: undefined } : form);
+  }, [keep, form, isDone]);
   useEffect(keepForm, [keepForm, row]);
   useEffect(() => {
     window.addEventListener('pagehide', keepForm);
 
-    return () => window.removeEventListener('pagehide', keepForm);
+    return () => {
+      window.removeEventListener('pagehide', keepForm);
+      // What the last input said as it was left has not been drawn yet when the menu takes the place of the form.
+      keepForm();
+    };
   }, [keepForm]);
 
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
-    // The input that was left says what it holds first.
-    await new Promise((then) => setTimeout(then));
-    const wrong = wrongInput();
-    if (wrong) {
+    if (!(await takeTyped())) {
       setIsBusy(false);
-      wrong.focus();
 
       return;
     }
-    const { id, __typename, ...typed } = seen(store, form.id) ?? row;
-    // When it was made and only the answer was lost, a list may have put more in the row, such as a name that is worked out.
+    const { id: _, __typename, ...typed } = seen(store, form.id) ?? row;
     const values: Values = Object.fromEntries(
-      Object.entries(typed).filter(
-        ([name, value]) =>
-          value != null &&
-          (name in form.values || fieldOf(kind, name)?.sets !== false),
-      ),
+      Object.entries(typed).filter(([, value]) => value != null),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
+    const { id } = (form.sent ??= { id: v4(), values: written(values) });
+    keepForm();
     isMade.current = await make(
       // Those that were made for a link that leads elsewhere by now are not needed.
       ...form.made.filter((one) => linked.includes(one.id)),
       { kind: kind.name, id, values },
     );
     setIsBusy(false);
-    if (!isMade.current) return;
+    if (!isMade.current) {
+      if (!isUnanswered(id)) form.sent = undefined;
+
+      return;
+    }
     forget(kind.name);
 
     if (another) {
@@ -236,24 +231,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.preventDefault();
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
-      const { altKey, target } = event;
-      if (isLooking(target)) {
-        isPicking.current = true;
-        void pickTyped(target).then((isPicked) => {
-          if (isPicked) void create(altKey);
-        });
-        isPicking.current = false;
-
-        return;
-      }
-      // Whoever has been told that it is wrong would let go of it by leaving once more.
-      if (!wrongInput()) leaveInputs();
-      void create(altKey);
+      void create(event.altKey);
     }
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.
     if (
       event.key === 'Tab' &&
-      !isPicking.current &&
+      !isPressedHere(event.nativeEvent) &&
       !boxes.current?.contains(event.target as Node)
     ) {
       const all = [
@@ -297,20 +280,45 @@ const Fields = ({ form, kind, page }: FormProps) => {
           onFocusCapture={({ target }) => stands(target)}
           onClickCapture={({ target }) => stands(target as Element)}
         >
-          {form.left && before && (
+          {form.left && (before || !sent) && (
             <StyledLeft>
               {wasMade
                 ? t`What you wrote here before has been created, though no answer came.`
-                : t`You wrote something here before that was never created.`}
-              <LightButton
-                onClick={() =>
-                  wasMade
-                    ? open(kind.name, wasMade.id, false, form.staysHere)
-                    : takeLeft(page, form)
-                }
-              >
-                {wasMade ? t`Open it` : t`Get it back`}
-              </LightButton>
+                : t`You wrote something here before that was never created.`}{' '}
+              {isMore && t`What you wrote after that is not saved.`}
+              {wasMade && (
+                <LightButton
+                  onClick={() =>
+                    open(kind.name, wasMade.id, false, form.staysHere)
+                  }
+                >
+                  {t`Open it`}
+                </LightButton>
+              )}
+              {!isDone && (
+                <LightButton
+                  onClick={() =>
+                    takeLeft(
+                      page,
+                      wasMade && form.left
+                        ? {
+                            ...form,
+                            left: {
+                              values: wrote,
+                              // What went along with it is there already.
+                              made: form.left.made.filter(
+                                ({ id }) =>
+                                  !Object.values(sent?.values ?? {}).includes(id),
+                              ),
+                            },
+                          }
+                        : form,
+                    )
+                  }
+                >
+                  {t`Get it back`}
+                </LightButton>
+              )}
             </StyledLeft>
           )}
           {fields.map((field) => (
@@ -365,6 +373,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
               color="accent"
               shortcut={['Mod', 'Enter']}
               loading={isBusy}
+              {...TAKES_TYPED}
               onClick={() => void create()}
             >{t`Create`}</Button>,
           ]}

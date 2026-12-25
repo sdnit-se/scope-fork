@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { type Id, Refused, scope, sentence } from 'scope';
 import { NavigationMenuItemType } from 'twenty-shared/types';
+import { fastDeepEqual } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import {
@@ -114,6 +115,8 @@ type Draft = Layout & {
   name: string;
   /** What stood there when somebody began to arrange it. */
   saw: { name: string; layout: unknown };
+  /** The tabs that they began with. One with nothing on it gets its first by itself. */
+  began: Tab[];
 };
 
 /** Dashboards that are being arranged and not saved yet. Whoever looks at another page meanwhile, or loads this one again, goes on from there. */
@@ -124,9 +127,9 @@ const draftsState = atomWithStorage<Record<Id, Draft>>(
   { getOnInit: true },
 );
 
-/** Whether there is anything in it. A page that has nothing on it begins to be arranged by itself. */
-const isFilled = ({ name, tabs, saw }: Draft) =>
-  name !== saw.name || tabs.some(({ blocks }) => blocks.length > 0);
+/** Whether anything has been done in it. Whoever only pressed Edit finds the dashboard as it is when they come back. */
+const isChanged = ({ name, tabs, saw, began }: Draft) =>
+  name !== saw.name || !fastDeepEqual(tabs, began);
 
 const asFilledIn = (chart: ChartBlock): ChartBlock => ({
   ...chart,
@@ -203,7 +206,7 @@ export default function Dashboard() {
   useEffect(
     () => () =>
       setDrafts(({ [id]: was, ...others }) =>
-        was && isFilled(was) ? { ...others, [id]: was } : others,
+        was && isChanged(was) ? { ...others, [id]: was } : others,
       ),
     [id, setDrafts],
   );
@@ -227,7 +230,7 @@ export default function Dashboard() {
   const at = all.findIndex((one) => one.id === id);
 
   const tell = (error: unknown) =>
-    enqueueToast({ status: 'error', children: word(sentence(error)) });
+    enqueueToast({ status: 'error', children: sentence(error) });
   const stop = () => {
     setDraft(() => undefined);
     setPicked(undefined);
@@ -267,10 +270,12 @@ export default function Dashboard() {
   const arrange = () => {
     setPicked(undefined);
     const first = { id: crypto.randomUUID(), title: t`Tab 1`, blocks: [] };
+    const tabs = kept.tabs.length === 0 ? [first] : kept.tabs;
     setDraft(() => ({
       name,
       saw: { name, layout: row?.layout },
-      tabs: kept.tabs.length === 0 ? [first] : kept.tabs,
+      began: tabs,
+      tabs,
     }));
   };
   // One with nothing on it has nothing to show, so whoever may put something there begins with that.
@@ -473,7 +478,7 @@ export default function Dashboard() {
           <StyledSaid>{t`This dashboard is gone, or closed to you.`}</StyledSaid>
         ) : row === undefined ? (
           sorry ? (
-            <StyledSaid role="alert">{word(sorry)}</StyledSaid>
+            <StyledSaid role="alert">{sorry}</StyledSaid>
           ) : (
             <Waiting />
           )

@@ -15,17 +15,24 @@ export const rowClass = css`
   position: absolute;
   width: 100%;
 
+  /* Over the colour of the cell and not in its place, or what is scrolled away under the first column would be seen through it. */
   &:hover > * {
-    background: ${themeCssVariables.background.transparent.lighter};
+    background-image: linear-gradient(
+      ${themeCssVariables.background.transparent.lighter} 0 0
+    );
   }
 
   &[data-spot] > * {
-    background: ${themeCssVariables.accent.quaternary};
+    background-image: linear-gradient(
+      ${themeCssVariables.accent.quaternary} 0 0
+    );
     border-color: ${themeCssVariables.border.color.medium};
   }
 
   &[data-picked] > * {
-    background: ${themeCssVariables.accent.quaternary};
+    background-image: linear-gradient(
+      ${themeCssVariables.accent.quaternary} 0 0
+    );
   }
 `;
 

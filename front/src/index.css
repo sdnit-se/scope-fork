@@ -40,6 +40,11 @@ html.light {
   }
 }
 
+/* A browser that cannot do it right. See index.tsx. */
+html[data-size='usual'] {
+  --t-zoom: 1;
+}
+
 /* Inside twenty-ui's layer so component styles, front-component CSS
    included, still override these element defaults. */
 @layer twenty-ui {

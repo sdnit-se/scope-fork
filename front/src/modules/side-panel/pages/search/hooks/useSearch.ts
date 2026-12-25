@@ -60,9 +60,12 @@ export const useSearch = (
     JSON.stringify([asked, only, kinds.map(({ name }) => name)]),
   );
 
+  const isOther = answer?.asked !== words.trim();
+
   return {
-    hits: answer?.hits ?? [],
-    isLooking: sorry === undefined && answer?.asked !== words.trim(),
+    // What was found before stands there while it looks, but nobody finds a customer among it when no answer comes.
+    hits: sorry !== undefined && isOther ? [] : (answer?.hits ?? []),
+    isLooking: sorry === undefined && isOther,
     sorry,
   };
 };

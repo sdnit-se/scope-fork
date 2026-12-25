@@ -106,8 +106,8 @@ export const SidePanelSearchRecordsPage = () => {
         selectableItemIds={selectableItemIds}
         loading={isLooking && hits.length === 0}
         noResults={hits.length === 0}
+        noResultsText={sorry}
       >
-        {sorry && <SidePanelGroup heading={sorry}>{null}</SidePanelGroup>}
         {hits.length > 0 && (
           <SidePanelGroup heading={t`Results`}>
             {hits.map((item) => {

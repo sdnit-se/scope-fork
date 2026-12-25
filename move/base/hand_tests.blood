@@ -591,3 +591,24 @@ test "the comparison afterwards also looks at what was laid in the last moment, 
         }
     }
 }
+
+test "whoever still has the old program open while everything goes over does not make the comparison after it fail" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            signed_in(901, "one")?
+            let r = whole_plan()?
+            let _ = laid_again()?
+            assert handing(r.plan.areas)? == "done"
+            assert held_after(whole_plan()?)?.differs == 0
+            // Until the old program sleeps, a window that is open there goes on reading, and it writes when somebody was last there.
+            there("UPDATE core.\"userSession\" SET \"lastActiveAt\" = now() + interval '2 minutes' WHERE id = n(901)")?
+            let used = held_after(whole_plan()?)?
+            there("UPDATE core.\"userSession\" SET \"revokedAt\" = now() WHERE id = n(901)")?
+            let left = held_after(whole_plan()?)?
+            signed_in(902, "two")?
+            let c = held_after(whole_plan()?)?
+            assert used.differs == 0 && left.differs == 0 && c.differs == 0
+        }
+    }
+}

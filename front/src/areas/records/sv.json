@@ -24,7 +24,7 @@
   "Hide fields": "Dölj fält",
   "Hide {words}": "Dölj {words}",
   "Is open first on a phone and in the panel": "Öppnas först på telefon och i panelen",
-  "If you go on, it is linked to {to} instead, and no longer to {from}.": "Om du fortsätter kopplas den till {to} i stället, och inte längre till {from}.",
+  "If you go on, {name} is linked to {to} instead, and no longer to {from}.": "Om du fortsätter kopplas {name} till {to} i stället, och inte längre till {from}.",
   "Its name": "Namnet",
   "Kind of page": "Typ av sida",
   "Large screens only": "Bara stora skärmar",

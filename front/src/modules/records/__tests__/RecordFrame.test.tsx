@@ -330,6 +330,7 @@ it('asks before it takes somebody away from another company, and names it', asyn
 
   await pick('Åsa Öberg');
   expect(await screen.findByText('Åsa Öberg är kopplad till Sydkraft')).toBeVisible();
+  expect(screen.getByText('Om du fortsätter kopplas Åsa Öberg till Nordkraft i stället, och inte längre till Sydkraft.')).toBeVisible();
   expect(changes()).toEqual([]);
   await userEvent.click(screen.getByRole('button', { name: 'Avbryt' }));
   expect(changes()).toEqual([]);

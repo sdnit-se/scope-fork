@@ -1,7 +1,7 @@
 import { type Kind, type Where } from 'scope';
 
 import { fromAddress } from '@/lists/address';
-import { partsOf, withinGroup } from '@/lists/groups';
+import { partsOf, placesFor, withinGroup } from '@/lists/groups';
 import { type Test, testOf, testsIn, whereOf } from '@/lists/tests';
 import { figureOf } from '@/lists/totals';
 import { valuesFor } from '@/lists/useNew';
@@ -58,6 +58,29 @@ it('gives a new record what the list asks for', () => {
   const me = { id: 'm', name: 'Me' };
   const where = { all: [{ field: 'stage', is: ['second', 'first'] }, { field: 'owner', is: ['me'] }, { field: 'amount', from: 100 }, { field: 'closes', from: 'today-7d', before: 'today' }, { field: 'made_at', empty: false }, { field: 'tags', is: ['a', 'b'] }] };
   expect(valuesFor(kind, where, me)).toEqual({ stage: 'second', owner: me, amount: { amount: 100, currency: 'SEK' }, tags: ['a'] });
+});
+
+it('gives a new record nothing that its field cannot hold', () => {
+  const some = { ...kind, fields: [...kind.fields, field('due', 'time'), field('email', 'email'), field('site', 'text', { shown: { as: 'web' } })] } as unknown as Kind;
+  const where = { all: [{ field: 'due', from: '2026-12-31', before: '2027-01-01' }, { field: 'email', has: 'fjell' }, { field: 'site', has: 'fjell' }, { field: 'name', has: 'Fjell' }] };
+  expect(valuesFor(some, where, undefined, 'Europe/Stockholm')).toEqual({ due: '2026-12-30T23:00:00Z', name: 'Fjell' });
+});
+
+// Where a card stands in its column is where it was dropped, also among those that nobody has given a place.
+it.each<[string, (number | null)[], number, Record<string, number>]>([
+  ['between two', [1, 2], 1, { x: 1.5 }],
+  ['above all', [4, 5], 0, { x: 3 }],
+  ['below all', [4, 5], 2, { x: 6 }],
+  ['in an empty column', [], 0, { x: -1 }],
+  ['below some without a place', [4, null, null, null], 3, { b: 5, c: 6, x: 7 }],
+  ['above some without a place', [null, null], 0, { x: -1 }],
+  ['between two with the same place', [3, 3, 3.5, 9], 1, { x: 4, b: 5, c: 6 }],
+])('places a card %s', (_, there, at, then) => {
+  const rows = there.map((place, n) => ({ id: 'abcdef'[n], place }));
+  const places = Object.fromEntries(placesFor(['x'], at, rows).map(({ id, place }) => [id, place]));
+  expect(places).toEqual(then);
+  const after = rows.toSpliced(at, 0, { id: 'x', place: null }).map(({ id, place }) => ({ id, place: places[id] ?? place ?? Infinity }));
+  expect(after.toSorted((a, b) => a.place - b.place).map(({ id }) => id)).toEqual(after.map(({ id }) => id));
 });
 
 it('puts groups in the order that the company gave its choices, and those without one last', () => {

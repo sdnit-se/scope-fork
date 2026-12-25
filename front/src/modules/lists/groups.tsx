@@ -1,8 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { type Field, type Linked, type Where } from 'scope';
+import { Temporal } from 'temporal-polyfill';
 import { Tag } from 'twenty-ui/primitives/data-display';
 
 import { ChoiceTag, Shown, wordOf } from '@/records/Shown';
+import { type Row } from '@/records/values';
 import { type Groups } from '@/lists/view';
 import { type Group } from '@/lists/totals';
 
@@ -19,6 +21,36 @@ const next = (day: string, per: Groups['per']) => {
   else if (per === 'week') date.setUTCDate(date.getUTCDate() + 7);
   else date.setUTCMonth(date.getUTCMonth() + (per === 'month' ? 1 : per === 'quarter' ? 3 : 12));
   return date.toISOString().slice(0, 10);
+};
+
+/** The moment when a day begins where the reader is, for a field that holds a time, or the day itself. */
+export const beginningOf = ({ type }: Pick<Field, 'type'>, day: string, zone: string) =>
+  type === 'time' ? Temporal.PlainDate.from(day).toZonedDateTime(zone).toInstant().toString() : day;
+
+/**
+ * Which place each of these gets for them to stand at `at` among the rows of a column, in the order that they are shown in. Rows without
+ * a place stand last, so those above get one too, or what is dropped below them would jump to the top. Those below move on when there is no room.
+ */
+export const placesFor = (ids: string[], at: number, rows: Row[]): { id: string; place: number }[] => {
+  const placeOf = (row: Row | undefined) => (typeof row?.place === 'number' ? row.place : undefined);
+  const next = placeOf(rows[at]);
+  const moved: { id: string; place: number }[] = [];
+  let last: number | undefined;
+  const put = (id: string, place: number) => moved.push({ id, place: (last = place) });
+  for (const row of rows.slice(0, at)) {
+    const place = placeOf(row);
+    if (place === undefined) put(row.id, (last ?? 0) + 1);
+    else last = place;
+  }
+  last ??= (next ?? 0) - ids.length - 1;
+  const step = next !== undefined && next > last ? (next - last) / (ids.length + 1) : 1;
+  for (const id of ids) put(id, last + step);
+  for (const row of rows.slice(at)) {
+    const place = placeOf(row);
+    if (place === undefined || place > last) break;
+    put(row.id, last + 1);
+  }
+  return moved;
 };
 
 /** The test for the records of one group. */

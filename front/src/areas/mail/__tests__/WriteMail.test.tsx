@@ -37,6 +37,7 @@ const review = {
   no_mailings: [],
   counted: 'ask',
 };
+const bo = { id: 'p2', kind: 'person', name: 'Bo', why: 'in_mail', usual: true };
 
 jest.mock('scope', () => ({
   sentence: (error: Error) => error.message,
@@ -48,7 +49,12 @@ jest.mock('scope', () => ({
       if (name === 'mail.write' && server.broken) throw new Error('No line.');
 
       return {
-        answer: { 'mail.begin': begun, 'mail.review': review }[name],
+        answer: {
+          'mail.begin': begun,
+          'mail.review': (input as { cc?: string[] }).cc?.length
+            ? { ...review, links: [...review.links, bo] }
+            : review,
+        }[name],
       };
     },
   },
@@ -217,4 +223,23 @@ it('leaves what somebody has gone on writing when the mail before it turns out t
   expect(screen.getByLabelText('Copy to')).toHaveValue('bo@boats.test');
   // The one that was sent is not told of again.
   expect(screen.queryByText('Sent ✓')).not.toBeInTheDocument();
+});
+
+it('keeps the mail where somebody has said, also when they mend it and look once more', async () => {
+  const user = userEvent.setup();
+  render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  await user.click(await screen.findByRole('checkbox', { name: /Kim/ }));
+  await user.click(screen.getByRole('checkbox', { name: /Boats/ }));
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await user.type(screen.getByLabelText('Copy to'), 'bo@boats.test');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  // Somebody new in it is ticked as ever.
+  expect(await screen.findByRole('checkbox', { name: /Bo Contact/ })).toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Send now' }));
+  expect(
+    server.asked.find(({ name }) => name === 'mail.write')?.input,
+  ).toMatchObject({ links: ['d1', 'p2'] });
 });

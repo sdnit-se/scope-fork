@@ -236,7 +236,11 @@ export default function LogMail() {
             title={t`Link to`}
             links={opened.links}
             chosen={links}
-            choose={setLinks}
+            choose={(one, isOn) =>
+              setLinks(
+                isOn ? [...links, one] : links.filter((each) => each !== one),
+              )
+            }
             disabled={busy}
           />
           {opened.strangers.length > 0 && (

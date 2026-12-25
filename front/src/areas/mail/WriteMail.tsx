@@ -53,7 +53,12 @@ export default function WriteMail() {
   const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
-  const [links, setLinks] = useState<string[]>([]);
+  // What somebody has ticked or unticked themselves holds for the whole mail, however often they mend it and look again.
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const links =
+    review?.links
+      .filter((one) => ticked[one.id] ?? one.usual)
+      .map((one) => one.id) ?? [];
   // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
   const [handed, setHanded] = useState<{ note: string; draft: typeof draft }>();
   const note = handed?.note ?? '';
@@ -95,7 +100,7 @@ export default function WriteMail() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [asked]);
 
-  const look = (asking = asks, chosen?: string[]) =>
+  const look = (asking = asks) =>
     run(async () => {
       const { answer } = await scope.act('mail.review', {
         about: id,
@@ -110,9 +115,6 @@ export default function WriteMail() {
 
       setReview(answer);
       setAsks(asking);
-      setLinks(
-        chosen ?? answer.links.filter((one) => one.usual).map((one) => one.id),
-      );
     });
 
   const send = async (reviewed: Review) => {
@@ -160,6 +162,7 @@ export default function WriteMail() {
   const again = () => {
     setHanded(undefined);
     setAsks(false);
+    setTicked({});
     void begin();
   };
 
@@ -462,7 +465,7 @@ export default function WriteMail() {
                 type="checkbox"
                 checked={asks}
                 disabled={busy}
-                onChange={({ target }) => void look(target.checked, links)}
+                onChange={({ target }) => void look(target.checked)}
               />
               <span>
                 {t`Ask whether you may see when they open your mail and what they click on`}
@@ -484,7 +487,7 @@ export default function WriteMail() {
             title={t`Keep on`}
             links={review.links}
             chosen={links}
-            choose={setLinks}
+            choose={(one, isOn) => setTicked({ ...ticked, [one]: isOn })}
             disabled={busy}
           />
           <div className="actions last">

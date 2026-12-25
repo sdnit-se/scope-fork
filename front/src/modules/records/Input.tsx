@@ -25,7 +25,7 @@ import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
 import { useTold } from '@/records/useTold';
-import { AHEAD, isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
+import { aheadOf, isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -303,7 +303,7 @@ const Amount = ({ field, row, typed }: InputProps) => {
 
 const Day = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
-  const { readDay, writeDay } = useTypedDates(AHEAD[field.name]);
+  const { readDay, writeDay } = useTypedDates(aheadOf(field));
   const value = row?.[field.name];
   const [was] = useState(() =>
     typeof value === 'string' ? writeDay(Temporal.PlainDate.from(value)) : '',
@@ -338,7 +338,7 @@ const Day = ({ field, row, typed }: InputProps) => {
 const Moment = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
   const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates(
-    AHEAD[field.name],
+    aheadOf(field),
   );
   const value = row?.[field.name];
   const [was] = useState(() =>

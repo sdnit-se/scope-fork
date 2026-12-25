@@ -28,8 +28,8 @@ type Draft = Record<
 const addresses = (text: string) =>
   addressesIn(text).map((one) => one.toLowerCase());
 
-const time = (at: string) =>
-  new Date(at).toLocaleTimeString(undefined, {
+const time = (at: string, locale: string) =>
+  new Date(at).toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -37,7 +37,7 @@ const time = (at: string) =>
 /** Writes one mail from the person's own Gmail about the record that is open. Nothing goes before it has been looked over. */
 export default function WriteMail() {
   const { id = '' } = useParams();
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { busy, sorry, run } = useOneAtATime();
   const [begun, setBegun] = useState<Begun>();
@@ -334,7 +334,7 @@ export default function WriteMail() {
                 {begun.threads.map((one) => (
                   <option key={one.note} value={one.note}>
                     {one.subject || t`(no subject)`}
-                    {one.at && ` · ${new Date(one.at).toLocaleDateString()}`}
+                    {one.at && ` · ${new Date(one.at).toLocaleDateString(i18n.locale)}`}
                   </option>
                 ))}
               </select>
@@ -460,7 +460,7 @@ export default function WriteMail() {
                 {t`Ask whether you may see when they open your mail and what they click on`}
                 <small>
                   {review.asked_at
-                    ? t`You asked on ${new Date(review.asked_at).toLocaleDateString()}, and they have not answered.`
+                    ? t`You asked on ${new Date(review.asked_at).toLocaleDateString(i18n.locale)}, and they have not answered.`
                     : t`They answer yes or no on a page of their own. Nothing is counted before that.`}
                 </small>
               </span>
@@ -470,7 +470,7 @@ export default function WriteMail() {
             <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>
           )}
           {review.just_sent.length > 0 && (
-            <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map(time).join(', ')}. See that it is not the same mail once more.`}</p>
+            <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map((at) => time(at, i18n.locale)).join(', ')}. See that it is not the same mail once more.`}</p>
           )}
           <SaveOn
             title={t`Keep on`}

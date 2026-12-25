@@ -173,6 +173,43 @@ test "a list follows a view with the rights of whoever asks, and one that cannot
     }
 }
 
+test "a list that follows a view leaves out the groups that the view hides" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (list, people) = listed_people(sven, ["anna@acme.example", "bo@acme.example", "cia@acme.example"])?
+            let _ = tried(olga, "change", these([
+                Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_hired"), to("words", "Subcontractor"), to("type", "flag"), to("closed", false)]),
+                Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_size"), to("words", "Size"), to("type", "choice"), to("closed", false), to("choices", json_of(r#"[{"is":"small","words":"Small"},{"is":"big","words":"Big"}]"#))]),
+            ]))?
+            let view = new_id()?
+            let _ = tried(sven, "change", these([
+                Change.to("person", people[0], [to("c_hired", true), to("c_size", "big")]), Change.to("person", people[1], [to("c_hired", false), to("c_size", "small")]),
+                Change.make("view", view, [to("name", "A"), to("looks", "table"), to("ask", asking("person", r#"{"where":{"field":"email","has":"acme"}}"#))]), Change.to("list", list, [to("view", view)]),
+            ]))?
+            let cases: Vec<(str, str)> = [
+                (r#"{"by":"c_hired","shown":["false",null]}"#, "bo cia"),
+                (r#"{"by":"c_hired","shown":["true"]}"#, "anna"),
+                (r#"{"by":"c_size","shown":["small"]}"#, "bo"),
+                (r#"{"by":"c_size","shown":[null]}"#, "cia"),
+                // As on the screen, where all show again when the last one is hidden, and nobody can hide a colleague.
+                (r#"{"by":"c_size","shown":[]}"#, "anna bo cia"),
+                (r#"{"by":"c_size"}"#, "anna bo cia"),
+                (r#"{"by":"responsible"}"#, "anna bo cia"),
+                ("null", "anna bo cia"),
+            ]
+            for (groups, gets) in cases {
+                let _ = tried(sven, "change", these([Change.to("view", view, [to("groups", json_of(groups))])]))?
+                assert left_out(sven, list, "business")?.replace(":gets it", "") == gets
+            }
+            // What hides them is closed to whoever asks, and it is refused, since it would go to more.
+            let _ = tried(sven, "change", these([Change.to("view", view, [to("groups", json_of(r#"{"by":"c_size","shown":["small"]}"#))])]))?
+            let _ = tried(olga, "change", these([Change.to("field", field_id("person", "c_size")?, [to("closed", true)])]))?
+            assert (try called(sven, "audience", scope.audience.AskAudience { list })) is .Err(e) && e.field == .Some("c_size")
+        }
+    }
+}
+
 test "that somebody is a candidate is only said to whoever may see it, and people are put on a list many at a time" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

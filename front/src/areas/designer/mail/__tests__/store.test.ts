@@ -3,7 +3,7 @@ import { Refused, scope } from 'scope';
 
 import { words } from '~/areas/swedish';
 
-import { history, watchStart } from '../store.ts';
+import { history, lists, watchStart } from '../store.ts';
 
 test('a refusal with a name in it is said in the language of the reader', async () => {
   i18n.loadAndActivate({ locale: 'sv-SE', messages: words });
@@ -21,4 +21,20 @@ test('the list of mails hears of all that their state goes by', async () => {
   watchStart(() => undefined);
 
   expect((await watch.mock.lastCall?.[0]())?.rests).toEqual(expect.arrayContaining(['brand', 'design', 'mailed', 'letter', 'clock']));
+});
+
+test('a list that follows a view is counted without the groups that the view hides', async () => {
+  const asks = { where: { field: 'email', empty: false } };
+  jest.spyOn(scope, 'call').mockResolvedValue({
+    answers: [
+      { rows: [{ id: 'l', name: 'Customers', view: { id: 'v', name: 'Theirs' }, made_at: '2026-12-01' }] },
+      { groups: [] },
+      { rows: [{ id: 'v', ask: { kind: 'person', ...asks }, groups: { by: 'c_hired', shown: ['false'] } }] },
+      { kinds: [{ name: 'person', fields: [{ name: 'c_hired', type: 'flag' }] }] },
+    ],
+  } as never);
+  const act = jest.spyOn(scope, 'act').mockResolvedValue({ answer: { groups: [{ count: 3 }] } } as never);
+
+  expect(await lists()).toMatchObject({ ok: true, body: [{ name: 'Customers', view: true, people: 3 }] });
+  expect(act).toHaveBeenCalledWith('total', { kind: 'person', where: { all: [asks.where, { field: 'c_hired', is: [false] }] } });
 });

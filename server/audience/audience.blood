@@ -88,7 +88,10 @@ pub struct Reached {
 priv struct List { name: Option<str>, view: Option<scope.Id> }
 
 @derive(std.Json)
-priv struct Follows { ask: scope.Find }
+priv struct Follows { ask: scope.Find, groups: Option<Groups> = .None }
+
+@derive(std.Json)
+priv struct Groups { by: str, shown: Option<Vec<Option<str>>> = .None }
 
 @derive(std.Json)
 priv struct Link { id: scope.Id, name: Option<str> }
@@ -128,14 +131,32 @@ pub fn on_list(list: scope.Id) -> Listed needs { scope.Records } fails { scope.R
 
 /// Whoever a view of people shows. A test that cannot be made is refused by its field, since leaving it out would send to more.
 priv fn in_view(view: scope.Id) -> Vec<Somebody> needs { scope.Records } fails { scope.Refusal } {
-    let found: Vec<Follows> = scope.Records.find(scope.Find { kind: "view", fields: .Some(["ask"]), fits: .Some(by_id(["$view"])) })?.each()?
+    let found: Vec<Follows> = scope.Records.find(scope.Find { kind: "view", fields: .Some(["ask", "groups"]), fits: .Some(by_id(["$view"])) })?.each()?
     if found.is_empty() { fail scope.Refusal { record: .Some(view), ..scope.Refusal.new(.Unknown, "The list follows a view that is gone, or closed to you.") } }
     let ask: view scope.Find = found[0].ask
     if ask.kind != "person" { fail scope.Refusal.on("view", "The list follows a view that does not show people.") }
-    let fits: scope.Where = if ask.fits is .Some(one) { one.clone() } else { scope.Where { field: .Some("id"), empty: .Some(false) } }
+    let tests: Vec<scope.Where> = []
+    if ask.fits is .Some(one) { tests.push(one.clone()) }
+    if found[0].groups is .Some(groups) && within_shown(groups)? is .Some(one) { tests.push(one) }
+    let fits = scope.Where { all: .Some(tests) }
     let many: Vec<Many> = scope.decoded(scope.Records.total(scope.Total { kind: "person", fits: .Some(fits.clone()) })?.groups)?
     if !many.is_empty() && many[0].count > MOST { fail too_many() }
     people_in(fits, ask.order ?? [])?
+}
+
+/// The test for the people whose group shows, as `withinShown` in front/src/modules/lists/view.ts has it for the screen. A colleague cannot be
+/// hidden there, and all show when none is left.
+priv fn within_shown(groups: Groups) -> Option<scope.Where> needs { scope.Records } fails { scope.Refusal } {
+    let shown = groups.shown ?? []
+    if shown.is_empty() { return .None }
+    let holds: Option<scope.Holds> = .None
+    for kind in scope.Records.kinds()? { if kind.name == "person" { for field in kind.fields { if field.name == groups.by { holds = .Some(field.holds) } } } }
+    if !(holds is .Some(.Choice | .Flag) | .None) { return .None }
+    let (keys, empty): (Vec<str>, bool) = ([], false)
+    for key in shown { if key is .Some(one) { keys.push(one.clone()) } else { empty = true } }
+    let equals = if holds is .Some(.Flag) { scope.to("is", [key == "true" for key in keys]).1 } else { scope.to("is", keys).1 }
+    let some = scope.Where { field: .Some(groups.by.clone()), equals: .Some(equals) }
+    .Some(if empty { scope.Where { any: .Some([some, scope.Where { field: .Some(groups.by.clone()), empty: .Some(true) }]) } } else { some })
 }
 
 /// Those of these people who are still there, as whoever asks may see them.

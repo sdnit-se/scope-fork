@@ -98,20 +98,40 @@ const fresh = (words: string, among: Written[]): Written => ({
 const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** The choices that a pasted list means, a line for each. One that is there already stays the same one, whatever its capitals. */
-export const pasted = (text: string, among: Written[]): Written[] => {
-  const lines = text
+/**
+ * The choices that a list means, a line for each, when they stood as `began`. One that is there already stays the same one, whatever its
+ * capitals. So does one with other words that stands alone between the same two as before, or its records would lose it. Every other line is
+ * a new choice, and what goes is named when it is saved.
+ */
+export const pasted = (text: string, began: Written[]): Written[] => {
+  const all = text
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '');
-  return lines
-    .filter((line, at) => lines.findIndex((one) => same(one, line)) === at)
-    .map((line, at) => {
-      const there = among.find(({ words }) => same(words, line));
-      return there
-        ? { ...there, words: line }
-        : { ...fresh(line, among), color: MAIN_COLOR_NAMES[at % MAIN_COLOR_NAMES.length] };
-    });
+  const lines = all.filter(
+    (line, at) => all.findIndex((one) => same(one, line)) === at,
+  );
+  const places = lines.map((line) =>
+    began.findIndex(({ words }) => same(words, line)),
+  );
+  const reworded = (at: number) => {
+    const before = at === 0 ? -1 : places[at - 1];
+    const after = at === lines.length - 1 ? began.length : places[at + 1];
+    const isKnown = (at === 0 || before >= 0) && after === before + 2;
+
+    return isKnown && !places.includes(before + 1)
+      ? began[before + 1]
+      : undefined;
+  };
+
+  return lines.map((line, at) => ({
+    ...(began[places[at]] ??
+      reworded(at) ?? {
+        ...fresh(line, began),
+        color: MAIN_COLOR_NAMES[at % MAIN_COLOR_NAMES.length],
+      }),
+    words: line,
+  }));
 };
 
 /** The choices as the server keeps them. A new one gets its permanent value here, from its first words. */
@@ -152,6 +172,7 @@ export const Choices = ({ value, onChange, several, disabled }: ChoicesProps) =>
   const theme = useTheme();
   const colors = useColorLabels();
   const [text, setText] = useState<string>();
+  const [began, setBegan] = useState(value);
   const [withValues, setWithValues] = useState(false);
 
   const set = (key: string, change: Partial<Written>) =>
@@ -176,13 +197,14 @@ export const Choices = ({ value, onChange, several, disabled }: ChoicesProps) =>
                 <Dropdown.Section>
                   <Dropdown.ActionItem
                     startIcon={<IconPencil />}
-                    onClick={() =>
+                    onClick={() => {
+                      setBegan(value.filter(({ words }) => words.trim()));
                       setText(
                         text === undefined
                           ? value.map(({ words }) => words).join('\n')
                           : undefined,
-                      )
-                    }
+                      );
+                    }}
                   >
                     {text === undefined ? t`Bulk edit` : t`Single edit`}
                   </Dropdown.ActionItem>
@@ -210,7 +232,7 @@ export const Choices = ({ value, onChange, several, disabled }: ChoicesProps) =>
             value={text}
             onChange={(next) => {
               setText(next);
-              onChange(pasted(next, value));
+              onChange(pasted(next, began));
             }}
             minRows={5}
             maxRows={15}

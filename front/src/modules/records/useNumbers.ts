@@ -9,11 +9,13 @@ import { lookOf } from '@/records/values';
 export const useNumbers = (field?: Field) => {
   const { numberFormat } = useNumberFormat();
   const marks = getSeparatorsForNumberFormat(numberFormat);
-  const isShare = field !== undefined && lookOf(field).as === 'percent';
+  const { as, currency } = field ? lookOf(field) : {};
+  const isShare = as === 'percent';
 
   return {
     isShare,
-    read: (text: string) => (isShare ? shareFrom(text) : amountIn(text, marks)),
+    read: (text: string) =>
+      isShare ? shareFrom(text) : amountIn(text, marks, currency),
     write: (value: unknown) =>
       String(isShare ? +(Number(value) * 100).toPrecision(15) : value).replace(
         '.',

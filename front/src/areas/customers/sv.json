@@ -81,6 +81,7 @@
   "Nothing is saved until you press Save the deal. The deal will be yours.": "Inget sparas förrän du trycker Spara affären. Du blir ansvarig för affären.",
   "An amount cannot be negative. Write it without the minus sign.": "Beloppet kan inte vara negativt. Skriv det utan minustecken.",
   "Write the amount without points, such as 150 000.": "Skriv beloppet utan punkter, till exempel 150 000.",
+  "The amount is in {other}, and the box is in {currency}. Choose {other} beside it first.": "Beloppet står i {other}, men rutan är i {currency}. Välj {other} bredvid först.",
   "The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.": "Beloppet kunde inte läsas. Skriv det med siffror, till exempel 150 000 eller 150 000,50.",
   "The amount is too large to be saved. Look at the digits.": "Beloppet är för stort för att sparas. Kontrollera siffrorna.",
   "Desired customer": "Önskad kund",

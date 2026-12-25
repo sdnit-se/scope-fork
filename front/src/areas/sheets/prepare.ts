@@ -1,6 +1,14 @@
-import { type Change, type Kind, type Refusal, Refused, scope } from 'scope';
+import {
+  type Change,
+  type Field,
+  type Kind,
+  type Refusal,
+  Refused,
+  scope,
+} from 'scope';
 
-import { type Look } from '@/records/values';
+import { isCalled } from '@/records/numbers';
+import { lookOf } from '@/records/values';
 import {
   idOf,
   type Meant,
@@ -31,6 +39,9 @@ export type Sentences = {
   nobody: (field: string, value: string) => string;
 };
 
+/** The currency of an amount that names none. */
+const usualIn = (field: Field) => lookOf(field).currency ?? 'SEK';
+
 /** Reads every row by where its columns go. */
 export const readRows = (
   { rows }: Sheet,
@@ -41,15 +52,25 @@ export const readRows = (
   rows.map((cells, nr) => {
     const says = new Map<string, unknown>();
     const wrong = new Set<number>();
+    const named = new Map<number, string[]>();
     places.forEach((place, column) => {
       if (!place) return;
-      const { value, wrong: cannot } = read(cells[column] ?? '', place, {
+      const it = read(cells[column] ?? '', place, {
         ...meant,
         choices: choices[column],
       });
-      if (cannot) wrong.add(column);
-      else if (value !== undefined) says.set(idOf(place), value);
+      if (it.wrong) wrong.add(column);
+      else if (it.value !== undefined) says.set(idOf(place), it.value);
+      if (it.named?.length) named.set(column, it.named);
     });
+    // An amount that names its currency is in that, also where the record has another. It is not read as if it were in the one that the row says.
+    for (const [column, all] of named) {
+      const { field } = places[column] as Place;
+      const at = `${field.name}.currency`;
+      const currency = String(says.get(at) ?? usualIn(field));
+      if (all.every((one) => isCalled(one, currency))) says.set(at, currency);
+      else wrong.add(column);
+    }
 
     return { nr, id: crypto.randomUUID(), says, wrong };
   });
@@ -225,10 +246,7 @@ export const changeOf = (
       set[field.name] = {
         amount,
         currency:
-          says.get(`${field.name}.currency`) ??
-          was?.currency ??
-          (field.shown as Look | null)?.currency ??
-          'SEK',
+          says.get(`${field.name}.currency`) ?? was?.currency ?? usualIn(field),
       };
     } else if (
       // Further addresses are added to those that are there. Choices from a list are what the file says.

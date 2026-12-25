@@ -14,6 +14,9 @@ test('an amount is read the way people write one, and what could be two is asked
     ['1 500 000,00', 1_500_000],
     ['1.500.000', 1_500_000],
     ['150 000,50', 150_000.5],
+    ['850 tkr', 850_000],
+    ['1,25 mkr', 1_250_000],
+    ['950 000:-', 950_000],
     ['0', 0],
     ['', null],
     ['  ', null],
@@ -22,6 +25,8 @@ test('an amount is read the way people write one, and what could be two is asked
 
   for (const [typed, sorry] of [
     ['150.000', 'without points'],
+    ['150.000 kr', 'without points'],
+    ['850 EUR', 'could not be read'],
     ['-100', 'cannot be negative'],
     ['−100', 'cannot be negative'],
     ['about 150', 'could not be read'],

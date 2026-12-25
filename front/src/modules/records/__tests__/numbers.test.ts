@@ -54,12 +54,51 @@ describe('an amount', () => {
     ['150.000', swedish, undefined],
     ['75 000 kr', swedish, 75000],
     ['', swedish, null],
+    ['850 tkr', swedish, 850_000],
+    ['850tkr', swedish, 850_000],
+    ['850 TSEK', swedish, 850_000],
+    ['850 tusen', swedish, 850_000],
+    ['1,25 mkr', swedish, 1_250_000],
+    ['1,25 Mkr', english, 1_250_000],
+    ['1,5 mnkr', swedish, 1_500_000],
+    ['0,29 mkr', swedish, 290_000],
+    ['2 miljoner', swedish, 2_000_000],
+    ['1 miljon kronor', swedish, 1_000_000],
+    ['1,5 milj. kr', swedish, 1_500_000],
+    ['950 000:-', swedish, 950_000],
+    ['950 000,-', swedish, 950_000],
+    ['950 000 kr', swedish, 950_000],
+    ['950 000 SEK', swedish, 950_000],
+    ['SEK 950 000', swedish, 950_000],
+    ['950 000 kr.', swedish, 950_000],
+    // Each of these can be two things, or is no amount.
+    ['150.000 kr', swedish, undefined],
+    ['1.250 tkr', swedish, undefined],
+    ['2 m', swedish, undefined],
+    ['12 tim', swedish, undefined],
+    ['kr', swedish, undefined],
+    ['850 tkr till', swedish, undefined],
   ])('is read from %s', (typed, marks, is) => {
     expect(amountIn(typed, marks)).toBe(is);
   });
 
   it.each([
+    ['850 EUR', 'SEK', undefined],
+    ['850 €', 'SEK', undefined],
+    ['850 kr', 'EUR', undefined],
+    ['850 tkr', 'EUR', undefined],
+    ['850 EUR', 'EUR', 850],
+    ['1,5 MEUR', 'EUR', 1_500_000],
+    ['€ 850', 'EUR', 850],
+    ['850 kr', 'NOK', 850],
+  ])('of %s is none in another currency than %s', (typed, currency, is) => {
+    expect(amountIn(typed, swedish, currency)).toBe(is);
+  });
+
+  it.each([
     ['1250000', swedish, '1 250 000'],
+    ['850 ', swedish, '850 '],
+    ['850 tkr', swedish, '850 tkr'],
     ['1 2500', swedish, '12 500'],
     ['1250,', swedish, '1 250,'],
     ['1250,50', swedish, '1 250,50'],

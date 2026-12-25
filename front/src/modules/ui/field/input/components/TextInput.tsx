@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
 import { LightCopyIconButton } from '@/ui/input/components/LightCopyIconButton';
+import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -78,6 +79,7 @@ export const TextInput = ({
   'aria-invalid': isWrong,
 }: TextInputProps) => {
   const [internalText, setInternalText] = useState(value);
+  const marksAll = useMarksAll(selectOnFocus);
 
   const wrapperRef = useRef<HTMLInputElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
@@ -111,9 +113,7 @@ export const TextInput = ({
         placeholder={placeholder}
         onChange={handleChange}
         autoFocus={autoFocus}
-        onFocus={
-          selectOnFocus ? (event) => event.currentTarget.select() : undefined
-        }
+        {...marksAll}
         value={internalText}
         disabled={disabled}
         className={className}

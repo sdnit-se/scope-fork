@@ -60,6 +60,37 @@ describe('an import', () => {
     expect([...one.wrong]).toEqual([2]);
   });
 
+  it('reads an amount in the currency that it names, and never in another', () => {
+    const [, , amount, currency] = places;
+    const { says, wrong } = readRows(
+      {
+        headings: [],
+        rows: [
+          ['850 tkr', ''],
+          ['850 EUR', 'EUR'],
+          ['850 EUR', ''],
+          ['850 kr', 'EUR'],
+          ['850', ''],
+        ],
+      },
+      [amount, currency],
+      {},
+      { word: (text) => text, country: 'SE' },
+    ).reduce(
+      (all, one) => ({
+        says: [...all.says, Object.fromEntries(one.says)],
+        wrong: [...all.wrong, one.wrong.size],
+      }),
+      { says: [] as object[], wrong: [] as number[] },
+    );
+    expect(wrong).toEqual([0, 0, 1, 1, 0]);
+    expect([says[0], says[1], says[4]]).toEqual([
+      { 'revenue.amount': 850_000, 'revenue.currency': 'SEK' },
+      { 'revenue.amount': 850, 'revenue.currency': 'EUR' },
+      { 'revenue.amount': 850 },
+    ]);
+  });
+
   it('adds addresses to those that are there, keeps the currency, and changes nothing that is empty', () => {
     const is = {
       id: 'old',

@@ -233,11 +233,14 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.stopPropagation();
       void create(event.altKey);
     }
-    // An input that is open stands on top of the page, so the browser does not know which box comes after it.
+    const target = event.target as Element;
+    // An input that is open stands on top of the page, so the browser does not know which box comes after it. From a box that has the keyboard
+    // back it would go to the link to the company that has just been picked in it, where Enter leaves the form.
     if (
       event.key === 'Tab' &&
       !isPressedHere(event.nativeEvent) &&
-      !boxes.current?.contains(event.target as Node)
+      (!boxes.current?.contains(target) ||
+        target.matches('[data-field][tabindex="0"]'))
     ) {
       const all = [
         ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??

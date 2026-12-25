@@ -438,10 +438,28 @@ priv fn page(front: str, req: http.Request) -> http.Response needs { std.sys.Fs 
     let last = plain.split("/")
     // A built file has its contents in its name, so it never changes.
     let keep = if plain.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }
-    let found = http.serve_file(std.path.OsPath.from_str(front), if last[last.len() - 1].contains(".") { path } else { "/index.html" }, req, http.FileOptions { cache_control: .Some(keep) })
+    let (root, options) = (std.path.OsPath.from_str(front), http.FileOptions { cache_control: .Some(keep) })
+    let built = plain.starts_with("/assets/")
+    let small: Option<http.Response> = if built { packed(root, path, req, options) } else { .None }
+    let found = small ?? http.serve_file(root, if last[last.len() - 1].contains(".") { path } else { "/index.html" }, req, options)
+    if built { found = found.with_added_header("vary", "accept-encoding") }
     // No other site shows Scope in a frame of its own, where a press would be somebody else's. And nothing runs in the page but what was built
     // with it, whatever somebody has managed to write into it.
     found.with_added_header("content-security-policy", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'").with_added_header("x-content-type-options", "nosniff")
+}
+
+/// The file as it was packed when it was built, for whoever can unpack it. Packing it for each who asks is work that the proxy has no room for when
+/// an office opens Scope at once.
+priv fn packed(root: std.path.OsPath, path: str, req: http.Request, options: http.FileOptions) -> Option<http.Response> needs { std.sys.Fs } {
+    if req.header("range").is_some() { return .None }
+    let takes = [one.split(";")[0].trim().lower() for one in (req.header("accept-encoding") ?? "").split(",") if !one.replace(" ", "").ends_with(";q=0")]
+    for (name, ending) in [("br", "br"), ("gzip", "gz")] {
+        if !takes.contains(name) { continue }
+        let found = http.serve_file(root, "$path.$ending", req, options)
+        let kind = std.mime.from_path(path) ?? "application/octet-stream"
+        if found.status is 200 | 304 { return .Some(found.with_content_type(if kind.starts_with("text/") { "$kind; charset=utf-8" } else { kind.clone() }).with_added_header("content-encoding", name)) }
+    }
+    .None
 }
 
 /// Keeps one cell waiting for news. Browsers are told which kinds were touched, and work that is due is handed out.

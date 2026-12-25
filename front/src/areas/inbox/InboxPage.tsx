@@ -28,12 +28,12 @@ import {
   IconAlertTriangle,
 } from 'twenty-ui/icon';
 import { Button, Skeleton } from 'twenty-ui/primitives';
+import { useIsMobile } from 'twenty-ui/utilities';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import {
   Notice,
   Sheet,
-  useWidth,
 } from '@/settings/mail-sorting/MailSortingParts';
 import { SubmissionById } from '@/website-forms/SubmissionDetailPanel';
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
@@ -271,8 +271,7 @@ const InboxPage = () => {
   const inView = answer?.items.filter((one) => viewOf(one) === view) ?? [];
   const rows = inView.filter((one) => !kind || one.kind === kind);
   const item = rows.find((row) => row.what === itemKey);
-  const [width, measure] = useWidth();
-  const mobile = width < 760;
+  const mobile = useIsMobile();
   const queue = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const labels = categories();
@@ -386,7 +385,7 @@ const InboxPage = () => {
         <PageCardHeader icon={<IconInbox size={18} />} title={t`Inbox`} />
       }
     >
-      <div className={inbox} ref={measure}>
+      <div className={inbox}>
         <nav aria-label={t`Inbox`}>
           <div className={pills}>
             {VIEWS.map((name) => (

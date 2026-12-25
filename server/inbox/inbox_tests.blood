@@ -97,6 +97,32 @@ test "what is read, set aside or dismissed is so for me alone, and comes back wh
     }
 }
 
+test "what comes back after it was set aside or dismissed is not read, until somebody opens it again" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, task) = (hired("Sven", ["seller"])?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("task", task, [to("title", "Call"), to("owner", "me"), to("due", hours(24)?)])]))?
+            let call = scope.inbox.Mark { what: "task:$task" }
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { read: .Some(true), ..call.clone() })?
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { until: .Some(hours(2)?), ..call.clone() })?
+            // What is put away is nothing that anybody has left unread.
+            assert inbox_item(sven, "Call")?.read && inbox_of(sven)?.unread == 0
+            Db.say("BEGIN; ALTER TABLE mark DISABLE TRIGGER keep; UPDATE mark SET until = now() - interval '1 minute', read_at = now() - interval '1 day'; ALTER TABLE mark ENABLE TRIGGER keep; COMMIT")?
+            assert !inbox_item(sven, "Call")?.read && inbox_of(sven)?.unread == 1
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { read: .Some(true), ..call.clone() })?
+            assert inbox_item(sven, "Call")?.read && inbox_of(sven)?.unread == 0
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { dismissed_as: .Some(inbox_item(sven, "Call")?.facts), ..call.clone() })?
+            assert inbox_item(sven, "Call")?.read
+            // Whoever takes it back by hand has it before them.
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { back: true, ..call.clone() })?
+            assert inbox_item(sven, "Call")?.read && inbox_of(sven)?.unread == 0
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { dismissed_as: .Some(inbox_item(sven, "Call")?.facts), ..call.clone() })?
+            let _ = tried(sven, "change", these([Change.to("task", task, [to("due", hours(30)?)])]))?
+            assert !inbox_item(sven, "Call")?.read && inbox_of(sven)?.unread == 1
+        }
+    }
+}
+
 test "what I have dismissed is left out before anything is counted, so it never hides what waits" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

@@ -1,0 +1,33 @@
+namespace scope
+
+test "a word is the same however it is written" {
+    for (said, kept) in [
+        ("Åsa  Öberg", " asa oberg "), ("  A\u{30a}SA!", " asa "), ("", ""), ("%+", ""), ("Þór Großmann", " thor grossmann "), ("Sigurður Łukasz Đorđe Kjær Bjørn", " sigurdur lukasz dorde kjar bjorn "), ("ŒUVRE œuvre ĳs ﬁn", " oeuvre oeuvre ijs fin "),
+        ("070-123 45", " 070 123 45 "), ("asa.lund@fjord.example", " asa lund fjord example "), ("O'Brien & Co", " o brien co "), ("Fjord\u{ad}byn", " fjordbyn "), ("Йожеф Ёлка ΆΓΙΟΣ 王明", " иожеф елка αγιοσ 王明 "), ("𝗔𝗻𝗻𝗮 Ａｎｎａ ²", " anna anna 2 "), ("Ənvər", " anvar "), ("5€ → 😀", " 5 "),
+    ] { std.test.assert_msg(plain(said) == kept, "$said is${plain(said)}") }
+}
+
+/// The ways of each word, with a stroke between two and a comma between words.
+priv fn ways(words: str) -> str { std.text.join([std.text.join(one, "|") for one in asked_as(words, "SE")], ",").replace("\"", "") }
+
+test "a word may be meant in several ways, and a number in groups is one word" {
+    for (said, meant) in [
+        ("Åsa öb", " asa, ob"), ("asa ASA", " asa"), ("", ""), ("%", ""), ("0701", " 0701| 46701"), ("701", " 701| 46701"), ("+46 (0)70 12", " 4607012| 467012| 464607012|( 46) AND ("), ("2024 20", " 202420| 4620242|"),
+    ] { std.test.assert_msg(ways(said).starts_with(meant), "$said is${ways(said)}") }
+    assert asked_as("b", "SE")[0][0].starts_with("\" b \" OR \" ba\" OR") && asked_as("b", "SE")[0][0].ends_with("\" b9\"")
+}
+
+/// Finds in this order, each with the words and the addresses that it has.
+priv fn order(words: str, found: Vec<(str, str, u64, u64)>) -> str {
+    let all: Vec<Candidate> = []
+    for (kind, name, has, reaches) in found { all.push(Candidate { record: all.len().to_i64(), kind: kind.clone(), name: name.clone(), words: has, reaches }) }
+    std.text.join([one.name.clone() for one in ranked(words, "SE", all)], "|")
+}
+
+test "what is called so comes first, and what has all of the words before what has some" {
+    assert order("åsa ö", [("note", "Åsa Öberg called", 3, 0), ("person", "Asar Ek", 1, 0), ("task", "Åsa Ö", 3, 0), ("person", "Åsa Öberg", 3, 0)]) == "Åsa Öberg|Åsa Ö|Åsa Öberg called|Asar Ek"
+    assert order("fjord", [("note", "Call with Fjordbyn", 1, 0), ("person", "Bo Ek", 1, 1), ("company", "Fjordbyn Hamn AB", 1, 1)]) == "Fjordbyn Hamn AB|Call with Fjordbyn|Bo Ek"
+    // Whose number or address it is, before what is called so.
+    assert order("070-123 45 67", [("task", "Ring 070-123 45 67", 1, 0), ("person", "Bo", 1, 1)]) == "Bo|Ring 070-123 45 67"
+    assert order("bo@fjord.example", [("task", "bo@fjord.example", 7, 0), ("person", "Bo", 7, 7)]) == "Bo|bo@fjord.example"
+}

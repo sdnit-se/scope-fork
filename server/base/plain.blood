@@ -1,0 +1,151 @@
+/// Words as search keeps them and as somebody means them, and which record comes first. None of it asks anybody.
+///
+/// Search looks in an index of every three letters that stand next to one another. A text goes in there as `plain` writes it, so `" asa"` is the
+/// beginning of a word, `" asa "` all of one, and `"terkom"` stands inside one.
+namespace scope
+
+/// The letters of the Latin blocks without what is set on them, one for each number from the first on. A large one stands for `SEVERAL`, and `.` for what
+/// is no such letter.
+priv const LETTERS: [(u32, str); 7] = [
+    (0xaa, "a.......23.u...1o.....aaaaaaaceeeeiiiidnooooo.ouuuuyABaaaaaaaceeeeiiiidnooooo.ouuuuyAyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiCCjjkkkllllllllllnnnnnnnnnooooooDDrrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzsbbbb..occdddddeaeffggEiikkllmnnoooFFppr..s.ttttuuuvyyzzz..z....w....GGGHHHIIIaaiioouuuuuuuuuueaaaaaaggggkkoooozzjGGGggEwnnaaaaooaaaaeeeeiiiioooorrrruuuussttyyhhndJJzzaaeeooooooooyylntjKLaccltsz..buveejjqqrryyaaabocddeaaeeeejggggohhhiiilll.mmmnnnoDofrrrrrrrrrssjssttuuvvwyyzzzz...c.b.ghjklq..G.GM.......hhhhjrrrrwy"),
+    (0x1d00, "aaabcddeeijklmnoooooDJooprrtuu..vwzz........aab.deeghijklmn.oJprtuwaaaabdeaeeg.kmnooooptuumv......iruv.....Nbdfmnprrstzg.gAiipuubdfgklmnprssvxzaadeeeaiosuzaccdefjghiiiijlllmmnnnofsst.uuvvzzzz."),
+    (0x1e00, "aabbbbbbccddddddddddeeeeeeeeeeffgghhhhhhhhhhiiiikkkkkkllllllllmmmmmmnnnnnnnnoooooooopppprrrrrrrrssssssssssttttttttuuuuuuuuuuvvvvwwwwwwwwwwxxxxyyzzzzzzhtwyasssBdaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyyUUvvyy"),
+    (0x2070, "0i..456789.....n0123456789......aeoxahklmnpst"),
+    (0x2c60, "lllprathhkkzzamaavwwvhhferoejvsz"),
+    (0xfb00, "OPQRSTT"),
+    (0xff10, "0123456789.......abcdefghijklmnopqrstuvwxyz......abcdefghijklmnopqrstuvwxyz"),
+]
+priv const SEVERAL: [str; 21] = ["th", "ss", "ij", "oe", "hv", "oi", "dz", "lj", "nj", "ou", "db", "qp", "ts", "ue", "ff", "fi", "fl", "ffi", "ffl", "st", "ll"]
+
+/// Small letters without accents, with a space before each word and one after the last. Letters that somebody without the keys for them writes otherwise are
+/// written so: `Þór Großmann` is ` thor grossmann `.
+pub fn plain(text: str) -> str {
+    let out = std.text.Builder.with_capacity(text.len() + 2)
+    let from: [u8] = text
+    let (at, apart): (u64, bool) = (0, true)
+    while at < from.len() {
+        let byte = from[at]
+        if byte < 128 {
+            at += 1
+            if !std.text.is_ascii_alnum(byte) { apart = true; continue }
+            if apart { out.push_byte(' '); apart = false }
+            // Which makes a large letter small, and leaves a small one and a digit as they are.
+            out.push_byte(byte | 32)
+            continue
+        }
+        let one = text.decode_char(at)
+        at += one.len
+        let c: u32 = one.c
+        // What stands on the letter before it, and what nobody sees: where a word may be divided, or may not.
+        if c >= 0x300 && c <= 0x36f || c == 0xad || c >= 0x200b && c <= 0x200d || c == 0x2060 || c == 0xfeff { continue }
+        let letter = letter_of(c)
+        let small: u32 = if letter == 0 { without_accent(std.text.lower_char(one.c)) } else { letter.to_u32() }
+        if letter == 0 && (c < 0x100 || c >= 0x2b9 && c <= 0x2ff || !std.text.is_alphanumeric(std.text.Char(small))) { apart = true; continue }
+        if apart { out.push_byte(' '); apart = false }
+        if letter >= 'A' && letter <= 'Z' { out.push_str(SEVERAL[(letter - 'A').to_u64()]) } else { let _ = out.push_scalar(small) }
+    }
+    if !out.is_empty() { out.push_byte(' ') }
+    out.finish()
+}
+
+/// Its letter in `LETTERS`, or 0. Those that people paste to have a name in bold are the alphabet again and again.
+priv fn letter_of(c: u32) -> u8 {
+    for (first, letters) in LETTERS { if c >= first && c < first + letters.len().to_u32() { let letter = letters.byte((c - first).to_u64()); return if letter == '.' { 0 } else { letter } } }
+    if c >= 0x1d400 && c < 0x1d6a4 { 'a' + ((c - 0x1d400) % 26).to_u8() } else if c >= 0x1d7ce && c < 0x1d800 { '0' + ((c - 0x1d7ce) % 10).to_u8() } else { 0 }
+}
+
+/// Greek and Russian letters, small ones.
+priv fn without_accent(c: u32) -> u32 {
+    match c {
+        0x3ac => 0x3b1, 0x3ad => 0x3b5, 0x3ae => 0x3b7, 0x3af | 0x3ca | 0x390 => 0x3b9, 0x3cc => 0x3bf, 0x3cd | 0x3cb | 0x3b0 => 0x3c5, 0x3ce => 0x3c9, 0x3c2 => 0x3c3,
+        0x439 | 0x45d => 0x438, 0x450 | 0x451 => 0x435, 0x453 => 0x433, 0x457 => 0x456, 0x45c => 0x43a, 0x45e => 0x443,
+        _ => c,
+    }
+}
+
+/// One thing that somebody looks for, in all the forms that may be meant by it. A form is one or more words as `plain` writes them, without the spaces
+/// around: any of them is enough, but for `apart`, which are all needed and may stand anywhere.
+priv struct Meant { forms: Vec<str>, apart: Vec<str> = [] }
+
+/// The words of a question. A number is looked for as it stands and as somebody in the company's own country may have meant it, and one in groups, such as
+/// 070-123 45, is one word. It may also stand so in a name, as in Season 2024-2025.
+priv fn meant_by(text: str, country: str) -> Vec<Meant> {
+    let said = text[..text.floor_char_boundary(std.num.min(text.len(), 200))].clone()
+    let each = worded_list(plain(said).trim())
+    let words = once_each(each)
+    if !std.bytes.of_str(said).any({ c => std.text.is_ascii_digit(c) }) { return [Meant { forms: [word.clone()] } for word in words] }
+    let (whole, apart): (Vec<str>, Vec<str>) = ([], [])
+    if part_of_number(said, country) is .Some(number) && each.len() > 1 {
+        apart = words
+        whole = [number.replace("+", "")]
+        words = [std.text.join(each, "")]
+    }
+    let out: Vec<Meant> = []
+    for word in words {
+        let forms: Vec<str> = [word.clone()]
+        forms.append_cloned(whole)
+        if part_of_number(word, country) is .Some(part) {
+            forms.push(part.replace("+", ""))
+            if country_of(country) is .Some(here) && !part.starts_with("+") { forms.push("${here.code}$part") }
+        }
+        out.push(Meant { forms: once_each(forms), apart: apart.clone() })
+    }
+    out
+}
+
+/// What may come after the only letter of a word that somebody has begun: nothing, or another.
+priv const NEXT: str = " abcdefghijklmnopqrstuvwxyz0123456789"
+
+/// Where a word begins so, as FTS5 is asked for it. One letter is less than the three that the index knows, so it is asked for with each that may
+/// come after it.
+priv fn begins(form: str) -> str {
+    if form.char_count() > 1 { return "\" $form\"" }
+    std.text.join(["\" $form${NEXT[i..i + 1]}\"" for i in 0..NEXT.len()], " OR ")
+}
+
+/// Each word that somebody looks for, with every way in which it may be meant, as FTS5 takes them in brackets. One of the ways is enough.
+pub fn asked_as(words: str, country: str) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    for one in meant_by(words, country) {
+        let ways = [begins(form) for form in one.forms]
+        if !one.apart.is_empty() { ways.push(std.text.join(["(${begins(word)})" for word in one.apart], " AND ")) }
+        out.push(ways)
+    }
+    out
+}
+
+/// A record that has some of the words. The first word is 1, the second 2, the third 4 and so on, and `words` is the sum of those that it has. `reaches`
+/// is the sum of those that stand in how it is reached: an address, a number, a name on the web.
+pub struct Candidate { pub record: i64, pub kind: str, pub name: str, pub words: u64, pub reaches: u64 = 0 }
+
+/// The order that people read what is found in. What has all of the words comes first and then what has some. Among those comes first what is called so,
+/// and most of all what is called nothing else, or a customer would stand below the hundred notes that speak of them. Whoever looks for a phone number or
+/// a mail address wants to know whose it is, so the one who has all of it comes before a task that is called "Call" and that number.
+pub fn ranked(words: str, country: str, found: Vec<Candidate>) -> Vec<Candidate> {
+    let sought = meant_by(words, country)
+    let whose = words.contains("@") || std.bytes.of_str(words).filter({ c => std.text.is_ascii_digit(c) }).len() > 6
+    let all: u64 = if sought.len() >= 64 { std.u64.MAX } else { (1u64 << sought.len()) - 1 }
+    let order: Vec<Placed> = []
+    for one in found {
+        let last = KINDS.find_index({ kind => kind == one.kind }) ?? KINDS.len()
+        let theirs: u64 = if whose && one.reaches & all == all { 1 } else { 0 }
+        order.push(Placed { best: ((one.words.popcount() * 2 + theirs) * 1_001 + how_much(one.name, sought)) * 10 + 9 - last, name: one.name.lower(), at: order.len() })
+    }
+    order.sort_by { a, b => b.best.cmp(a.best).then_with({ => a.name.cmp(b.name) }).then_with({ => found[a.at].record.cmp(found[b.at].record) }) }
+    [found[one.at].clone() for one in order]
+}
+
+priv struct Placed { best: u64, name: str, at: u64 }
+
+/// Which of two that are as good comes first.
+priv const KINDS: [str; 5] = ["person", "company", "deal", "note", "task"]
+
+/// How much of a name somebody has asked for, as so many of its words out of a thousand.
+priv fn how_much(name: str, sought: Vec<Meant>) -> u64 {
+    let (count, found): (u64, u64) = (0, 0)
+    for word in plain(name).trim().split(" ") {
+        count += 1
+        if sought.any({ one => one.forms.any({ form => word.starts_with(form) }) || one.apart.any({ part => word.starts_with(part) }) }) { found += 1 }
+    }
+    found * 1_000 / count
+}

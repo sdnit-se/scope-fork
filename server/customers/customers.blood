@@ -29,7 +29,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("technologies", "Technologies", .Choices)
     b.field("interests", "Wants to buy", .Choices)
     b.field("talks", "Talking about now", .Choices)
-    b.field("deals", "Deals", .Number, formula: DEALS, reads: "parent deal.company deal.trashed_at", says: "All deals of the account, with those of the companies below it. Empty on a company that belongs to another.")
+    b.field("deals", "Number of deals", .Number, formula: DEALS, reads: "parent deal.company deal.trashed_at", says: "All deals of the account, with those of the companies below it. Empty on a company that belongs to another.")
     b.field("latest", "Latest activity", .Time, formula: LATEST_WITHIN, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
     b.field("people", "People", .Links, to: "person", formula: scope.linking("person", "company"), reads: "person.company")
     b.field("deal_list", "Its deals", .Links, to: "deal", formula: scope.linking("deal", "company"), reads: "deal.company")

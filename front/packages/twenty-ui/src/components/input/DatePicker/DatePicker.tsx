@@ -1,6 +1,11 @@
 import { useRender } from '@base-ui/react/use-render';
 import { clsx } from 'clsx';
-import { Suspense, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  Suspense,
+  useRef,
+  type HTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   type default as ReactDatePicker,
   type ReactDatePickerCustomHeaderProps,
@@ -21,6 +26,16 @@ import { type DatePickerProps } from './types/DatePickerProps';
 
 const DATE_PICKER_LOADING_HEIGHT = 300;
 
+/** The group around it has a name already. The library would call this one "Choose Date" in every language. */
+const CalendarFrame = ({
+  className,
+  children,
+}: HTMLAttributes<HTMLDivElement>) => (
+  <div className={className} translate="no">
+    {children}
+  </div>
+);
+
 export const DatePicker = ({
   value,
   onValueChange,
@@ -32,6 +47,7 @@ export const DatePicker = ({
   isGridHidden = false,
   weekStart,
   locale,
+  dateNames,
   weekdayLabels,
   previousMonthLabel,
   nextMonthLabel,
@@ -88,6 +104,11 @@ export const DatePicker = ({
     disabledKeyboardNavigation: isKeyboardNavigationDisabled,
     openToDate: parseDatePickerLocalDateOrThrow(`${viewedMonth}-01`),
     calendarStartDay: weekStart,
+    locale: dateNames,
+    calendarContainer: CalendarFrame,
+    // A day is only its date. What the library says before it is English.
+    chooseDayAriaLabelPrefix: '',
+    monthAriaLabelPrefix: '',
     onMonthChange: handleViewedMonthChange,
     onYearChange: handleViewedMonthChange,
     filterDate: (date: Date) =>

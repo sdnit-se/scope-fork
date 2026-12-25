@@ -1,5 +1,6 @@
 import { type useRender } from '@base-ui/react/use-render';
 import { type ReactNode } from 'react';
+import { type DatePickerProps as ReactDatePickerProps } from 'react-datepicker';
 
 import { type DatePickerHeaderProps } from './DatePickerHeaderProps';
 
@@ -19,6 +20,8 @@ export type DatePickerProps = Omit<
   isGridHidden?: boolean;
   weekStart: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   locale: string;
+  /** How days and months are said in that language, for whoever hears them. */
+  dateNames: Exclude<ReactDatePickerProps['locale'], string>;
   weekdayLabels?: readonly [
     string,
     string,

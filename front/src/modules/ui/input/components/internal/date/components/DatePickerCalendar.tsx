@@ -71,6 +71,7 @@ export const DatePickerCalendar = ({
         getDatePickerWeekStartOrThrow(currentWorkspaceMember?.calendarStartDay)
       }
       locale={i18n.locale}
+      dateNames={localeCatalog}
       weekdayLabels={[su, mo, tu, we, th, fr, sa]}
       previousMonthLabel={t`Previous`}
       nextMonthLabel={t`Next`}

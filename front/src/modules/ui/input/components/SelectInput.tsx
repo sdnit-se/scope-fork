@@ -18,7 +18,6 @@ type SelectInputProps = {
   options: SelectOption[];
   value?: string | null;
   onClear?: () => void;
-  clearLabel?: string;
   onAddSelectOption?: (optionName: string) => void;
 };
 
@@ -27,7 +26,6 @@ export const SelectInput = ({
   onWords,
   onOptionSelected,
   onClear,
-  clearLabel,
   options,
   value,
   onAddSelectOption,
@@ -49,10 +47,9 @@ export const SelectInput = ({
         ),
       ]
     : filteredOptions;
-  const emptyLabel = isNonEmptyString(clearLabel) ? t`No ${clearLabel}` : '';
+  const emptyLabel = t`Nothing chosen`;
   const shouldShowClearOption =
     isDefined(onClear) &&
-    isNonEmptyString(clearLabel) &&
     normalizeSearchText(emptyLabel).includes(normalizeSearchText(searchFilter));
 
   const clearOptionItem = shouldShowClearOption ? (

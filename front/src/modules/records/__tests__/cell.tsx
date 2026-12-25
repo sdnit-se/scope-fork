@@ -9,7 +9,9 @@ import { type Field, type Kind } from 'scope';
 import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import { DateFormat } from '@/localization/constants/DateFormat';
+import { type NumberFormat } from '@/localization/constants/NumberFormat';
 import { TimeFormat } from '@/localization/constants/TimeFormat';
+import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
@@ -114,10 +116,21 @@ export const open = (
     typed,
     others = [],
     parts = [],
-  }: { typed?: string; others?: Kind[]; parts?: Field[] } = {},
+    numberFormat,
+  }: {
+    typed?: string;
+    others?: Kind[];
+    parts?: Field[];
+    numberFormat?: NumberFormat;
+  } = {},
 ) => {
   const deal = kind('deal', [one, ...parts]);
   const { store, World } = around([deal, ...others]);
+  if (numberFormat)
+    store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({
+      ...was,
+      numberFormat,
+    }));
   const left: { by: string; saved?: Values; stays?: boolean }[] = [];
   const by =
     (by: string) =>

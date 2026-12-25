@@ -2,6 +2,8 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
+import { NumberFormat } from '@/localization/constants/NumberFormat';
+
 import { field, kind, open } from '@/records/__tests__/cell';
 
 // It fetches its library when it shows, which nothing here can.
@@ -565,4 +567,17 @@ it('an address is written in its parts, and only what was changed is saved', asy
   expect(left).toEqual([
     { by: 'enter', saved: { postcode: '903 26', city: 'Örnsköldsvik' } },
   ]);
+});
+
+it('reads a number as whoever types it writes numbers', async () => {
+  const heads = field('heads', { type: 'number' });
+  for (const [numberFormat, typed, is] of [
+    [NumberFormat.COMMAS_AND_DOT, '45,000', 45_000],
+    [NumberFormat.SPACES_AND_COMMA, '45,5', 45.5],
+  ] as const) {
+    const { box, left, unmount } = open(heads, {}, { numberFormat });
+    await userEvent.type(box(), `${typed}{Enter}`);
+    expect(left).toEqual([{ by: 'enter', saved: { heads: is } }]);
+    unmount();
+  }
 });

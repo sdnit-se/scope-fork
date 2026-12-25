@@ -16,6 +16,8 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
 
     b.kind("address", "Mail addresses", single: "Mail address", label: "key", whose: "key", stays: "A yes can have to be proven and a no has to be respected. All that is left of the address is its hash.")
     b.field("key", "Hash of the address", .Text, one: true, needed: true, fixed: true, program: true)
+    // That there is one of each is known by its small letters, which nobody asks by. Without this each address on a list is held against all.
+    b.once("address.by_key", "CREATE INDEX address_by_key ON address (key)")
     // What nobody lifts by saying yes: it bounced, somebody complained, or a reason that came along from another system.
     b.field("stopped_at", "Nothing is sent there since", .Time, program: true)
     b.field("stopped_why", "Why nothing is sent there", .Text, program: true)

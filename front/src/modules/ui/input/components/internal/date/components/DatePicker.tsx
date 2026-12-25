@@ -6,6 +6,7 @@ import { DatePickerClearButton } from '@/ui/input/components/internal/date/compo
 import { DatePickerHeader } from '@/ui/input/components/internal/date/components/DatePickerHeader';
 import { DatePickerLoadingFallback } from '@/ui/input/components/internal/date/components/DatePickerLoadingFallback';
 import { StyledDatePickerContainer } from '@/ui/input/components/internal/date/components/StyledDatePickerContainer';
+import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 
 type DatePickerProps = {
   instanceId: string;
@@ -22,26 +23,32 @@ export const DatePicker = ({
   plainDateString,
   onPick,
   onClear,
-}: DatePickerProps) => (
-  <StyledDatePickerContainer>
-    <DatePickerCalendar
-      loadingFallback={<DatePickerLoadingFallback />}
-      value={plainDateString ?? null}
-      onSelect={onPick}
-      renderHeader={(header) => (
-        <DatePickerHeader
-          instanceId={instanceId}
-          date={plainDateString ?? Temporal.Now.plainDateISO().toString()}
-          viewedMonth={header.viewedMonth}
-          onChangeMonth={header.onMonthChange}
-          onChangeYear={header.onYearChange}
-          onAddMonth={header.onNextMonth}
-          onSubtractMonth={header.onPreviousMonth}
-          prevMonthButtonDisabled={header.isPreviousMonthDisabled}
-          nextMonthButtonDisabled={header.isNextMonthDisabled}
-        />
-      )}
-    />
-    {onClear && <DatePickerClearButton onClear={onClear} />}
-  </StyledDatePickerContainer>
-);
+}: DatePickerProps) => {
+  const { userTimezone } = useUserTimezone();
+  const today = Temporal.Now.plainDateISO(userTimezone).toString();
+
+  return (
+    <StyledDatePickerContainer>
+      <DatePickerCalendar
+        loadingFallback={<DatePickerLoadingFallback />}
+        value={plainDateString ?? null}
+        today={today}
+        onSelect={onPick}
+        renderHeader={(header) => (
+          <DatePickerHeader
+            instanceId={instanceId}
+            date={plainDateString ?? today}
+            viewedMonth={header.viewedMonth}
+            onChangeMonth={header.onMonthChange}
+            onChangeYear={header.onYearChange}
+            onAddMonth={header.onNextMonth}
+            onSubtractMonth={header.onPreviousMonth}
+            prevMonthButtonDisabled={header.isPreviousMonthDisabled}
+            nextMonthButtonDisabled={header.isNextMonthDisabled}
+          />
+        )}
+      />
+      {onClear && <DatePickerClearButton onClear={onClear} />}
+    </StyledDatePickerContainer>
+  );
+};

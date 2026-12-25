@@ -13,7 +13,7 @@ export const getCurrencyLabel = ({
 }): string => {
   const english = ENGLISH[currencyCode]?.label;
 
-  if (locale === 'en' && isDefined(english)) {
+  if (locale.startsWith('en') && isDefined(english)) {
     return english;
   }
 

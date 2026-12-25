@@ -124,14 +124,16 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
         if (!skipPersist && newValue) void (onSave ? onSave(newValue, isChosen) : save(newValue));
         if (!skipClose) onDone(way);
       };
+    // These say with Tab only what somebody has chosen, be it nothing. All others say what stands in them.
+    const isPicked = ['link', 'any'].includes(field.type) || (field.type === 'choice' && opensList(field));
     return {
       onCancel: () => onDone(),
       onEscape: () => onDone(),
       // A list of several says this when it is left, whatever is ticked in it. All others say it of what somebody has chosen, be it nothing.
       onSubmit: (args: Parameters<FieldInputEvent>[0]) => leave(isEntered.current ? 'down' : undefined, field.type !== 'choices')(args),
       onEnter: leave('down'),
-      onTab: leave('right'),
-      onShiftTab: leave('left'),
+      onTab: leave('right', isPicked),
+      onShiftTab: leave('left', isPicked),
       onClickOutside: ({ event, ...rest }: Parameters<FieldInputEvent>[0] & { event?: MouseEvent | TouchEvent }) => {
         // Something that opened from the box has the keyboard now, and a click there is no click outside.
         if (store.get(currentFocusIdSelector.atom) !== instanceId) return;
@@ -144,7 +146,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
         leave()(rest);
       },
     };
-  }, [instanceId, field.type, onDone, onSave, save, store]);
+  }, [instanceId, field, onDone, onSave, save, store]);
 
   const input = <Input kind={kind} field={field} row={row} typed={typed} isAlone={onSave !== undefined} />;
 

@@ -252,7 +252,10 @@ it('is made with the choice whose word was typed last, also when that was not pi
   );
 });
 
-it('is made with the choice that the arrows went to', async () => {
+it.each([
+  ['off', '{ArrowDown}{ArrowDown}'],
+  ['', '{ArrowDown}{ArrowDown}{ArrowDown}'],
+])('is made with the choice that the arrows went to (%s)', async (typed, arrows) => {
   const stage = field('stage', {
     type: 'choice',
     choices: [
@@ -263,10 +266,34 @@ it('is made with the choice that the arrows went to', async () => {
   const changed = serve();
   await begin(around([kind('deal', [field('name'), stage])]), ['name', 'stage']);
   await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
-  await userEvent.type(await screen.findByRole('searchbox'), 'off');
-  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Control>}{Enter}{/Control}');
+  const box = await screen.findByRole('searchbox');
+  if (typed === '') await waitFor(() => expect(box).toHaveFocus());
+  else await userEvent.type(box, typed);
+  await userEvent.keyboard(`${arrows}{Control>}{Enter}{/Control}`);
   await waitFor(() =>
     expect(changed).toMatchObject([[{ set: { stage: 'sent' } }]]),
+  );
+});
+
+it('stays while the list of currencies is open, since the amount could not be taken', async () => {
+  const changed = serve();
+  await begin(
+    around([kind('deal', [field('name'), field('amount', { type: 'money' })])]),
+    ['name', 'amount'],
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('textbox'), '850');
+  await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+  await userEvent.type(await screen.findByRole('searchbox'), 'eur');
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await new Promise((next) => setTimeout(next, 100));
+  expect(changed).toEqual([]);
+  await userEvent.click(screen.getByText(/\(EUR\)/));
+  await make();
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { amount: { amount: 850, currency: 'EUR' } } }],
+    ]),
   );
 });
 
@@ -351,13 +378,17 @@ describe('a company that is looked for', () => {
     expect(made).toMatchObject([{ set: { name: 'Åkeriet', firm: 'c1' } }]);
   });
 
-  it('is not left out when somebody takes it back with Escape while it is looked for', async () => {
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['a press on the next field', () => userEvent.click(screen.getByLabelText('place'))],
+  ])('is not left out when somebody takes it back with %s while it is looked for', async (_, takeBack) => {
     const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
     await begin(around(kinds), ['name', 'firm', 'place']);
     await screen.findByRole('textbox');
     await userEvent.keyboard('Åkeriet{Tab}');
     await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
-    await userEvent.keyboard('{Control>}{Enter}{/Control}{Escape}');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await takeBack();
     await waitFor(() => expect(screen.queryByPlaceholderText('Sök')).toBeNull());
     answer();
     await new Promise((next) => setTimeout(next, 100));

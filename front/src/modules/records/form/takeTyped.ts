@@ -9,34 +9,59 @@ export const wrongInput = () =>
     'input[aria-invalid="true"], input[data-finds-nothing]',
   );
 
-/** Picks what somebody still looks for, as Tab does, and waits for what is found. Gives back whether nothing is left to pick. */
-const pickTyped = async () => {
-  const box = [
-    ...document.querySelectorAll<HTMLInputElement>('input[data-dropdown-search]'),
-  ].find(({ value }) => value.trim() !== '');
-  if (!box) return true;
-  const { activeElement: at } = document;
-  // The arrows may have led to a line of it.
-  const from =
-    at && box.closest('[data-dropdown-content]')?.contains(at) ? at : box;
+const BUTTON = 'data-globally-prevent-click-outside';
+
+let pressed: Event | undefined;
+/** Whether it is the Tab that is pressed here, and not one of somebody who goes on. */
+export const isPressedHere = (event: Event) => event === pressed;
+
+/** Presses Tab there, and gives back whether nobody has done anything with it. */
+const pressTab = (at: Element) => {
   const how = { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true };
-  const isLeft = from.dispatchEvent(new window.KeyboardEvent('keydown', how));
+  pressed = new window.KeyboardEvent('keydown', how);
+  const isLeft = at.dispatchEvent(pressed);
   // Else it counts as held, and the next letter that somebody types as Tab.
   document.dispatchEvent(new window.KeyboardEvent('keyup', how));
-  // A list that does nothing with Tab is none of a field, but one of currencies.
-  if (isLeft) return true;
-  let isStopped = false;
-  const hear = ({ key }: KeyboardEvent) => (isStopped ||= key === 'Escape');
-  window.addEventListener('keydown', hear, true);
-  for (
-    let n = 0;
-    n < 100 && box.isConnected && !box.matches('[data-finds-nothing]');
-    n++
-  )
-    await new Promise((next) => setTimeout(next, 50));
-  window.removeEventListener('keydown', hear, true);
 
-  return !box.isConnected && !isStopped;
+  return isLeft;
+};
+
+/** Leaves every list that is open with what is marked in it, as Tab does, and waits for what is still looked for. Gives back whether all could be left. */
+const leaveLists = async () => {
+  let isTakenBack = false;
+  const hear = (event: Event) => {
+    const { target } = event;
+    const isButton =
+      target instanceof Element && target.closest(`[${BUTTON}="true"]`);
+    isTakenBack ||=
+      event instanceof KeyboardEvent ? event.key === 'Escape' : !isButton;
+  };
+  window.addEventListener('keydown', hear, true);
+  window.addEventListener('pointerdown', hear, true);
+  try {
+    for (const box of document.querySelectorAll('input[data-dropdown-search]')) {
+      if (!box.isConnected) continue;
+      const { activeElement: at } = document;
+      // The arrows may have led to a line of it. One that does nothing with Tab is none of a field, but one of currencies on top of it.
+      const list = box.closest('[data-dropdown-content]');
+      if (pressTab(at && list?.contains(at) ? at : box)) return false;
+      for (
+        let n = 0;
+        n < 100 &&
+        box.isConnected &&
+        !isTakenBack &&
+        !box.matches('[data-finds-nothing]');
+        n++
+      )
+        await new Promise((next) => setTimeout(next, 50));
+      if (box.isConnected || isTakenBack) return false;
+    }
+
+    return true;
+  } finally {
+    window.removeEventListener('keydown', hear, true);
+    window.removeEventListener('pointerdown', hear, true);
+  }
 };
 
 /**
@@ -44,7 +69,7 @@ const pickTyped = async () => {
  * be kept. What could not stays open, with the keyboard in it.
  */
 export const takeTyped = async () => {
-  if (await pickTyped()) {
+  if (await leaveLists()) {
     // Whoever has been told that it is wrong would let go of it by leaving once more. The input that is left says what it holds first.
     if (!wrongInput()) flushSync(leaveInputs);
     await new Promise((then) => setTimeout(then));
@@ -57,6 +82,6 @@ export const takeTyped = async () => {
 
 /** For a button that does so. Else the press would close a list, and what somebody looked for in it would be gone before the button hears of it. */
 export const TAKES_TYPED = {
-  'data-globally-prevent-click-outside': 'true',
+  [BUTTON]: 'true',
   onMouseDown: (event: MouseEvent) => event.preventDefault(),
 };

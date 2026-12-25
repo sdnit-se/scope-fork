@@ -36,7 +36,12 @@ import {
   useNewDraft,
   useTakeLeft,
 } from '@/records/form/form';
-import { TAKES_TYPED, takeTyped, wrongInput } from '@/records/form/takeTyped';
+import {
+  isPressedHere,
+  TAKES_TYPED,
+  takeTyped,
+  wrongInput,
+} from '@/records/form/takeTyped';
 import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
@@ -115,7 +120,6 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const boxes = useRef<HTMLDivElement>(null);
   const last = useRef<Element | null>(null);
-  const isPicking = useRef(false);
   const options = useId();
 
   // Whoever may make a record may write in all of it until it is made.
@@ -156,10 +160,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
-    isPicking.current = true;
-    const isTaken = takeTyped();
-    isPicking.current = false;
-    if (!(await isTaken)) {
+    if (!(await takeTyped())) {
       setIsBusy(false);
 
       return;
@@ -218,7 +219,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.
     if (
       event.key === 'Tab' &&
-      !isPicking.current &&
+      !isPressedHere(event.nativeEvent) &&
       !boxes.current?.contains(event.target as Node)
     ) {
       const all = [

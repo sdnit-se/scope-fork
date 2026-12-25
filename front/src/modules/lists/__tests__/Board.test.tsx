@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Change, type Find, scope } from 'scope';
 
@@ -53,4 +53,15 @@ it('takes back the last card that was moved with Ctrl+Z, and leaves alone one th
   expect(changed.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'a', set: expect.objectContaining({ stage: 'won' }), from: { stage: 'open' } })]);
   await userEvent.keyboard('{Control>}z{/Control}');
   await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'the call' }));
+});
+
+it('counts and picks only what stands in a column that shows', () => {
+  const { World } = around([deal]);
+  const whereOf = (shown?: (string | null)[]) => {
+    const one = { ...view, id: `v ${shown}`, ask: { kind: 'deal', where: { field: 'name', has: 'Boat' } }, groups: { by: 'stage', shown } };
+    return renderHook(() => useListOf('place', deal, [one], one), { wrapper: World }).result.current.where;
+  };
+  expect(whereOf()).toEqual({ field: 'name', has: 'Boat' });
+  expect(whereOf(['open'])).toEqual({ all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: ['open'] }] });
+  expect(whereOf(['won', null, 'open'])).toEqual({ all: [{ field: 'name', has: 'Boat' }, { any: [{ field: 'stage', is: ['open', 'won'] }, { field: 'stage', empty: true }] }] });
 });

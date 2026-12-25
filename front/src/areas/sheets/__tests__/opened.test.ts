@@ -37,6 +37,10 @@ it.each([
   [46367.354166667, 'm/d/yy h:mm', '2026-12-11 08:30'],
   [46367, 'd mmm', '2026-12-11'],
   [1.5625, '[h]:mm', '37:30'],
+  // A language is no currency.
+  [11455, '[$-41D]0', '11455'],
+  [11455, '[$-41D]000 00', '114 55'],
+  [46367, '[$-41D]d mmmm yyyy', '2026-12-11'],
   [1145, '000 00', '011 45'],
   // The sign alone makes nothing a hundredth.
   [12, '0"%"', '12 %'],
@@ -60,6 +64,11 @@ it.each([
   // The cell has the thousands, and Excel leaves them out.
   [850_123, '#,##0, "tkr"', 850_123, ['KR']],
   [1_234_567, '0.0,,"M€"', 1_234_567, ['€']],
+  [850_123, '#,##0,', 850_123, []],
+  // It is kept in thousands, and shown in millions.
+  [1500, '0.0,"Mkr"', 1_500_000, ['KR']],
+  [850, '[$-41D]#,##0 "kr"', 850, ['KR']],
+  [850.5, '[$-10409]#,##0.00', 850.5, []],
   // As Excel writes money by itself: more than nothing, less than nothing, and nothing.
   [45_000.5, '_-* #,##0\\ "kr"_-;\\-* #,##0\\ "kr"_-;_-* "-"??\\ "kr"_-', 45_000.5, ['KR']],
   [-45_000, '#,##0 "kr";[Red](#,##0 "kr")', -45_000, ['KR']],

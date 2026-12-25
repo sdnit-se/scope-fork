@@ -83,6 +83,8 @@ test "times are read in every form that is in use" {
 test "a page is read as a person reads it" {
     let page = "<html><head><title>No</title><style>p { color: red }</style></head><body><p>Hej &amp; hå &#229;&nbsp;<b>du</b>,</p>\n<p>Se <a href=\"https://example.test/a?b=1&amp;c\">här</a> eller <a href='https://example.test'>https://example.test</a><br>nu</p><ul><li>ett<li>två</ul><script>alert('<p>x</p>')</script><img src=x>3 < 4</body>"
     std.test.assert_msg(said_on(page) == "Hej & hå å du,\n\nSe här [https://example.test/a?b=1&c] eller https://example.test\nnu\n\n- ett\n- två\n\n3 < 4", said_on(page))
+    // A browser ends the head there too.
+    assert said_on("<html><head><meta charset=utf-8><body>Hej") == "Hej"
     for i in 0..page.len() { let _ = said_on(page[..page.floor_char_boundary(i)]) }
 }
 

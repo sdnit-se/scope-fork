@@ -637,7 +637,7 @@ describe('the choice that is marked', () => {
     const { left } = open(step, { step: 'held' });
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
     await userEvent.keyboard('{Tab}');
-    expect(left).toEqual([{ by: 'tab', saved: { step: 'held' } }]);
+    expect(left).toEqual([{ by: 'tab' }]);
   });
 
   it('is not left for one that no choice goes by', async () => {

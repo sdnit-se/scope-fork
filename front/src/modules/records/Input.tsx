@@ -460,7 +460,9 @@ const One = ({ kind, field, row, typed }: InputProps) => {
     <FieldInputDropdown
       label={word(field.words)}
       // The line for none has no value.
-      value={(marked = value ?? '') => ({ [field.name]: marked || null })}
+      value={(marked) =>
+        marked === undefined ? undefined : { [field.name]: marked || null }
+      }
       words={words}
       onDismiss={() => onCancel?.()}
     >

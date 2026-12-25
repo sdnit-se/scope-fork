@@ -1,0 +1,200 @@
+#!/usr/bin/env bun
+// Brings a company's Scope to Cloudflare, and every new version of it after that. Nobody who works in it notices more than a call that takes a second.
+//
+//     ./deploy crm --account "Example AB" --address https://crm.example.com     the first time: makes everything, in the EU
+//     ./deploy crm                  a new version. When it does not answer, the one before comes back by itself
+//     ./deploy crm back             the version before this one
+//     ./deploy crm --here 8800      the same thing on this machine, with nobody's account, at http://localhost:8800
+//     ./deploy build                only builds, which another machine may do. What has not changed is not built again
+//
+// What only a person can do: have an account, press "Allow" once (`cloud/node_modules/.bin/cf auth login`), and take the paid plan, 5 dollars a month, and R2
+// there. A domain other than workers.dev has to be in that account. With --gated nobody comes in without the address that is printed at the end.
+//
+// What a company is called, where it lies and the words that open it are kept in ~/.config/scope/NAME.json. KEEP THAT FILE: without the word in it neither
+// what is sealed in the database nor a backup can be opened, by anybody.
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createHash, randomBytes } from "node:crypto"
+import { laid, MODULES } from "./cloud/config.ts"
+
+type Company = { name: string; account: string; accountName: string; address: string; jurisdiction?: "eu" | "us"; files: boolean; gated: boolean; object?: string; profile?: string; secrets: Record<string, string>; made: boolean }
+type Release = { until: string; files: string[] }
+
+const root = import.meta.dir, cloud = `${root}/cloud`, built = `${cloud}/build`, DAYS = 86_400_000
+/** The program that goes there. */
+const PROGRAM = "cloud/trial"
+/** For so long a window may stay open and still find the files of its own version. */
+const KEPT_FOR = 30 * DAYS, MOST_FILES = 15_000
+
+const args = process.argv.slice(2), told = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args.splice(i, 2)[1] }, has = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 && !!args.splice(i, 1) }
+const account = told("account"), profile = told("profile"), address = told("address")?.replace(/\/$/, ""), port = told("here"), gated = has("gated"), [name = "", what = ""] = args
+const stop = (why: string): never => { console.error(why); process.exit(1) }
+/** Neither an account's id nor anything that opens something is printed. */
+const hidden = (text: string) => text.replace(/\b[0-9a-f]{32,}\b/g, "…").replace(/[\w-]{44,}/g, "…")
+const say = (line: string) => console.log(hidden(line))
+if (!/^[a-z][a-z0-9-]{1,40}$/.test(name) || !["", "back"].includes(what)) stop(readFileSync(import.meta.path, "utf8").split("\n").filter((line) => line.startsWith("//     ")).map((line) => line.slice(7)).join("\n"))
+
+const run = async (command: string[], more: { cwd?: string; env?: Record<string, string> } = {}) => {
+  const it = Bun.spawn(command, { cwd: more.cwd ?? root, env: { ...process.env, ...more.env }, stdout: "pipe", stderr: "pipe" })
+  const [out, err] = await Promise.all([new Response(it.stdout).text(), new Response(it.stderr).text()])
+  if ((await it.exited) !== 0) { throw new Error(hidden(`${command[0]!.split("/").pop()} ${command.slice(1, 6).join(" ")}: ${`${out}\n${err}`.trim().split("\n").slice(-40).join("\n")}`)) }
+  return out
+}
+
+// ── Building ──
+
+/** What these files are now, as one number. */
+const made_of = async (...paths: string[]) => {
+  const files = (await run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", ...paths])).split("\0").filter((file) => file && !/_tests\.blood$|\.test\.|^cloud\/prove\//.test(file) && existsSync(`${root}/${file}`)).sort()
+  const sum = createHash("sha256")
+  for (const file of files) sum.update(file).update(readFileSync(`${root}/${file}`))
+  return sum.digest("hex").slice(0, 12)
+}
+/** Makes a part unless it is made of the same as it was. */
+const part = async (name: string, mark: string, make: () => Promise<unknown>) => {
+  const file = `${built}/${name}.made`, start = performance.now()
+  if (existsSync(file) && readFileSync(file, "utf8") === mark) return
+  rmSync(file, { force: true }); mkdirSync(built, { recursive: true })
+  await make(); writeFileSync(file, mark)
+  say(`built the ${name} in ${Math.round((performance.now() - start) / 1000)} s`)
+}
+const build = async () => {
+  const [program, screens, rim] = await Promise.all([made_of("*.blood", "sqlite", "package.lock"), made_of("front", "server/client", "server/*.blood"), made_of("cloud/*.js", "cloud/config.ts")])
+  await Promise.all([
+    part("program", program, () => run(["./try", "blood", "build", PROGRAM, "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", `${built}/scope.wasm`])),
+    part("front", screens, async () => {
+      await run(["./try", "types"]); await run(["bun", "install", "--silent", "--frozen-lockfile"], { cwd: `${root}/front` })
+      await run(["bun", "run", "build", "--outDir", `${built}/front`, "--emptyOutDir"], { cwd: `${root}/front` })
+    }),
+  ])
+  return createHash("sha256").update(program + screens + rim).digest("hex").slice(0, 12)
+}
+
+const files_in = (dir: string, at = ""): string[] => readdirSync(`${dir}${at}`, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files_in(dir, `${at}/${one.name}`) : [`${at}/${one.name}`]))
+
+/** Puts the files of earlier versions beside the new ones, so that a window which has been open since then finds what it has not loaded yet. */
+const with_older = async (assets: string, older: string, address: string) => {
+  const now = files_in(assets, "/assets"), there = new Set(now), at = new Date().toISOString()
+  const live: { now: string[]; before: Release[] } | undefined = await fetch(`${address}/releases.json`, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : undefined), () => undefined) as any
+  const before: Release[] = []
+  let count = now.length
+  for (const one of live ? [{ until: at, files: live.now }, ...live.before] : []) {
+    const files = one.files.filter((file) => !there.has(file))
+    if (files.length === 0 || Date.parse(one.until) < Date.now() - KEPT_FOR || (count += files.length) > MOST_FILES) continue
+    before.push({ until: one.until, files })
+  }
+  const wanted = [...new Set(before.flatMap((one) => one.files))]
+  await Promise.all(Array.from({ length: 16 }, async () => {
+    for (let file; (file = wanted.pop()); ) {
+      if (!existsSync(older + file)) {
+        const got = await fetch(address + file, { headers: { "x-scope-again": "1" } })
+        // One that is gone from there already cannot be kept.
+        if (!got.ok) continue
+        await Bun.write(older + file, await got.arrayBuffer())
+      }
+      await Bun.write(assets + file, Bun.file(older + file))
+    }
+  }))
+  writeFileSync(`${assets}/releases.json`, JSON.stringify({ now, before }))
+  return before.length
+}
+
+const modules = Object.fromEntries(Object.keys(MODULES).map((one) => [one, one === "scope.wasm" ? `${built}/${one}` : `${cloud}/${one}`]))
+const shelf = `${cloud}/.deployed/${name}`
+
+if (name === "build") { say(`${await build()} is built`); process.exit() }
+
+if (port) {
+  const { started } = await import("./cloud/local.ts"), revision = await build()
+  const one = laid(shelf, { name, address: `http://localhost:${port}`, gated }, revision, `${built}/front`, modules)
+  await with_older(one + "/assets", `${shelf}/older`, `http://localhost:${port}`)
+  const secrets = { SCOPE_SECRET: "a word that keeps nothing secret here", ...(gated && { GATE: "open" }) }
+  const it = await started(shelf, { port: Number(port), keeps: `${shelf}/kept`, secrets, says: (line) => process.stdout.write(line) })
+  say(`${name} stands at http://localhost:${port}${gated ? "/gate/open" : ""}`)
+  await new Promise((go) => { process.on("SIGINT", go); process.on("SIGTERM", go) })
+  await it.ends(); process.exit()
+}
+
+// ── The company, and the account that it lies in ──
+
+const kept = `${process.env.XDG_CONFIG_HOME ?? `${process.env.HOME}/.config`}/scope`, file = `${kept}/${name}.json`
+const keep = (it: Company) => { mkdirSync(kept, { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(it, null, 2), { mode: 0o600 }) }
+if (!existsSync(`${cloud}/node_modules/.bin/cf`)) await run(["npm", "ci", "--silent", "--no-audit", "--no-fund"], { cwd: cloud })
+let it: Company | undefined = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined
+const cf = (...command: string[]) => run([`${cloud}/node_modules/.bin/cf`, ...(it?.profile ?? profile ? ["--profile", it?.profile ?? profile!] : []), ...command], { cwd: shelf, env: { CF_SEND_TELEMETRY: "false", CI: "1", ...(it && { CLOUDFLARE_ACCOUNT_ID: it.account }) } })
+const asked = async (...command: string[]) => { const said = JSON.parse(await cf(...command)); return Array.isArray(said) ? said : said.result ?? said.items ?? Object.values(said).find(Array.isArray) ?? said }
+mkdirSync(shelf, { recursive: true })
+
+if (!it) {
+  // It is never put into the account that happens to be signed in.
+  const all: { id: string; name: string }[] = await asked("accounts", "list"), one = all.find((one) => one.name === account)
+  if (!one) stop(`Say which account it goes into, with --account and one of these: ${all.map((one) => `"${one.name}"`).join(", ")}`)
+  it = { name, account: one!.id, accountName: one!.name, address: address ?? "", jurisdiction: "eu", files: false, gated, ...(profile && { profile }), secrets: { SCOPE_SECRET: randomBytes(32).toString("hex"), ...(gated && { GATE: randomBytes(16).toString("hex") }) }, made: false }
+  if ((await asked("workers", "list")).some((one: { name: string }) => one.name === name)) stop(`There is something called ${name} in ${it.accountName} already, and this did not make it. Take another name.`)
+  keep(it)
+} else if (account && account !== it.accountName) stop(`${name} lies in ${it.accountName}, and stays there.`)
+const company = it, versions = async () => (await asked("workers", "deployments", "list", "--worker", name)) as { created_on: string; versions: { version_id: string; percentage: number }[] }[]
+/** Gives everybody a version at once. The object begins anew with it, and who asks just then is asked for again by `door.js`. */
+const live = (version: string) => cf("workers", "deployments", "create", "--worker", name, "--strategy", "percentage", "--versions", JSON.stringify([{ version_id: version, percentage: 100 }]), "--durable-objects-code-update-mode", "immediate")
+
+/** Whether the Worker and the object are both of this version, and the program answers. */
+const answers = async (revision: string, seconds: number) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await Bun.sleep(500)) {
+    const said: any = await fetch(`${company.address}/version`, { headers: { "x-gate": company.secrets.GATE ?? "" }, signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined)
+    if (said?.revision === revision && said.object === revision) return true
+  }
+  return false
+}
+
+/**
+ * Chooses where the company will stand, which is for good. Cloudflare puts a new object here or there in Europe, as it seems by chance: seen from Stockholm on 25 December
+ * 2026, 3 of 24 were in the same city, 2 ms away, and the others up to 57. Every call of everybody goes there and back, so it is worth to try some.
+ */
+const nearest = async () => {
+  type One = { name: string; place: string; ms: number }
+  let best: One | undefined
+  for (let n = 0; n < 12 && !(best && best.ms < 8); n++) {
+    const all: One[] | undefined = await fetch(`${company.address}/version`, { headers: { "x-gate": company.secrets.GATE ?? "" }, signal: AbortSignal.timeout(60_000) }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined) as any
+    // The address is new, and it takes some seconds until it is known.
+    if (!Array.isArray(all)) { await Bun.sleep(3_000); continue }
+    if (!best || all[0]!.ms < best.ms) best = all[0]
+  }
+  if (!best) return stop(`Nobody answers at ${company.address}.`)
+  say(`the company will stand in ${best.place}, ${best.ms} ms away`)
+  return best.name
+}
+
+if (what === "back") {
+  const all = await versions(), now = all[0]?.versions[0]?.version_id, before = all.map((one) => one.versions[0]!.version_id).find((one) => one !== now)
+  if (!before) stop("There is no version before this one.")
+  await live(before!); say(`${name} is as it was before.`); process.exit()
+}
+
+const revision = await build(), start = performance.now()
+const where = company.jurisdiction ? ["--cf-r2-jurisdiction", company.jurisdiction] : [], buckets: { name: string }[] | undefined = await asked("r2", "buckets", "list", ...where).catch((e) => { if (/enable R2/.test(e.message)) return undefined; throw e })
+company.files = !!buckets
+if (!buckets) say(`R2 is not switched on in ${company.accountName}, so nobody can send files and no copy is kept outside. Switch it on in Cloudflare's dashboard, which costs nothing up to 10 GB, and do this again.`)
+else for (const bucket of ["files", "copies"].map((one) => `${name}-${one}`)) if (!buckets.some((one) => one.name === bucket)) { await cf("r2", "buckets", "create", "--name", bucket, ...where); say(`made the bucket ${bucket}`) }
+const before = company.made ? (await versions())[0]?.versions[0]?.version_id : undefined
+const secrets = `${shelf}/secrets.json`
+const goes = async () => {
+  // Until its first version is there nobody knows what address Cloudflare gives it.
+  const one = laid(shelf, { ...company, address: company.address || "https://unknown.workers.dev" }, revision, `${built}/front`, modules)
+  const older = company.address ? await with_older(`${one}/assets`, `${shelf}/older`, company.address) : 0
+  writeFileSync(secrets, JSON.stringify(company.secrets), { mode: 0o600 })
+  try { await cf("deploy", "--prebuilt", "--secrets-file", secrets, "--tag", revision, "--message", `Scope ${revision}`) } finally { rmSync(secrets, { force: true }) }
+  return older
+}
+let older = await goes()
+company.made = true; keep(company)
+if (!company.object) {
+  company.address ||= JSON.parse(await cf("workers", "get", name)).subdomain?.url ?? stop("It is there, but Cloudflare did not say at which address.")
+  company.object = await nearest(); keep(company); older = await goes()
+}
+await live((await versions())[0]!.versions[0]!.version_id)
+if (!(await answers(revision, 30))) {
+  if (before) await live(before)
+  stop(`${revision} does not answer at ${company.address}.${before ? " The version before is back." : ""}`)
+}
+say(`${name} is ${revision}, after ${Math.round((performance.now() - start) / 1000)} s, with the files of ${older} earlier versions beside its own.`)
+console.log(company.gated ? `${company.address}/gate/${company.secrets.GATE}` : company.address)
+if (!before) console.log(`Keep ${file}: nothing that is sealed can be opened without it.`)

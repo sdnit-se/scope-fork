@@ -13,7 +13,8 @@ priv fn answered(errand: host.Errand) -> host.Answer
 {
     match errand.what {
         .Asked { head, body } => {
-            let words = (head.split(" ")[1]).split("/")
+            // What stands before the object lets only Scope's own addresses through, and `/s/` is one of them.
+            let words = (head.split(" ")[1]).replace("/s/", "/").split("/")
             let many = std.num.parse_u64(words[words.len() - 1]) ?? 0
             tried(words[1], many, head, body, errand.again) catch { e => host.Answer { end: .Goes, status: 409, body: std.bytes.of_str("${e.why}: ${e.said}") } }
         },

@@ -1,3 +1,5 @@
 node_modules
 scope.wasm
 .data
+build
+.deployed

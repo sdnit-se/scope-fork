@@ -3,7 +3,7 @@ const config :Workerd.Config = (
   services = [ (name = "main", worker = .scope), (name = "disk", disk = (path = ".data", writable = true)),
     # For the trial, whose world outside is on the same machine.
     (name = "internet", network = (allow = ["public", "private"])) ],
-  sockets = [ (name = "http", address = "unix:.data/socket", http = (), service = "main") ],
+  sockets = [ (name = "http", address = "127.0.0.1:8790", http = (), service = "main") ],
 );
 const scope :Workerd.Worker = (
   modules = [ (name = "rim.js", esModule = embed "rim.js"), (name = "scope.wasm", wasm = embed "scope.wasm") ],

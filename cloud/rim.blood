@@ -22,6 +22,7 @@ pub shareable extern service Rim {
     priv fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8], mut into: [u8]) = "rim_seal"
     priv fn alarm(moment: f64) = "rim_alarm"
     priv fn tell(what: [u8]) = "rim_tell"
+    priv fn hang_up() = "rim_hang_up"
     priv fn kept() -> u64 = "rim_kept"
     priv fn keep(box: u64) = "rim_keep"
     /// Gives the length of what was set under this name when Scope was put there, or `NOTHING`.
@@ -178,6 +179,7 @@ pub layer Alarm.Object: host.Alarm needs { Rim } {
 
 pub layer Windows.Object: host.Windows needs { Rim } {
     fn tell(what: str) { Rim.tell(what) }
+    fn hang_up() { Rim.hang_up() }
 }
 
 pub layer Web.Object: host.Web needs { Rim, std.Log } {

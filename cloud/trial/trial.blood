@@ -97,7 +97,11 @@ priv fn tried(what: str, many: u64, head: str, body: Vec<u8>, again: Option<Vec<
             page("set")
         },
         // Whoever opens this path as a WebSocket is let in by this answer.
-        "live" => host.Answer { status: 101 },
+        "live" => host.Answer { status: 101, body: std.bytes.of_str("first") },
+        "hang-up" => {
+            host.Windows.hang_up()
+            if many == 1 { host.Answer { end: .Goes, ..page("gone") } } else { page("hung up") }
+        },
         "deep" => page("${deep(many)}"),
         // As much memory as that many megabytes, all of it written.
         "memory" => {

@@ -59,6 +59,7 @@ class Program {
       rim_keep: (box) => { this.kept = box },
       rim_setting: (n, nn, to, room) => { const said = settings[text(n, nn)]; return typeof said === "string" ? give(writes.encode(said), to, room) : NOTHING },
       rim_tell: (from, length) => { this.tells.push(text(from, length)) },
+      rim_hang_up: () => { this.hangsUp = true },
       rim_web: new WebAssembly.Suspending(async (q, qn, to, room) => {
         const given = at(q, qn).slice(), look = new DataView(given.buffer), end = 8 + look.getUint32(4, true)
         const [first, ...lines] = reads.decode(given.subarray(8, end)).trimEnd().split("\n"), [method, url] = first.split(" ")
@@ -85,7 +86,7 @@ class Program {
 
   // Lays the errand into the program's memory and says where.
   lend(errand) {
-    this.tells = []; this.alarm = this.answer = undefined
+    this.tells = []; this.hangsUp = false; this.alarm = this.answer = undefined
     const from = this.door.blood_alloc(errand.length, 16) >>> 0
     new Uint8Array(this.door.memory.buffer).set(errand, from)
     return from
@@ -155,6 +156,9 @@ class Undone extends Error {}
 class BrokeOff extends Error {}
 
 export class Company extends DurableObject {
+  // A window says now and then that it is there still, and that is answered without waking anybody.
+  constructor(ctx, env) { super(ctx, env); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")) }
+
   // One errand from beginning to end: a transaction, and when it wants something done outside, that and another transaction.
   async done(kind, body) {
     for (;;) {
@@ -186,7 +190,8 @@ export class Company extends DurableObject {
       if (scope.door.memory.buffer.byteLength > LARGE) this.scope = undefined
     }
     if (scope.alarm !== undefined) scope.alarm ? storage.setAlarm(scope.alarm) : storage.deleteAlarm()
-    for (const what of scope.tells) for (const window of this.ctx.getWebSockets()) window.send(what)
+    // A window that has been told `bye` goes by itself. A line that is only closed here it would notice ten seconds later.
+    for (const window of this.ctx.getWebSockets()) { for (const what of scope.hangsUp ? ["bye"] : scope.tells) window.send(what); if (scope.hangsUp) window.close(1012) }
     return answer
   }
 
@@ -203,13 +208,14 @@ export class Company extends DurableObject {
     if (status !== 101) return new Response([204, 304].includes(status) ? null : answer.subarray(end), { status, headers })
     const [theirs, ours] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(ours)
+    if (answer.length > end) ours.send(reads.decode(answer.subarray(end)))
     return new Response(null, { status, headers, webSocket: theirs })
   }
 
   async alarm() { await this.done(WOKEN, none) }
 
   webSocketMessage() {}
-  webSocketClose() {}
+  webSocketClose(window, code) { try { window.close(code) } catch {} }
 }
 
 function broke(e, { door }) {

@@ -54,7 +54,8 @@ pub enum End {
     Outside(Vec<u8>),
 }
 
-/// `status`, `head` and `body` count only for an errand that ends here.
+/// `status`, `head` and `body` count only for an errand that ends here. One with 101 lets in a window that has asked to listen, and its body is the first
+/// that it hears.
 pub struct Answer { pub end: End = .Stays, pub status: u16 = 200, pub head: Vec<(str, str)> = [], pub body: Vec<u8> = [] }
 
 /// The database of the company. It answers before the next line runs, and nobody else writes before the errand has ended. Values stand as `?`.
@@ -98,6 +99,8 @@ pub shareable service Kept {
 pub shareable service Windows {
     /// Tells each of them the same. It goes out when the errand has ended and what it wrote stays.
     fn tell(what: str);
+    /// Hangs up on all of them, with `bye` as the last word. Each comes again by itself and is asked again who it is, so somebody who may not listen any more is out.
+    fn hang_up();
 }
 
 /// One question to a server on the web.

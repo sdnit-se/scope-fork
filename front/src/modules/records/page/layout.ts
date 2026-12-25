@@ -26,7 +26,7 @@ export type Block = {
   /** `fields`, `field`, `text` and `web`, or the name of a block that an area brings, such as `notes`. */
   type: string;
   title?: string | null;
-  /** Only on a phone, or only on a screen that is wider. */
+  /** Only on a phone and in the panel, or only on a page that is wider. */
   only?: 'phone' | 'screen';
   [setting: string]: unknown;
 };

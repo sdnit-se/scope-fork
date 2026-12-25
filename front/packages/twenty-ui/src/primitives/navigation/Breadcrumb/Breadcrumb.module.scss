@@ -54,6 +54,8 @@
   }
 }
 
+/* By its width and not by `flex`, which Firefox and Safari leave out when they work out how wide the whole is: the last name was cut short there. */
 .separator {
-  flex: 0 0 var(--t-spacing-2);
+  flex-shrink: 0;
+  inline-size: var(--t-spacing-2);
 }

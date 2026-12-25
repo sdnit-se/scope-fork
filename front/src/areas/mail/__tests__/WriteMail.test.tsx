@@ -174,3 +174,23 @@ it('is told of, and not offered once more, when the page went before anybody hea
   await user.click(screen.getByRole('button', { name: 'Write a new mail' }));
   expect(await screen.findByLabelText('Subject')).toHaveValue('');
 });
+
+it('can be changed at the first press when Gmail did not send it, also when it was handed over twice', async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  server.broken = true;
+  await user.click(await screen.findByRole('button', { name: 'Send now' }));
+  await screen.findByRole('alert');
+  server.broken = false;
+  await user.click(screen.getByRole('button', { name: 'Send now' }));
+  await screen.findByText('Sending…');
+  act(() => {
+    server.went = 'not_sent';
+  });
+  rerender(panel());
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(await screen.findByLabelText('Subject')).toHaveValue('The boat');
+});

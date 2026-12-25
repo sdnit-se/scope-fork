@@ -252,10 +252,12 @@ export const Table = () => {
     if (!scroller || !isCounted || isPlaced.current) return;
     isPlaced.current = true;
     const from = way?.back?.kind === kind.name ? way.back : undefined;
-    if (!from && !isBack) return;
-    scroller.scrollTop = left.get(name) ?? 0;
+    let to = isBack || from ? (left.get(name) ?? 0) : 0;
     // Whoever has gone from one record to the next has the last one in the middle. Among groups its place says nothing of the line.
-    if (from?.at && !isBack && !groups) scroller.scrollTop = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
+    if (from?.at && !isBack && !groups) to = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
+    if (to > 0) scroller.scrollTop = to;
+    // Whoever comes through the menu is at the top, and has not scrolled there.
+    left.set(name, to);
   }, [scroller, isCounted, isBack, name, way, kind, groups]);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);

@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
@@ -101,28 +101,84 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
 });
 
-it('has the record in the middle that somebody comes back from by the words above its page', async () => {
-  serve(names(300));
-  const answers = jest.mocked(scope.act).getMockImplementation()!;
-  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Find) => (does === 'beside' ? { answer: { at: 151, count: 300, rests: [] } } : answers(does as never, ask as never))) as unknown as typeof scope.act);
-  const { store, World } = around([deal]);
-  store.set(cameFrom('deal'), { kind: 'deal', order: ['name'], name: 'All' });
-  const List = () => (
-    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
-      <Table />
-    </ListContext.Provider>
-  );
-  const Pages = () =>
-    useLocation().pathname === '/' ? <Breadcrumb kind={deal} row={{ id: 'id-deal 150', name: 'deal 150' }} /> : <List />;
-  render(
-    <MemoryRouterAppNavigatorProvider>
-      <Pages />
-    </MemoryRouterAppNavigatorProvider>,
-    { wrapper: World },
-  );
-  await screen.findByText(/151\/300/);
-  await userEvent.click(screen.getByRole('button', { name: 'deal /' }));
-  await waitFor(() => expect(document.querySelector('[data-row]')?.parentElement?.parentElement?.scrollTop).toBe(150.5 * ROW));
+describe('the words above the page of a record', () => {
+  /** A list and the page of one of its records, which stands so far down as the server says. */
+  const open = async (at: number | null, view = all, trashed_at?: string) => {
+    serve(names(300));
+    const answers = jest.mocked(scope.act).getMockImplementation()!;
+    jest.mocked(scope.act).mockImplementation((async (does: string, ask: Find) => (does === 'beside' ? { answer: { at, count: 300, rests: [] } } : answers(does as never, ask as never))) as unknown as typeof scope.act);
+    const { store, World } = around([deal]);
+    store.set(cameFrom('deal'), { kind: 'deal', order: ['name'], name: 'All' });
+    const List = () => (
+      <ListContext.Provider value={useListOf('place', deal, [view], view)}>
+        <Table />
+      </ListContext.Provider>
+    );
+    const Pages = () => {
+      const goTo = useNavigate();
+      return (
+        <>
+          <button onClick={() => goTo('/objects/deals')}>Menu</button>
+          <button onClick={() => goTo('/record')}>Record</button>
+          {useLocation().pathname === '/objects/deals' ? <List /> : <Breadcrumb kind={deal} row={{ id: 'id-deal 150', name: 'deal 150', trashed_at }} />}
+        </>
+      );
+    };
+    render(
+      <MemoryRouterAppNavigatorProvider>
+        <Pages />
+      </MemoryRouterAppNavigatorProvider>,
+      { wrapper: World },
+    );
+    const box = async () => {
+      await waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
+      return document.querySelector('[data-row]')!.parentElement!.parentElement!;
+    };
+    return {
+      box,
+      press: (words: string) => userEvent.click(screen.getByRole('button', { name: words })),
+      scroll: async (line: number) => {
+        const it = await box();
+        await act(async () => {
+          it.scrollTop = line * ROW;
+          fireEvent.scroll(it);
+        });
+      },
+    };
+  };
+
+  it('lead to the record in the middle of the list', async () => {
+    const { box, press } = await open(151);
+    await screen.findByText(/151\/300/);
+    await press('deal /');
+    const it = await box();
+    await waitFor(() => expect(it.scrollTop).toBe(150.5 * ROW));
+  });
+
+  it('lead to where somebody was when the record has been thrown away', async () => {
+    const { box, press, scroll } = await open(2, viewOf({ ...all, id: 'thrown' }), '2026-12-25T12:00:00Z');
+    await press('Menu');
+    await scroll(80);
+    await press('Record');
+    await screen.findByText(/2\/300/);
+    await press('deal /');
+    const it = await box();
+    await waitFor(() => expect(it.scrollTop).toBe(80 * ROW));
+  });
+
+  it('do not lead to where somebody was at an earlier visit', async () => {
+    const { box, press, scroll } = await open(null, viewOf({ ...all, id: 'earlier' }));
+    await press('Menu');
+    await scroll(80);
+    await press('Record');
+    await press('Menu');
+    await box();
+    await press('Record');
+    await press('deal /');
+    const it = await box();
+    await screen.findByText('deal 000');
+    expect(it.scrollTop).toBe(0);
+  });
 });
 
 it('shows a record once that has gone from one hundred of the list to the next', async () => {

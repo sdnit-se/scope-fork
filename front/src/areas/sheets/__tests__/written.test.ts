@@ -49,6 +49,20 @@ describe('written', () => {
     );
   });
 
+  it('names what a record is linked to, and says when there are more', () => {
+    const about = (count: number, ...names: string[]) => ({
+      id: '1',
+      about: { count, first: names.map((name) => ({ id: name, name })) },
+    });
+    expect(
+      written(
+        [field('about', 'Is about', 'links')],
+        [about(2, 'Kim Berg', 'Fjäll AB'), about(12, 'Kim Berg'), about(0)],
+        words,
+      ).slice(1),
+    ).toEqual(['1,"Kim Berg, Fjäll AB"\n', '1,Kim Berg … (12)\n', '1,\n']);
+  });
+
   it('makes harmless what a spreadsheet would run', () => {
     expect(['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map(cell)).toEqual(
       ['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"'],

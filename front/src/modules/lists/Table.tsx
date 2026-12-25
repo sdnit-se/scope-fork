@@ -50,9 +50,6 @@ import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 /** So many rows the server gives at once. */
 const MOST = 2000;
 
-/** As long as somebody holds the mouse down when they press something, in milliseconds. */
-const A_PRESS = 1000;
-
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
 
@@ -316,15 +313,19 @@ export const Table = () => {
     say(t`${fieldLabel} was emptied`, () => takeBack(calls));
   };
 
-  /** The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too. */
-  const pressed = useRef<{ id: string; column: Shown; at: number } | undefined>(undefined);
+  /**
+   * The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too, however
+   * long they hold it. A key after it is for the box that stayed open.
+   */
+  const pressed = useRef<{ id: string; column: Shown } | undefined>(undefined);
   const hearPress = useStill((event: PointerEvent) => {
     const target = event.target as HTMLElement;
     const [id, name] = [target.closest<HTMLElement>('[data-row]')?.dataset.row, target.closest<HTMLElement>('[data-cell]')?.dataset.cell];
     const column = columns.find(({ field }) => field.name === name);
     const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
-    pressed.current = isMeant ? { id, column, at: performance.now() } : undefined;
+    pressed.current = isMeant ? { id, column } : undefined;
   });
+  const hearKey = useStill(() => void (pressed.current = undefined));
   const isEditing = edited !== undefined;
   // A row that was scrolled away and comes back is drawn anew, and the box stands over the new one.
   useLayoutEffect(() => {
@@ -335,14 +336,18 @@ export const Table = () => {
   useEffect(() => {
     if (!isEditing) return;
     document.addEventListener('pointerdown', hearPress, true);
-    return () => document.removeEventListener('pointerdown', hearPress, true);
-  }, [isEditing, hearPress]);
+    document.addEventListener('keydown', hearKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', hearPress, true);
+      document.removeEventListener('keydown', hearKey, true);
+    };
+  }, [isEditing, hearPress, hearKey]);
 
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);
     const to = pressed.current;
     pressed.current = undefined;
-    if (!way && to && performance.now() - to.at < A_PRESS) {
+    if (!way && to) {
       setSpot({ id: to.id, n: lineOf(to.id, spot?.n ?? 0) ?? 0, column: to.column.field.name });
       // What is turned by a press asks for one of its own.
       if (to.column.field.type !== 'flag') open(to.id, to.column);

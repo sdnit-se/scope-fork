@@ -83,12 +83,9 @@ export const useSyncSelectableListItems = ({
     store,
   ]);
 
+  // Else it would still be marked when the same list opens the next time.
   useEffect(
-    () => () => {
-      if (shouldPreselectFirstItem) {
-        resetSelectedItem();
-      }
-    },
+    () => () => resetSelectedItem(),
     [resetSelectedItem, shouldPreselectFirstItem],
   );
 };

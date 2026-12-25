@@ -206,7 +206,6 @@ const Number = ({ field, row, typed }: InputProps) => {
         <TextInput
           instanceId={useInstance()}
           autoFocus
-          selectOnFocus={typed === undefined}
           shouldTrim={false}
           placeholder={word(field.words)}
           value={typed ?? was}
@@ -273,7 +272,6 @@ const Amount = ({ field, row, typed }: InputProps) => {
       <CurrencyInput
         instanceId={useInstance()}
         autoFocus
-        selectOnFocus={typed === undefined}
         placeholder={word(field.words)}
         value={text}
         sorry={sorry}

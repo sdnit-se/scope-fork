@@ -15,7 +15,7 @@ priv fn replies(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.V
     // One that did not go from here has no letter, and says itself how it ended and what others know it by.
     b.field("ended", "How it ended, before it came here", .Choice, choices: "sent=Sent, unsure=Nobody knows, held=Held back", program: true)
     b.field("known_as", "Id it is known by", .Text, program: true)
-    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: "(SELECT $REPLY_STATE FROM (SELECT t.letter, t.ended) r)", reads: "letter ended")
+    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: "(SELECT $REPLY_STATE FROM (SELECT t.letter, t.ended) r)", reads: "letter ended letter.* job.*")
     b.once("reply.found", "CREATE INDEX reply_thread ON reply (thread, made_at); CREATE INDEX reply_letter ON reply (letter)")
 
     for role_does in ["reply.write", "reply.settle"] { b.right("seller", role_does, "do") }

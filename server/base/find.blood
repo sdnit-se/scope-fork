@@ -69,6 +69,9 @@ priv fn rested(mut rests: Vec<str>, field: Field) {
     }
 }
 
+/// Whether a test on a time is another one a minute later. What is counted from a day is another one the next day, which every screen knows.
+priv fn by_the_clock(fits: Where) -> bool { [fits.from.clone(), fits.before.clone()].any { end => end is .Some(.Str { value: text }) && counted(text) is .Some(from) && from.start is "now" | "hour" } }
+
 pub fn once_each(names: Vec<str>) -> Vec<str> {
     let out: Vec<str> = []
     for name in names { if !out.contains(name) { out.push(name.clone()) } }
@@ -216,6 +219,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     }
     let field = kind.field(path)?
     rested(mut rests, field)
+    if by_the_clock(fits) { rests.push("clock") }
     if field.holds is .Secret && (fits.equals.is_some() || fits.differs.is_some() || fits.from.is_some() || fits.before.is_some() || fits.to.is_some()) { fail Refusal.on(path, "${field.words} is secret, so it can only be tested for being empty.") }
     // Money is measured by its amount. Whoever tests it says the currency with `has`.
     let (at, kept) = if field.holds is .Money { (sql"(${field.at()}).amount", sql"numeric") } else { (field.at(), sql.frag(field.holds.forms().0)) }

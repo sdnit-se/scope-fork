@@ -49,6 +49,14 @@ export const lookOf = (field: Field) =>
     (field.common ? COMMON[field.name] : undefined) ??
     {}) as Look;
 
+/** The fields that say when something was, and how many months ahead that may be at most: a meeting can be written down before it is held. */
+export const AHEAD: Record<string, number | undefined> = {
+  happened: 2,
+  blocked_at: 0,
+  closed_on: 0,
+  pool_consent: 0,
+};
+
 /** Whether a field is worked out of others that somebody writes in, as a name is and an address. */
 export const isMade = (field: Field) =>
   ['name', 'parts'].includes(lookOf(field).as ?? '');

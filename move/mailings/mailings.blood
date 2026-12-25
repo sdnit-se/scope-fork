@@ -112,7 +112,9 @@ pub fn area(mut p: moving.Plan) {
     p.loses("job", "reply.send", "answers in the shared inbox that had not left yet. They leave from neither, so answer once more there")
     p.loses("job", "mail.send", "mails from a colleague's own address that had not left yet. They leave from neither, so write them once more there")
     p.loses("job", "mail.fetch", "mails that have come to the shared inbox and could not be fetched yet. Look for them at Resend")
-    p.loses("job", "logos.fetch", "")
+    // The old program sorts mail and asks Google by itself.
+    p.loses("job", "logos.fetch sort.read sort.apply sort.names gmail.back gmail.check signin.google", "")
+    p.loses("job", "gmail.end", "connections with Google that somebody has ended and that Google has not heard of. Whoever it was ends them in their Google account")
 
     // How Amazon knows a letter stands in a table of its own there, and what it reports of the letter leads to that.
     p.lays("letter", "marketing_delivery.ses_message", place: .Marketing, only: "false", id: "t.intent_id", back: "n.mailing IS NOT NULL AND n.sent_at IS NOT NULL AND n.known_as IS NOT NULL")

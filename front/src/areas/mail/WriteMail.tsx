@@ -20,6 +20,8 @@ type Draft = Record<
   | 'subject'
   | 'text'
   | 'answers'
+  /** The records that somebody has ticked or unticked themselves. That holds until the mail has gone, however often they mend it. */
+  | 'ticked'
   /** The note that it was last sent as, for whoever never heard whether it went, and all that was written then. */
   | 'note'
   | 'sent',
@@ -49,12 +51,11 @@ export default function WriteMail() {
     begun?.senders.find((one) => one.address === draft.from)?.address ??
     begun?.senders.find((one) => one.usual)?.address ??
     '';
-  const now = asWritten<Draft>(draft, 'note', 'sent');
+  const now = asWritten<Draft>(draft, 'note', 'sent', 'ticked');
   const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
-  // What somebody has ticked or unticked themselves holds for the whole mail, however often they mend it and look again.
-  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const ticked: Record<string, boolean> = JSON.parse(draft.ticked || '{}');
   const links =
     review?.links
       .filter((one) => ticked[one.id] ?? one.usual)
@@ -162,7 +163,6 @@ export default function WriteMail() {
   const again = () => {
     setHanded(undefined);
     setAsks(false);
-    setTicked({});
     void begin();
   };
 
@@ -487,7 +487,9 @@ export default function WriteMail() {
             title={t`Keep on`}
             links={review.links}
             chosen={links}
-            choose={(one, isOn) => setTicked({ ...ticked, [one]: isOn })}
+            choose={(one, isOn) =>
+              write({ ticked: JSON.stringify({ ...ticked, [one]: isOn }) })
+            }
             disabled={busy}
           />
           <div className="actions last">

@@ -227,14 +227,17 @@ it('leaves what somebody has gone on writing when the mail before it turns out t
 
 it('keeps the mail where somebody has said, also when they mend it and look once more', async () => {
   const user = userEvent.setup();
-  render(panel());
+  const first = render(panel());
   await user.type(await screen.findByLabelText('Subject'), 'The boat');
   await user.type(screen.getByLabelText('Text'), 'It is ready.');
   await user.click(screen.getByRole('button', { name: 'Look it over' }));
   await user.click(await screen.findByRole('checkbox', { name: /Kim/ }));
   await user.click(screen.getByRole('checkbox', { name: /Boats/ }));
   await user.click(screen.getByRole('button', { name: 'Edit' }));
-  await user.type(screen.getByLabelText('Copy to'), 'bo@boats.test');
+  // They look at something else on the way.
+  first.unmount();
+  render(panel());
+  await user.type(await screen.findByLabelText('Copy to'), 'bo@boats.test');
   await user.click(screen.getByRole('button', { name: 'Look it over' }));
   // Somebody new in it is ticked as ever.
   expect(await screen.findByRole('checkbox', { name: /Bo Contact/ })).toBeChecked();
@@ -242,4 +245,10 @@ it('keeps the mail where somebody has said, also when they mend it and look once
   expect(
     server.asked.find(({ name }) => name === 'mail.write')?.input,
   ).toMatchObject({ links: ['d1', 'p2'] });
+  // The next mail begins as ever.
+  await user.click(await screen.findByRole('button', { name: 'Write a new mail' }));
+  await user.type(await screen.findByLabelText('Subject'), 'The oars');
+  await user.type(screen.getByLabelText('Text'), 'So are they.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  expect(await screen.findByRole('checkbox', { name: /Kim/ })).toBeChecked();
 });

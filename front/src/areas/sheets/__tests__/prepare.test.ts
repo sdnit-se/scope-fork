@@ -1,6 +1,12 @@
 import { type Field, type Kind, Refused, scope } from 'scope';
 
-import { changeOf, type Line, readRows, save } from '~/areas/sheets/prepare';
+import {
+  changeOf,
+  type Line,
+  matched,
+  readRows,
+  save,
+} from '~/areas/sheets/prepare';
 import { placesIn } from '~/areas/sheets/read';
 
 const plain = {
@@ -216,4 +222,133 @@ it('sends rows whose answer was lost as the same call, so that none is told of a
   jest.restoreAllMocks();
   expect(kept).toMatchObject({ saved: 1, refused: [], parts: [{ rows: 1 }] });
   expect(change.mock.calls[0]).toEqual(change.mock.calls[1]);
+});
+
+describe('a person who has several addresses', () => {
+  const person = {
+    name: 'person',
+    words: 'People',
+    label: 'name',
+    may: ['make', 'change'],
+    fields: [
+      { ...plain, name: 'title', type: 'text' },
+      {
+        ...plain,
+        name: 'email',
+        type: 'email',
+        one: true,
+        shown: { more: 'more_emails' },
+      },
+      { ...plain, name: 'more_emails', type: 'emails' },
+    ],
+  } as Kind;
+  const deal = {
+    ...person,
+    name: 'deal',
+    fields: [{ ...plain, name: 'contact', type: 'link', links: 'person' }],
+  } as Kind;
+  const kim = {
+    id: 'kim',
+    email: 'kim@fjell.example',
+    more_emails: ['kim.lund@fjell.example', 'info@fjell.example'],
+  };
+  const bo = {
+    id: 'bo',
+    email: 'bo@fjell.example',
+    more_emails: ['info@fjell.example'],
+  };
+  const people: Record<string, unknown>[] = [kim, bo];
+
+  beforeEach(() => {
+    jest.spyOn(scope, 'act').mockImplementation((async (
+      _: string,
+      {
+        where: { field, is },
+        trashed,
+      }: { where: { field: string; is: unknown[] }; trashed: boolean },
+    ) => ({
+      answer: {
+        rows: people.filter(
+          (row) =>
+            !trashed && [row[field]].flat().some((one) => is.includes(one)),
+        ),
+      },
+    })) as never);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  /** What becomes of these rows, each an address and a title. */
+  const brought = async (kind: Kind, ...rows: string[][]) => {
+    const there = placesIn(kind, [person, deal]);
+    const lines = await matched(
+      kind,
+      there,
+      readRows({ headings: [], rows }, there, {}, { word: String }),
+      new Set(),
+      {
+        twice: 'twice',
+        several: 'several',
+        nothing: 'nothing',
+        needed: String,
+        nobody: (_, value) => `no ${value}`,
+      },
+      String,
+      new Map(),
+    );
+
+    return lines.map((line) => line.why ?? changeOf(kind, there, line, false));
+  };
+
+  it('is found by each of them, and keeps the first', async () => {
+    expect(
+      await brought(
+        person,
+        ['CEO', 'Kim.Lund@fjell.example'],
+        ['CTO', 'bo@fjell.example'],
+        ['CFO', 'new@fjell.example'],
+      ),
+    ).toEqual([
+      { kind: 'person', id: 'kim', set: { title: 'CEO' } },
+      {
+        kind: 'person',
+        id: 'bo',
+        set: { title: 'CTO', email: 'bo@fjell.example' },
+      },
+      expect.objectContaining({
+        make: true,
+        set: { title: 'CFO', email: 'new@fjell.example' },
+      }),
+    ]);
+  });
+
+  it('is not guessed at by an address that somebody else has too', async () => {
+    expect(await brought(person, ['CEO', 'info@fjell.example'])).toEqual([
+      'several',
+    ]);
+  });
+
+  it('stands twice in a file that has two of the addresses', async () => {
+    expect(
+      await brought(
+        person,
+        ['CEO', 'kim@fjell.example'],
+        ['CTO', 'kim.lund@fjell.example'],
+      ),
+    ).toEqual([expect.objectContaining({ id: 'kim' }), 'twice']);
+  });
+
+  it('is linked to by each of them', async () => {
+    expect(
+      await brought(
+        deal,
+        ['kim.lund@fjell.example'],
+        ['info@fjell.example'],
+        ['nobody@fjell.example'],
+      ),
+    ).toEqual([
+      expect.objectContaining({ set: { contact: 'kim' } }),
+      'several',
+      'no nobody@fjell.example',
+    ]);
+  });
 });

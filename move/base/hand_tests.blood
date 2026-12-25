@@ -615,3 +615,10 @@ test "whoever still has the old program open while everything goes over does not
         }
     }
 }
+
+test "a word that nobody knows is told, and never passed over" {
+    for (said, odd) in [("back customers --look", ""), ("back customers --lok", "--lok"), ("compare custmers", "custmers"), ("compare --after", ""), ("compare customers --after", "--after"), ("compare", ""), ("hand intake --aside=3 --waits=0", ""), ("hand intake --look", "--look"), ("lay once", ""), ("lay onse", "onse")] {
+        let words = [word.clone() for word in said.split(" ")]
+        std.test.assert_msg((strange(words[0], words.slice(1, words.len())) ?? "") == odd, said)
+    }
+}

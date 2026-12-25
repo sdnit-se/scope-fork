@@ -132,6 +132,21 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
     }
 }
 
+/// The first word that a verb does not know. One that was dropped could be the one that says to look only.
+priv fn strange(verb: str, args: Vec<str>) -> Option<str> {
+    let areas: Vec<str> = if (try everything()) is .Ok(plan) { plan.areas } else { [] }
+    for one in args {
+        let known = match verb {
+            "lay" => one == "once",
+            "compare" => one == "--after" && args.len() == 1 || areas.contains(one),
+            "hand" => areas.contains(one) || one.starts_with("--aside=") || one.starts_with("--waits="),
+            _ => areas.contains(one) || one == "--look",
+        }
+        if !known { return .Some(one.clone()) }
+    }
+    .None
+}
+
 priv fn known_of(args: Vec<str>, name: str) -> u64 fails { Trouble } {
     let .Some(at) = args.find_index({ one => one.starts_with(name) }) else { return 0 }
     std.num.parse_u64(args[at][name.len()..]) catch { _ => fail trouble("${args[at]} does not say how many.") }
@@ -199,11 +214,13 @@ pub fn main() -> u8 {
     provide { std.sys.Host, std.Log.Null, log.Stderr(log.Stderr.Config { format: .Json }), Crypto } {
         let args = std.os.args()
         let verb = (args.get(0) ?? "").clone()
-        if !(verb is "lay" | "compare" | "hand" | "back") {
+        let left = args.slice(1, args.len())
+        if !(verb is "lay" | "compare" | "hand" | "back") || strange(verb, left) is .Some(_) {
+            if strange(verb, left) is .Some(word) { std.Log.error("stopped", [.Str("why", "`move $verb` does not know $word. Nothing was done.")]) }
             std.Log.error("stopped", [.Str("why", "usage: move lay [once], move compare [AREA ...], move compare --after, move hand AREA ... [--aside=NUMBER] [--waits=NUMBER], or move back AREA ... [--look]")])
             return 2
         }
-        work(verb, args.slice(1, args.len())) catch { Trouble { why, .. } => {
+        work(verb, left) catch { Trouble { why, .. } => {
             std.Log.error("stopped", [.Str("why", why)])
             1
         } }

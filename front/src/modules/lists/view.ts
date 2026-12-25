@@ -109,12 +109,13 @@ export const both = (...tests: (Where | null | undefined | false)[]): Where | un
 
 /**
  * The groups without the choices that have been taken away since somebody chose which ones show. What they chose lies in their browser and still
- * names them, and the server refuses a question that does.
+ * names them, and the server refuses a question that does. When none is left of them, all show again.
  */
 export const groupsNow = (kind: Kind, groups: Groups | null): Groups | null => {
   const choices = groups && fieldOf(kind, groups.by)?.choices;
   if (!groups?.shown || !choices) return groups;
-  return { ...groups, shown: groups.shown.filter((key) => key === null || choices.some(({ is }) => is === key)) };
+  const there = groups.shown.filter((key) => key === null || choices.some(({ is }) => is === key));
+  return { ...groups, shown: there.length === 0 && groups.shown.length > 0 ? undefined : there };
 };
 
 /**

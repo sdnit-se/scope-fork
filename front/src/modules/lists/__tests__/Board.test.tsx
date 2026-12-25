@@ -76,6 +76,7 @@ it('asks nothing of a choice that has been taken away since somebody chose the c
   expect(list.view.groups?.shown).toEqual(['open', null]);
   expect(JSON.stringify(list.where)).not.toContain('gone');
   expect(list.isOther).toBe(false);
+  expect(listOf(['gone']).list).toMatchObject({ view: { groups: { shown: undefined } }, where: { field: 'name', has: 'Boat' } });
 });
 
 it('goes on to the next record from one that has come to stand in a hidden column', async () => {

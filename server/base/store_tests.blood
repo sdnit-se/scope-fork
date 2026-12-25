@@ -26,6 +26,31 @@ test "a connection to the database holds only so much, however many long questio
     }
 }
 
+/// A question of about so many KB.
+priv fn as_long_as(kb: u64) -> sql.Query { sql"SELECT 1 IN (${sql.frag(std.text.join(["1" for _ in 0..kb * 500], ","))})" }
+
+test "a question that is too long is not asked, and after a long one the connection is a new one" {
+    provide { Trying } {
+        provide { Db.Session(empty_one()?) } {
+            let backend = sql"SELECT pg_backend_pid()"
+            let first = Db.ask(backend)?
+            assert !Db.listens()? && Db.listens()?
+            let _ = Db.ask(as_long_as(20))?
+            Db.refresh()
+            assert Db.ask(backend)? == first && Db.listens()?
+            let _ = Db.ask(as_long_as(40))?
+            assert Db.ask(backend)? == first
+            Db.refresh()
+            // Whoever listens is told that news may have been missed.
+            assert Db.ask(backend)? != first && Db.alive() && !Db.listens()?
+            assert held()?.0 < 5
+            let refusal = (try Db.ask(as_long_as(100))).err()
+            assert refusal is .Some(e) && e.code is .Invalid
+            assert Db.ask(backend)? != first
+        }
+    }
+}
+
 test "colleagues with the same role share their questions" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

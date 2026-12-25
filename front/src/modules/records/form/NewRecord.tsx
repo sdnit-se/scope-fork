@@ -43,7 +43,7 @@ import {
   takeTyped,
   wrongInput,
 } from '@/records/form/takeTyped';
-import { keepTyped } from '@/records/keepTyped';
+import { keepTyped, opensNoBox } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
@@ -138,6 +138,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       fields.find((field) => field.type !== 'flag' && isEmpty(field, row))
         ?.name,
   );
+  useEffect(() => {
+    if (first === undefined) opensNoBox();
+  }, [first]);
   const count = shown.length + others.length;
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);

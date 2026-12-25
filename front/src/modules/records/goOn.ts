@@ -13,7 +13,7 @@ export const goOn = (from: Element | null, record: string, isBack = false) => {
   ];
   const next = all[all.indexOf(from as HTMLElement) + (isBack ? -1 : 1)];
   if (next === undefined) return;
-  const endTyped = keepTyped();
+  const endTyped = keepTyped('', true);
   // The one that is left closes first.
   setTimeout(() => {
     next.scrollIntoView?.({ block: 'nearest' });

@@ -1,10 +1,11 @@
+import { useAtomValue } from 'jotai';
 import { type ComponentType, lazy, Suspense } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
 
 import { Cell } from '@/records/Cell';
-import { fieldOf } from '@/records/kinds';
+import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { BlockFrame } from '@/records/page/BlockFrame';
 import { Failed } from '@/records/page/Failed';
 import { FieldsBlock } from '@/records/page/FieldsBlock';
@@ -60,13 +61,26 @@ const OWN: Record<string, ComponentType<BlockProps>> = {
 
 export const hasBlock = (type: string) => type in OWN || type in FROM_AREAS;
 
-/** Whether there is anything to show in a block, for this reader and on this screen. The panel is as narrow as a phone. */
+/** What a block shows, where it is of other kinds than the record. A mail that somebody keeps from their own Gmail is a note. */
+const SHOWS: Record<string, string[]> = {
+  notes: ['note'],
+  tasks: ['task'],
+  mail: ['message', 'note'],
+  files: ['file'],
+};
+
+/**
+ * Whether there is anything to show in a block, for this reader and on this screen. The panel is as narrow as a phone. Whoever may not see
+ * notes would read that there are none.
+ */
 export const useIsShown = (kind: Kind) => {
+  const kinds = useAtomValue(kindsState);
   const isBeside = useWorkspaceSurface().type === 'side-panel';
   const isNarrow = useIsMobile() || isBeside;
 
   return (block: Kept) =>
     (block.only === undefined || (block.only === 'phone') === isNarrow) &&
+    (SHOWS[block.type]?.some((name) => kindOf(kinds, name)) ?? true) &&
     (block.type === 'field'
       ? fieldOf(kind, (block as FieldBlock).field) !== undefined
       : hasBlock(block.type));

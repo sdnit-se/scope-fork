@@ -1,14 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 
 import { around, field, kind } from '@/records/__tests__/cell';
-import { Block } from '@/records/page/Block';
+import { Block, useIsShown } from '@/records/page/Block';
 
 const Broken = () => {
   throw new Error('no such chart');
 };
 
 jest.mock('~/areas/all', () => ({
-  areas: [{ blocks: { broken: () => <Broken /> } }],
+  areas: [
+    {
+      blocks: { broken: () => <Broken />, notes: () => null, mail: () => null },
+    },
+  ],
 }));
 
 it('leaves the rest of the page alone when one block cannot be shown', () => {
@@ -32,4 +36,20 @@ it('leaves the rest of the page alone when one block cannot be shown', () => {
 
   expect(screen.getByText('Det här kan inte visas')).toBeVisible();
   expect(screen.getByText('Umeå')).toBeVisible();
+});
+
+it('leaves out the notes and the mail for whoever may not see them, and does not say that there are none', () => {
+  const company = kind('company', [field('name')]);
+  const shown = (kinds: string[]) => {
+    const { World } = around([company, ...kinds.map((name) => kind(name, []))]);
+    const { current: isShown } = renderHook(() => useIsShown(company), {
+      wrapper: World,
+    }).result;
+
+    return ['notes', 'mail'].filter((type) => isShown({ id: type, type }));
+  };
+
+  expect(shown(['note'])).toEqual(['notes', 'mail']);
+  expect(shown(['message'])).toEqual(['mail']);
+  expect(shown(['task'])).toEqual([]);
 });

@@ -110,6 +110,16 @@ test('what was linked is named, and a field that is closed to the reader is not 
   });
   expect(text()).toContain('kanske öppnat');
   cleanup();
+  show({
+    did: 'linked',
+    kind: 'note',
+    id: '2',
+    name: 'Offerten',
+    sort: 'email',
+    went: 'unsure',
+  });
+  expect(text()).toMatch(/^Dusparade mejletOfferten.*Oklart om det gick iväg/);
+  cleanup();
   show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
   expect(text()).not.toContain('secret');
 });

@@ -36,6 +36,7 @@ export const clock = (at: string) => {
       });
 };
 
+/** A day and a time as the reader writes them. */
 export const moment = (at: string) =>
   new Date(at).toLocaleString(i18n.locale, {
     dateStyle: 'medium',

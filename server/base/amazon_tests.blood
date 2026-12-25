@@ -1,0 +1,34 @@
+/// Letters over the web, at the pretended Amazon, which checks every signature by itself.
+namespace scope
+
+priv const BY_WEB: str = "https://AKIAEXAMPLEQUEUE@email.eu-north-1.amazonaws.com"
+
+/// The moment as Amazon wants it, some minutes from now.
+priv fn stamp_in(minutes: i64) -> str needs { std.sys.Clock } { std.time.format_civil(std.time.utc(std.time.Timestamp { ns: std.sys.Clock.wall().ns + minutes * 60_000_000_000 }), "%Y%m%dT%H%M%SZ") }
+
+priv const PLAIN: str = "From: crm@scope.example.test\nSubject: Hi\n\n.dot\nlast\n"
+
+priv fn over_the_web(stamp: str, password: str = "queue-secret", from: str = "crm@scope.example.test", message: str = PLAIN) -> str needs { Outside } {
+    hand_letter(BY_WEB, password, stamp, from, ["kim@kund.example.test", "copy@scope.example.test"], std.bytes.of_str(message)) catch { e => said_no(e) }
+}
+
+test "a letter goes to Amazon over the web as it goes to its mail server, and only what is wrong with it is a no for good" {
+    provide { Trying, Outside.Pretend } {
+        let now = stamp_in(0)
+        let said = over_the_web(now)
+        assert said.starts_with("250 Ok 0110") && said.len() == 67
+        let sent = Posted.told("GET /letters", "")?
+        assert at(sent, "0.raw") == "From: crm@scope.example.test\r\nSubject: Hi\r\n\r\n.dot\r\nlast\r\n" && at(sent, "0.to.1") == "copy@scope.example.test" && at(sent, "0.from") == "crm@scope.example.test"
+        // A large one, whose parts would show it if one of them ended with a mark of its own.
+        let long = "From: crm@scope.example.test\n\n${std.text.join(["line $i of a long letter" for i in 0u64..20_000], "\n")}"
+        assert over_the_web(now, "queue-secret", "crm@scope.example.test", long).starts_with("250 ") && at(Posted.told("GET /letters", "")?, "1.raw") == long.replace("\n", "\r\n")
+
+        assert over_the_web(now, "wrong").starts_with("unset: Amazon said no: UnrecognizedClientException") && over_the_web(stamp_in(-9)).starts_with("unset: ")
+        assert over_the_web(now, "queue-secret", "crm@elsewhere.test").starts_with("invalid: Amazon said no: MessageRejected")
+        for (status, comes) in [(429u16, "busy: "), (503, "busy: "), (500, "unsure: "), (400, "invalid: "), (200, "unsure: ")] {
+            Posted.answers("outbound-emails", status, "{}")
+            assert over_the_web(now).starts_with(comes)
+        }
+        for door in ["https://email.eu-north-1.amazonaws.com", "https://KEY@localhost"] { assert (try hand_letter(door, "", now, "a@b.test", ["a@b.test"], [])) is .Err(e) && e.code is .Invalid }
+    }
+}

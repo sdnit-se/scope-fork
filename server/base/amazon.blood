@@ -1,0 +1,75 @@
+/// Amazon over the web: every question signed the way that it wants it, Signature Version 4, and letters handed over without a mail server's line,
+/// which is all there is where a program has no sockets of its own.
+namespace scope
+
+/// What signs, and when that is, as `20261224T053000Z`. Amazon takes no signature that is five minutes old.
+pub struct AmazonKey { pub id: str, pub secret: str, pub stamp: str }
+
+/// The question with a signature over all of it. Its address is `https://PLACE.ZONE.amazonaws.com/…` without anything after a `?`. `service` is what Amazon
+/// calls it when it signs, such as `sqs`. What is signed is sent in the open anyway, so Blood's own arithmetic does: a wrong signature is refused.
+pub fn signed(ask: Ask, service: str, key: AmazonKey) -> Ask fails { Refusal } {
+    let parts = ask.url.splitn("/", 4)
+    let bits = (parts.get(2) ?? "").split(".")
+    if parts[0] != "https:" || parts.len() < 4 || bits.len() < 4 || key.stamp.len() != 16 { fail Refusal.new(.Invalid, "${ask.url} is no address of Amazon's.") }
+    let (day, place) = (key.stamp[..8].clone(), "${key.stamp[..8]}/${bits[1]}/$service/aws4_request")
+    let head = ask.head.clone()
+    head.push(Header { name: "x-amz-date", value: key.stamp.clone() })
+    let all = [(one.name.lower(), one.value.trim().clone()) for one in head]
+    all.push(("host", parts[2].clone()))
+    all.sort_by { a, b => a.0.cmp(b.0) }
+    let names = std.text.join([one.0.clone() for one in all], ";")
+    let lines = std.text.join(["${one.0}:${one.1}\n" for one in all], "")
+    let whole = "${http.method_name(ask.method)}\n/${parts[3]}\n\n$lines\n$names\n${std.enc.hex_str(std.crypto.sha256(ask.body))}"
+    let sealed: Vec<u8> = std.bytes.of_str("AWS4${key.secret}")
+    for one in [day, bits[1].clone(), service.clone(), "aws4_request"] { sealed = std.slice.to_vec(std.crypto.hmac_sha256(sealed, one)) }
+    let mark = std.enc.hex_str(std.crypto.hmac_sha256(sealed, "AWS4-HMAC-SHA256\n${key.stamp}\n$place\n${std.enc.hex_str(std.crypto.sha256(whole))}"))
+    head.push(Header { name: "authorization", value: "AWS4-HMAC-SHA256 Credential=${key.id}/$place, SignedHeaders=$names, Signature=$mark" })
+    Ask { head, ..ask.clone() }
+}
+
+/// Hands a letter to whoever takes them: a mail server, or Amazon at `https://KEY@email.eu-north-1.amazonaws.com`. Gives what was said when it was
+/// taken, and for Amazon that is the same by either way.
+pub fn hand_letter(server: str, password: str, stamp: str, from: str, to: Vec<str>, message: Vec<u8>) -> str needs { Outside } fails { Refusal } {
+    let place = server.strip_prefix("https://") catch { NotFound => return Outside.mail(server, password, from, to, message)? }
+    let bad = Refusal.new(.Invalid, "Amazon's door for letters is written as https://KEY@email.eu-north-1.amazonaws.com.")
+    let two = place.split_once("@") catch { NotFound => fail bad }
+    let id = unescaped(two.before) ?? fail bad
+    // The set and the marks of a letter stand in its own head, and Amazon reads them there.
+    let about = "{\"FromEmailAddress\":${std.json.encode(from)},\"Destination\":{\"ToAddresses\":${std.json.encode(to)}},\"Content\":{\"Raw\":{\"Data\":\""
+    let body = std.bytes.Bytes.with_capacity(about.len() + message.len() * 7 / 5 + 64)
+    body.push_str(about)
+    // In parts, so that a letter with large files does not lie here four times. A part that can be divided by three ends without a mark of its end.
+    let line = std.bytes.Bytes.new()
+    for c in message {
+        if c == '\r' { continue }
+        if c == '\n' { line.push_byte('\r') }
+        line.push_byte(c)
+        if line.len() >= 49_152 {
+            let rest = line.len() % 3
+            body.push_str(std.enc.base64_str(line.view_of()[..line.len() - rest], .Standard))
+            let left = std.slice.to_vec(line.view_of()[line.len() - rest..])
+            line.clear()
+            line.push_bytes(left)
+        }
+    }
+    body.push_str(std.enc.base64_str(line, .Standard))
+    body.push_str("\"}}}")
+    let ask = Ask { seconds: 60, ..Ask.post("https://${std.text.trim_matches(two.after, "/")}/v2/email/outbound-emails", "application/json", std.bytes.Bytes.into_vec(move body)) }
+    let got = Outside.web(signed(ask, "ses", AmazonKey { id, secret: password.clone(), stamp: stamp.clone() })?)?
+    if !got.good() { fail refused_letter(got) }
+    let taken: Taken = std.json.decode_bytes(got.body) catch { _ => fail Refusal.new(.Unsure, "Amazon said something else than whether it took the letter.") }
+    "250 Ok ${taken.message_id}"
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "PascalCase")
+priv struct Taken { message_id: str }
+
+/// Only what is wrong with the letter itself is a no for good. When Amazon broke while it had the letter nobody knows.
+priv fn refused_letter(got: Got) -> Refusal {
+    let kind = (got.header("x-amzn-errortype") ?? "").split(":")[0].clone()
+    let said = "Amazon said no: ${shortly("$kind ${std.text.from_utf8_lossy(got.body)}".trim(), SERVERS_WORDS)}"
+    if kind is "LimitExceededException" | "SendingPausedException" | "AccountSuspendedException" || got.status is 429 | 503 { return Refusal.new(.Busy, said) }
+    if got.status is 401 | 403 { return Refusal.new(if kind == "AccessDeniedException" { .Invalid } else { .Unset }, said) }
+    Refusal.new(if got.status >= 500 { .Unsure } else { .Invalid }, said)
+}

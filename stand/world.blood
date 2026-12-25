@@ -286,7 +286,7 @@ pub fn World.reply(mut w: World, asked: Asked, since: i64, now: i64) -> Answer {
         "api.kleer.se" => w.kleer_answers(asked),
         "api.resend.com" | "inbound-cdn.resend.com" => w.resend_answers(asked, now),
         "api.cloudflare.com" => w.clef_answers(asked),
-        _ => if host.starts_with("sqs.") && host.ends_with(".amazonaws.com") { w.queue_answers(asked, since, now) } else { json(502, object([("stand", text("Nobody pretends to be $host here."))])) },
+        _ => if host.starts_with("email.") && host.ends_with(".amazonaws.com") { w.letter_answers(asked, now) } else if host.starts_with("sqs.") && host.ends_with(".amazonaws.com") { w.queue_answers(asked, since, now) } else { json(502, object([("stand", text("Nobody pretends to be $host here."))])) },
     }
 }
 

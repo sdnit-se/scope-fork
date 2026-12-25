@@ -290,6 +290,9 @@ export const isAwaited = () => coming.size > 0;
 /** Whether somebody has typed on already, for what comes after the box that they have just left. */
 export const isTypedOn = () => typeof typed[0] === 'string';
 
+/** As long as whoever saves waits for a box that is on its way. */
+const PATIENCE = 10_000;
+
 /**
  * Waits until all that somebody has typed stands where it belongs, for whoever is about to save it. Gives back whether it does: they may have let
  * go of it meanwhile, or what it is for has not come.
@@ -298,7 +301,7 @@ export const allGiven = async () => {
   const before = drops;
   for (
     let waited = 0;
-    waited < WAITS && (typed.length > 0 || isGiving);
+    waited < PATIENCE && (typed.length > 0 || isGiving);
     waited += 25
   )
     await later(25);
@@ -306,10 +309,11 @@ export const allGiven = async () => {
   return typed.length === 0 && !isGiving && drops === before;
 };
 
-/** Whether something that was typed waits still. */
-export const isTypedLeft = () => typed.length > 0;
+/** The letters that nobody has got yet. */
+export const lettersLeft = () =>
+  typed.filter((one) => typeof one === 'string').join('');
 
-/** For what has opened and has no box to write in. */
+/** For what has opened and has no box to write in, or has not come. */
 export const opensNoBox = () => drop();
 
 /** The same for a field that has just opened. Its box may have the keyboard already, or be fetched first. */

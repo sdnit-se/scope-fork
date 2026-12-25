@@ -46,8 +46,8 @@ import {
 } from '@/records/form/takeTyped';
 import {
   isAwaited,
-  isTypedLeft,
   keepTyped,
+  lettersLeft,
   opensNoBox,
 } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
@@ -119,6 +119,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const forget = useForgetForm();
   const takeLeft = useTakeLeft();
   const isMade = useRef(false);
+  /** Whether they have been told that something they typed has no field yet. */
+  const isTold = useRef(false);
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
   const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
@@ -183,13 +185,19 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
+    // A field that never comes keeps nobody from saving what stands there. What they had typed for it can still be copied.
+    if (isTold.current) opensNoBox();
+    isTold.current = false;
     if (!(await takeTyped())) {
       setIsBusy(false);
-      // It stays, and is written there when the field has come after all.
-      if (isTypedLeft())
+      const letters = lettersLeft();
+      isTold.current = letters !== '';
+      if (isTold.current)
         enqueueToast({
           status: 'error',
-          children: t`Nothing has been created yet, since a field is still being fetched. Try again in a moment.`,
+          children: t`Nothing has been created yet, since a field has not come. Create once more to leave out what you typed for it:`,
+          description: letters,
+          duration: 0,
         });
 
       return;

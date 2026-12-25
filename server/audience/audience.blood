@@ -19,6 +19,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("person", "Person", .Link, to: "person", needed: true)
     b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")
 
+    b.rule("a-view-says-who-is-on-it", ["listed"], ["list"], view_says, checks: true)?
+
     b.more("person")
     b.field("lists", "Mailing lists", .Links, to: "list", formula: scope.linking_by("listed", "person", "list"), reads: "listed.person listed.list")
 
@@ -197,6 +199,13 @@ pub struct AddToList {
     @std.Json(rename: "where", omit_empty) pub fits: Option<scope.Where> = .None,
     /// Everybody who is on this list, instead.
     @std.Json(omit_empty) pub from: Option<scope.Id> = .None,
+}
+
+/// Whoever is put by hand on a list that follows a view would get nothing, and nobody would know.
+priv fn view_says(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let lists = [line.value("list") for line in lines if line.is_new()]
+    let follows: Option<One> = scope.known_one(sql"SELECT id FROM list WHERE id = ANY (${scope.listed(lists)}::uuid[]) AND view IS NOT NULL LIMIT 1")?
+    if follows is .Some(one) { fail scope.Refusal { record: .Some(one.id), ..scope.Refusal.on("list", "That list follows a view, so whoever the view shows is on it. Change the view, or have the list stop following it.") } }
 }
 
 /// The most that are added at once.

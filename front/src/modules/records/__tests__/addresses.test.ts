@@ -15,6 +15,11 @@ it.each([
   ],
   ['asa@fjell.example, Bo <bo@fjell.example>', ['asa@fjell.example', 'bo@fjell.example']],
   ['Kim; Åsa <asa@fjell.example>', ['Kim', 'asa@fjell.example']],
+  [
+    '"Lund, Åsa, Fjell AS" <asa@fjell.example>, "Bo; Berg (Fjell, Oslo)" <bo@fjell.example>',
+    ['asa@fjell.example', 'bo@fjell.example'],
+  ],
+  ['"Lund, Åsa" Fjell <asa@fjell.example>', ['asa@fjell.example']],
   ['<asa@fjell.example>\nbo@fjell.example', ['asa@fjell.example', 'bo@fjell.example']],
   // Whoever sends it is told of this one.
   ['Åsa Lund, bo@fjell.example', ['Åsa Lund', 'bo@fjell.example']],

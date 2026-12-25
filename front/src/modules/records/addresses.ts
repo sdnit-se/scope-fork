@@ -2,7 +2,7 @@ const NAMED = /^[^<>]*<([^<>]*)>$/;
 
 /** An address with whose it is before it. Outlook often has the last name first, with a comma in the name: `Lund, Åsa <asa@fjell.example>`. */
 const WHOSE =
-  /(^|[,;\n])(?:[^,;\n@<>]*,)?[^,;\n@<>]*<([^<>@\s]+@[^<>@\s]+)>/g;
+  /(^|[,;\n])\s*(?:"[^"\n]*"\s*|(?:[^,;\n@<>"]*,)?[^,;\n@<>"]*)<([^<>@\s]+@[^<>@\s]+)>/g;
 
 /** Several that stand in one line, as an address line of Outlook has them. A comma within quotes belongs to a name. */
 export const apart = (text: string) =>

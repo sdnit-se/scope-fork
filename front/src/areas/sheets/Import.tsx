@@ -18,7 +18,7 @@ import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 import { download } from '~/areas/sheets/download';
-import { opened } from '~/areas/sheets/opened';
+import { opened, type Row } from '~/areas/sheets/opened';
 import {
   withoutCurrency,
   changeOf,
@@ -154,6 +154,10 @@ const StyledTable = styled.table`
     color: ${themeCssVariables.font.color.danger};
   }
 
+  tr[data-left='true'] > :not(:first-child) {
+    opacity: 0.4;
+  }
+
   tr[data-row] {
     cursor: pointer;
   }
@@ -213,10 +217,15 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   const [step, setStep] = useState<Step>('file');
   const [over, setOver] = useState(false);
   const [sorry, setSorry] = useState<string>();
-  const [sheets, setSheets] = useState<Record<string, string[][]>>({});
+  const [sheets, setSheets] = useState<Record<string, Row[]>>({});
   const [sheet, setSheet] = useState('');
   const [head, setHead] = useState(0);
-  const [data, setData] = useState<Sheet>({ headings: [], rows: [] });
+  /** What is brought in, with the number of each row in Excel. */
+  const [data, setData] = useState<Sheet & { nrs: number[] }>({
+    headings: [],
+    rows: [],
+    nrs: [],
+  });
   const [goes, setGoes] = useState<(string | undefined)[]>([]);
   const [choices, setChoices] = useState<
     Record<number, Record<string, string | null>>
@@ -237,6 +246,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   const [whole] = useState(() => crypto.randomUUID());
   const stopped = useRef(false);
   const known = useRef<Known>(new Map());
+  const turn = useRef(Promise.resolve());
 
   const many = word(kind.words);
   const all = useMemo(() => placesIn(kind, kinds), [kind, kinds]);
@@ -267,7 +277,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   const take = (file: File | undefined) => {
     if (!file) return;
     void go(async () => {
-      let found: Record<string, string[][]>;
+      let found: Record<string, Row[]>;
       try {
         found = await opened(file);
       } catch {
@@ -289,7 +299,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   };
 
   const match = () => {
-    const [headings, ...rows] = sheets[sheet].slice(head);
+    const [{ cells: headings }, ...under] = sheets[sheet].slice(head);
+    const rows = under.map(({ cells }) => cells);
     if (rows.length > MOST) {
       setSorry(
         t`A file may have ${MOST} rows, and this one has ${rows.length}.`,
@@ -297,7 +308,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
       return;
     }
     setSorry(undefined);
-    setData({ headings, rows });
+    setData({ headings, rows, nrs: under.map(({ nr }) => nr) });
+    setLeft(new Set());
     setGoes(meantBy(headings, all, called, rows));
     setChoices({});
     setStep('match');
@@ -319,18 +331,21 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     ].filter((one) => one !== '' && !choiceIn(one, field.choices ?? [], word));
   };
 
-  const check = (sheetNow = data) =>
-    go(async () => {
+  /** One after the other, or the answer for a cell that was corrected first would put back what another held before. */
+  const check = (sheetNow = data, leftNow = left) => {
+    const next = async () => {
       const read = readRows(sheetNow, places, choices, { word });
       setLines(
         await matched(
           kind,
           places,
           read,
+          leftNow,
           {
             twice: t`The same record stands twice in the file.`,
             needed: (field) => t`${field} is needed.`,
             several: t`This fits two records that are here.`,
+            nothing: t`There is nothing to save in this row.`,
             nobody: (field, value) => t`${field}: ${value} is not here.`,
           },
           word,
@@ -338,7 +353,9 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         ),
       );
       setStep('look');
-    });
+    };
+    turn.current = turn.current.then(() => go(next));
+  };
 
   const correct = (nr: number, column: number, value: string) => {
     if ((data.rows[nr][column] ?? '') === value) return;
@@ -346,12 +363,19 @@ const Steps = ({ kind, onClose }: ImportProps) => {
       at === nr ? Object.assign([...row], { [column]: value }) : row,
     );
     setData({ ...data, rows });
-    void check({ ...data, rows });
+    check({ ...data, rows });
   };
 
-  const isGood = ({ nr, wrong, why }: Line) =>
-    !left.has(nr) && wrong.size === 0 && !why;
-  const good = lines.filter(isGood);
+  const leaveOrTake = (nr: number) => {
+    const next = new Set(left);
+    if (!next.delete(nr)) next.add(nr);
+    setLeft(next);
+    // The other one of two that are the same may be right now.
+    check(data, next);
+  };
+
+  const isGood = ({ wrong, why }: Line) => wrong.size === 0 && !why;
+  const good = lines.filter((line) => !left.has(line.nr) && isGood(line));
   const bad = lines.filter((line) => !left.has(line.nr) && !isGood(line));
   const trashed = good.filter(({ is }) => is?.trashed);
   const going = good.filter(({ is }) => back || !is?.trashed);
@@ -421,7 +445,11 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             type="file"
             accept=".xlsx,.xls,.csv,.txt,.tsv"
             aria-label={t`Choose a file`}
-            onChange={(event) => take(event.target.files?.[0])}
+            onChange={(event) => {
+              take(event.target.files?.[0]);
+              // Else a browser says nothing when somebody has mended the file and chooses it again.
+              event.target.value = '';
+            }}
           />
           <b>
             {busy ? t`Reading…` : t`Drop a file here, or press to choose one`}
@@ -472,24 +500,24 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         {said}
         <StyledTable>
           <tbody>
-            {sheets[sheet].slice(0, 12).map((row, nr) => (
+            {sheets[sheet].slice(0, 12).map(({ nr, cells }, at) => (
               <tr
                 key={nr}
                 data-row
-                data-picked={nr === head}
-                onClick={() => setHead(nr)}
+                data-picked={at === head}
+                onClick={() => setHead(at)}
               >
                 <td>
                   <input
                     type="radio"
                     name="head"
-                    checked={nr === head}
-                    aria-label={t`Row ${nr + 1}`}
-                    onChange={() => setHead(nr)}
+                    checked={at === head}
+                    aria-label={t`Row ${nr}`}
+                    onChange={() => setHead(at)}
                   />
                 </td>
-                {row.map((one, at) => (
-                  <td key={at}>{one}</td>
+                {cells.map((one, column) => (
+                  <td key={column}>{one}</td>
                 ))}
               </tr>
             ))}
@@ -512,7 +540,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
               disabled={places.every((place) => !place)}
               onClick={() => {
                 known.current = new Map();
-                void check();
+                check();
               }}
             >{t`Next`}</Button>
           </>
@@ -589,7 +617,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     );
 
   if (step === 'look') {
-    const drawn = (only ? bad : lines).filter(({ nr }) => !left.has(nr));
+    const drawn =
+      only && bad.length > 0 ? lines.filter((line) => !isGood(line)) : lines;
     const amount = withoutCurrency(places)[0];
     const currency = amount && usualIn(amount.field);
     const [beside] = currenciesBeside(data, places);
@@ -651,13 +680,15 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             </thead>
             <tbody>
               {drawn.slice(0, shown).map((line) => (
-                <tr key={line.nr}>
+                <tr key={line.nr} data-left={left.has(line.nr)}>
                   <td>
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setLeft(new Set([...left, line.nr]))}
-                    >{t`Leave out`}</Button>
+                      onClick={() => leaveOrTake(line.nr)}
+                    >
+                      {left.has(line.nr) ? t`Take along` : t`Leave out`}
+                    </Button>
                   </td>
                   <td data-wrong={line.why !== undefined}>
                     {line.why ??
@@ -671,7 +702,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
                         <td key={column} data-wrong={line.wrong.has(column)}>
                           <input
                             key={data.rows[line.nr][column]}
-                            aria-label={`${called(place)}, ${line.nr + 1}`}
+                            aria-label={`${called(place)}, ${data.nrs[line.nr]}`}
                             aria-invalid={line.wrong.has(column)}
                             defaultValue={data.rows[line.nr][column]}
                             onBlur={(event) =>
@@ -789,7 +820,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             <tbody>
               {notSaved.slice(0, SHOWN).map(({ nr, why }) => (
                 <tr key={nr}>
-                  <td>{t`Row ${nr + 1}`}</td>
+                  <td>{t`Row ${data.nrs[nr]}`}</td>
                   <td>{why}</td>
                 </tr>
               ))}

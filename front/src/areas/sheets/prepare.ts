@@ -1,10 +1,4 @@
-import {
-  type Change,
-  type Field,
-  type Kind,
-  Refused,
-  scope,
-} from 'scope';
+import { type Change, type Field, type Kind, Refused, scope } from 'scope';
 
 import { isCalled } from '@/records/numbers';
 import { lookOf } from '@/records/values';
@@ -36,6 +30,7 @@ export type Sentences = {
   twice: string;
   needed: (field: string) => string;
   several: string;
+  nothing: string;
   nobody: (field: string, value: string) => string;
 };
 
@@ -162,12 +157,14 @@ const thoseWith = async (
 
 /**
  * Finds out which record each row is already and which records it links to. A row that fits two records, or that is in the file
- * twice, says so.
+ * twice, says so, and so does one that would set nothing, such as a subheading in a column that is left out.
  */
 export const matched = async (
   kind: Kind,
   places: (Place | undefined)[],
   lines: Line[],
+  /** The rows that somebody has left out, by their `nr`. */
+  left: Set<number>,
   say: Sentences,
   word: (english: string) => string,
   known: Known,
@@ -235,7 +232,7 @@ export const matched = async (
       const mark = `${name} ${low(value)}`;
       const other = seen.get(mark);
       if (other) next.why = say.twice;
-      else seen.set(mark, line);
+      else if (!left.has(line.nr)) seen.set(mark, line);
       const one = there.get(name)?.get(low(value));
       if (!one) continue;
       if (next.is && next.is.id !== one.row.id) next.why = say.several;
@@ -254,6 +251,9 @@ export const matched = async (
       for (const field of needed)
         if (!line.says.has(field.name))
           next.why = say.needed(word(field.words));
+    const set = changeOf(kind, places, line, false)?.set ?? {};
+    if (!next.is && line.wrong.size === 0 && Object.keys(set).length === 0)
+      next.why = say.nothing;
     // A link is kept as the record that it leads to.
     next.says = new Map(
       [...line.says].map(([place, value]) => [

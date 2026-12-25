@@ -15,6 +15,7 @@ import {
 } from '@/records/page/layout';
 import { LinkBlock, LinkedBlock } from '@/records/page/LinkedBlock';
 import { Waiting } from '@/records/page/Waiting';
+import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -59,12 +60,13 @@ const OWN: Record<string, ComponentType<BlockProps>> = {
 
 export const hasBlock = (type: string) => type in OWN || type in FROM_AREAS;
 
-/** Whether there is anything to show in a block, for this reader and on this screen. */
+/** Whether there is anything to show in a block, for this reader and on this screen. The panel is as narrow as a phone. */
 export const useIsShown = (kind: Kind) => {
-  const isMobile = useIsMobile();
+  const isBeside = useWorkspaceSurface().type === 'side-panel';
+  const isNarrow = useIsMobile() || isBeside;
 
   return (block: Kept) =>
-    (block.only === undefined || (block.only === 'phone') === isMobile) &&
+    (block.only === undefined || (block.only === 'phone') === isNarrow) &&
     (block.type === 'field'
       ? fieldOf(kind, (block as FieldBlock).field) !== undefined
       : hasBlock(block.type));

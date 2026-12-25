@@ -247,6 +247,11 @@ test "a conversation in Gmail is read whole or not at all" {
             Posted.answers("messages/c2?format=full", 200, r#"{"id":"c2","internalDate":"1798000000000","payload":{"mimeType":"text/plain","headers":[{"name":"From","value":"sven@other.test"},{"name":"To","value":"kim@boats.test"},{"name":"Message-ID","value":"<c2@example.test>"},{"name":"References","value":"<c1@boats.test>"}],"body":{"data":"SGVq"}}}"#)
             let opened = tried(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, thread: .Some("c0") })?
             assert at(opened, "mails.*.direction") == "received|sent" && at(opened, "mails.0.mail.text") == "Hå!" && at(opened, "mails.0.mail.files.0.bytes") == "9000000" && at(opened, "mails.1.mail.thread") == "c1@boats.test"
+            // What somebody has begun to answer lies in Gmail as a draft, and the customer has never got it.
+            Posted.answers("messages/c2?format=full", 200, r#"{"id":"c2","labelIds":["DRAFT"],"payload":{"mimeType":"text/plain","headers":[{"name":"From","value":"sven@other.test"},{"name":"To","value":"kim@boats.test"},{"name":"Message-ID","value":"<c2@example.test>"}],"body":{"data":"SGVq"}}}"#)
+            assert at(tried(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, thread: .Some("c0") })?, "mails.*.direction") == "received" && refusal(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, message: .Some("c2") }).starts_with("unknown:")
+            Posted.answers("messages/c1?format=metadata", 200, r#"{"id":"c1","labelIds":["DRAFT"]}"#)
+            assert at(tried(desk.sven, "mail.search", scope.mail.SearchMail { text: "from:kim" })?, "hits") == "[]"
             Posted.answers("threads/c0", 200, "{\"messages\":[${std.text.join(["{\"id\":\"c$i\"}" for i in 0..26], ",")}]}")
             assert refusal(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, thread: .Some("c0") }).contains("There are 26 mails")
             // Without Gmail the source of a mail can still be pasted.

@@ -74,6 +74,10 @@ pub fn area(mut p: moving.Plan) {
         [("weightedAmountSekAmountMicros", "n.weighted * 1000000"), ("weightedAmountSekCurrencyCode", "CASE WHEN n.weighted IS NOT NULL THEN 'SEK' END")])
     latest(mut p)
     p.leaves("stage", "The stage that the old program came with. People have only seen the other one")
+    // Which place a card has among others is worked out anew. One that was merged into another is in the trash there.
+    for kind in ["deal", "opening", "application"] { p.loses(kind, "place", "") }
+    for kind in ["company", "person", "deal", "note", "task", "list", "opening", "application"] { p.loses(kind, "merged_into", "") }
+    p.loses("company", "logo_of", "")
 }
 
 /// The latest that has happened with one of them.

@@ -10,6 +10,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("layout", "pageLayoutId", layout())
     p.leaves("position", "Lists have an order of their own")
     p.tells(timeline())
+    p.loses("dashboard", "layout", "dashboards that were arranged here. There they are as they were, and a new one is empty")
     p.odd("(${layout()})::text ~ '$UNSAID|\"nothing[\".]|[.]nothing\"'", "A chart asks for something that the new Scope has no word for. It says so in its place, and somebody has to choose anew")
 }
 

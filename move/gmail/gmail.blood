@@ -19,6 +19,8 @@ pub fn area(mut p: moving.Plan) {
     p.passes("NOT $OURS", "Signing in with Google left it, and there is no key to any mail in it")
     p.passes("$OURS AND ($MEMBER) IS NULL", "Its owner is no colleague any more")
     p.passes("$OURS AND ($MEMBER) IS NOT NULL AND NOT $LATEST", "The same colleague has connected for the same purpose once more since")
+    p.loses("connection", "client", "")
+    p.loses("connection", "", "mailboxes that a colleague has connected here. They connect them once more there")
 
     p.stays("core.connectionProvider", "What the two connections were for is a part of each connection here")
     // It was typed in on a page of the marketplace there, both halves sealed.

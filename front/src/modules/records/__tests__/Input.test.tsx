@@ -309,6 +309,31 @@ it('reads a phone number the way the reader’s country writes it', async () => 
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
 });
 
+it('reads a phone number from its first digit on, also when that opened the cell', async () => {
+  const several = field('phone', {
+    type: 'phone',
+    shown: { more: 'more_phones' },
+  });
+  const first = open(several, {}, { typed: '0' });
+  await userEvent.keyboard('70-123 45 67');
+  await waitFor(() => expect(first.box()).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(first.left[0].saved).toMatchObject({ phone: '+46701234567' });
+  first.unmount();
+
+  const { box, left } = open(several, { phone: '+46701234567' });
+  await userEvent.keyboard('08-123 456 78');
+  await waitFor(() => expect(box()).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(left[0].saved).toMatchObject({ more_phones: ['+46812345678'] });
+});
+
+it('adds a word to those that are there without a press', async () => {
+  const { left } = open(words, { skills: ['Go'] });
+  await userEvent.keyboard('Rust{Enter}');
+  expect(left.at(-1)?.saved).toEqual({ skills: ['Go', 'Rust'] });
+});
+
 it('takes two numbers that are pasted in one line', async () => {
   const several = field('phone', {
     type: 'phone',
@@ -338,6 +363,19 @@ it('takes words of one’s own, one after the other', async () => {
     stays: true,
     saved: { skills: ['Go', 'Blood', 'Rust'] },
   });
+});
+
+it.each([
+  ['choice', 'lost'],
+  ['choices', ['won', 'lost']],
+] as const)('goes on with Tab from a %s that somebody has typed a word of', async (type, now) => {
+  const { left } = open(
+    { ...stage, type },
+    { stage: type === 'choice' ? 'won' : ['won'] },
+  );
+  await userEvent.type(await screen.findByRole('searchbox'), 'förl');
+  await userEvent.tab();
+  expect(left).toEqual([{ by: 'tab', saved: { stage: now } }]);
 });
 
 it('offers the choices that are not retired, and none', async () => {
@@ -395,6 +433,27 @@ describe('a link', () => {
     expect(box()).toHaveValue('å');
     await waitFor(() =>
       expect(call.mock.lastCall?.[0][0]).toMatchObject({ with: { words: 'å' } }),
+    );
+  });
+
+  it.each(['{Enter}', '{Tab}'])('is what was found when %s follows the words', async (key) => {
+    jest.spyOn(scope, 'call').mockImplementation(async (steps) => ({
+      id: '',
+      changes: [],
+      later: [],
+      answers: steps.map((step) =>
+        step.do === 'search'
+          ? { hits: [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }] }
+          : { rows: [{ id: 'c2', name: 'Fjordbyn' }], rests: [] },
+      ),
+    }));
+    const { box, left } = open(company, {}, { others });
+    expect(await screen.findByText('Fjordbyn')).toBeVisible();
+    await userEvent.type(box(), `are${key}`);
+    await waitFor(() =>
+      expect(left).toEqual([
+        { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+      ]),
     );
   });
 

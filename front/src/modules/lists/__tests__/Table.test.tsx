@@ -106,9 +106,6 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 
-// On a slow machine a press on another cell now and then opens nothing there. Until somebody knows why, it may try again.
-jest.retryTimes(2, { logErrorsBeforeRetry: true });
-
 describe('the keyboard on a cell', () => {
   const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
@@ -177,6 +174,19 @@ describe('the keyboard on a cell', () => {
     expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
     expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'New' } })]]);
     expect(document.querySelector('[data-cell][data-spot]')!.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 005');
+  });
+
+  it('goes to a cell also when somebody holds the mouse down there for long', async () => {
+    await begin('name');
+    await userEvent.keyboard('New');
+    const target = document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!;
+    await userEvent.pointer({ keys: '[MouseLeft>]', target });
+    const late = performance.now() + 5_000;
+    const clock = jest.spyOn(performance, 'now').mockImplementation(() => late);
+    fireEvent.mouseUp(target);
+    fireEvent.click(target);
+    clock.mockRestore();
+    expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
   });
 
   it('goes on below the row that was written in, wherever that stands by then', async () => {

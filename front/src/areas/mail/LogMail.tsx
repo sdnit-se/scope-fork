@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { type Operations, scope } from 'scope';
 
 import { moment } from '~/areas/mailbox/mail';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
@@ -28,7 +29,8 @@ export default function LogMail() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Hit[]>();
   const [next, setNext] = useState<{ text: string; after: string }>();
-  const [source, setSource] = useState('');
+  // It can be a large one, and it is somebody's mail, so it lasts as long as the page and is never written down.
+  const [source, setSource] = useUnsent(`source for ${id}`, true);
   const [opened, setOpened] = useState<Opened>();
   const [links, setLinks] = useState<string[]>([]);
   const [people, setPeople] = useState<Record<string, Newcomer>>({});

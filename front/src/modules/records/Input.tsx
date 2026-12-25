@@ -34,6 +34,7 @@ import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
 import { TextInput } from '@/ui/field/input/components/TextInput';
 import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
+import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOptionsBySearch';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -405,21 +406,38 @@ const useAddChoice = (kind: Kind, field: Field) => {
     );
 };
 
+/** The choice that somebody means who types a word of it and goes on with Tab: the one that Enter would pick. */
+const useMeant = (options: SelectOption[], typed = '') => {
+  const [words, setWords] = useState(typed);
+
+  return {
+    setWords,
+    meant:
+      words.trim() === ''
+        ? undefined
+        : filterSelectOptionsBySearch({ options, searchFilter: words })[0]
+            ?.value,
+  };
+};
+
 const One = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const value = (row?.[field.name] ?? null) as string | null;
+  const options = optionsOf(field.choices ?? [], value);
+  const { meant, setWords } = useMeant(options, typed);
   const pick = (value: string | null) =>
     onSubmit?.({ newValue: { [field.name]: value } });
 
   return (
     <FieldInputDropdown
       label={word(field.words)}
-      value={{ [field.name]: value }}
+      value={{ [field.name]: meant ?? value }}
       onDismiss={() => onCancel?.()}
     >
       <SelectInput
         typed={typed}
-        options={optionsOf(field.choices ?? [], value)}
+        onWords={setWords}
+        options={options}
         value={value}
         onOptionSelected={({ value }) => pick(value)}
         onClear={field.needed ? undefined : () => pick(null)}
@@ -434,20 +452,31 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
+  const options = optionsOf(field.choices ?? [], all);
+  const { meant, setWords } = useMeant(options, typed);
 
   return (
     <FieldInputDropdown
       label={word(field.words)}
       multiple
-      value={newValue}
+      value={
+        meant === undefined || all.includes(meant)
+          ? newValue
+          : { [field.name]: [...all, meant] }
+      }
       onDismiss={() => onSubmit?.({ newValue })}
       onEscape={onEscape && (() => onEscape({ newValue }))}
     >
       <MultiSelectInput
         typed={typed}
-        options={optionsOf(field.choices ?? [], all)}
+        onWords={setWords}
+        options={options}
         values={all}
-        onOptionSelected={(all) => setAll(all ?? [])}
+        onOptionSelected={(all) => {
+          setAll(all ?? []);
+          // Those words have done what they were typed for.
+          setWords('');
+        }}
         onEnter={() => (onEnter ?? onSubmit)?.({ newValue })}
         onAddSelectOption={useAddChoice(kind, field)}
       />
@@ -533,8 +562,11 @@ const Coming = () => {
 export const Input = (props: InputProps) => {
   const { kind, field, typed } = props;
   const [begun] = useState(isWrittenApart(kind, field) ? typed : undefined);
+  // Several of one's own begin with a list, where nobody writes until they choose to.
   const isTyped =
-    !['flag', 'data'].includes(field.type) && wayOf(field) === undefined;
+    !['flag', 'data'].includes(field.type) &&
+    wayOf(field) === undefined &&
+    (field.type !== 'choices' || Boolean(field.choices));
   // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
   useLayoutEffect(
     () => (isTyped ? keepTyped(begun) : undefined),

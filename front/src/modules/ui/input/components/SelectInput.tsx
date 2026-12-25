@@ -12,6 +12,8 @@ import { normalizeSearchText } from 'twenty-ui/utilities';
 type SelectInputProps = {
   /** What somebody has typed already, before it opened. */
   typed?: string;
+  /** Hears what is typed to find one. */
+  onWords?: (words: string) => void;
   onOptionSelected: (selectedOption: SelectOption) => void;
   options: SelectOption[];
   value?: string | null;
@@ -22,6 +24,7 @@ type SelectInputProps = {
 
 export const SelectInput = ({
   typed = '',
+  onWords,
   onOptionSelected,
   onClear,
   clearLabel,
@@ -68,7 +71,10 @@ export const SelectInput = ({
     <>
       <Dropdown.Search
         value={searchFilter}
-        onValueChange={setSearchFilter}
+        onValueChange={(words) => {
+          setSearchFilter(words);
+          onWords?.(words);
+        }}
         placeholder={t`Search`}
         aria-label={t`Search`}
       />

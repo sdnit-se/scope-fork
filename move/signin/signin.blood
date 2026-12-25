@@ -5,7 +5,9 @@ namespace moving.signin
 pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.more("member")?
     p.same("title", "jobTitle")
-    p.same("language", "locale")
+    // There it cannot be empty, and what a column has by itself is English.
+    p.made("language", "locale", "t.locale", [("locale", "coalesce(n.language, (SELECT m.locale FROM \"workspaceMember\" m WHERE m.\"deletedAt\" IS NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1))")])
+    p.loses("member", "language", "")
     chosen(mut p, "look", "colorScheme", ["System", "Light=light", "Dark=dark"])
     chosen(mut p, "size", "uiScale", ["Default", "Smaller=smaller", "Large=large", "Larger=larger"])
     chosen(mut p, "opens", "openRecordIn", ["SIDE_PANEL", "RECORD_PAGE=page"])
@@ -34,6 +36,10 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.lays("domain", "core.approvedAccessDomain", always: true)
     p.same("name", "domain")
     p.made("proven_at", "isValidated updatedAt", "CASE WHEN t.\"isValidated\" THEN t.\"updatedAt\" END", [("isValidated", "n.proven_at IS NOT NULL")])
+    p.loses("domain", "proven_at", "")
+    p.loses("member", "opens", "")
+    p.loses("invitation", "", "invitations that nobody has taken up. They open only the new Scope, so whoever is to come in is invited once more there")
+    p.loses("second", "codes recovery", "colleagues whose spare codes for signing in open only the new Scope. The codes from their phone are right in both")
     p.leaves("workspaceId", "How the old program told its own parts apart")
     p.gives("workspaceId", moving.colleagues.COMPANY)
 }

@@ -22,7 +22,9 @@ export function onKey(event: KeyboardEvent, editor: Pick<Editor, 'duplicate' | '
     editor.duplicate();
   } else if ((event.key === 'Delete' || event.key === 'Backspace') && !typing && editor.selection.layer !== 'page') {
     event.preventDefault();
-    editor.remove();
+
+    // Once a part is gone its section is marked, which the next one would take.
+    if (!event.repeat) editor.remove();
   } else if (event.key === 'Escape' && at instanceof HTMLElement && at.isContentEditable) {
     event.preventDefault();
     at.blur();

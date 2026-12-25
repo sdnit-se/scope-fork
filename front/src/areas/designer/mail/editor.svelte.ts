@@ -197,8 +197,7 @@ export class Editor {
   }
 
   remove(): void {
-    // Then nothing is marked, or a second press would take its section.
-    if (this.selection.layer === 'part') this.change(removePart(this.doc, this.selection.part), undefined, { layer: 'page' });
+    if (this.selection.layer === 'part') this.change(removePart(this.doc, this.selection.part));
     else if (this.selection.layer === 'section') this.change(removeSection(this.doc, this.selection.section));
   }
 

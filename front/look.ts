@@ -83,7 +83,7 @@ const picture = async (n: number) => {
   // Until nothing has been on its way for a second, or for half a minute at most.
   for (let still = 0, waited = 0; still < 10 && waited < 300; waited++) {
     await page.waitForTimeout(100);
-    still = [...open].some((one) => !one.url().endsWith('/live'))
+    still = [...open].some((one) => new URL(one.url()).pathname !== '/live')
       ? 0
       : still + 1;
   }

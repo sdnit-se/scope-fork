@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IconArchive, IconFileExport, IconFileImport } from 'twenty-ui/icon';
 
+import { mayBegin } from '@/records/kinds';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { type Area } from '~/areas/area';
 import { useExport } from '~/areas/sheets/useExport';
@@ -45,7 +46,7 @@ export default {
       label: 'Import',
       Icon: IconFileImport,
       place: 'kind',
-      when: ({ kind }) => kind?.may.includes('make') === true,
+      when: ({ kind }) => mayBegin(kind),
       usePress: () => {
         const navigate = useNavigate();
         const { closeSidePanelMenu } = useSidePanelMenu();

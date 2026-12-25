@@ -80,7 +80,10 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await tries("a column of companies", async () => {
     const ids = [0, 1, 2].map(() => crypto.randomUUID())
     for (const at of [2, 1, 0]) await act("change", { changes: [{ kind: "deal", id: ids[at], make: true, set: { name: `Hurry ${at}` } }] })
-    await go("/objects/deals"); await wait(1_000 + 3 * answer)
+    // A company may have its deals open as a board, so this is a table of their own.
+    const view = crypto.randomUUID()
+    await act("change", { changes: [{ kind: "view", id: view, make: true, set: { name: "Hurry", looks: "table", ask: { kind: "deal", order: ["-made_at"] }, columns: [{ field: "name", width: 200 }, { field: "company", width: 200 }], owner: "me" } }] })
+    await go(`/objects/deals?viewId=${view}`); await wait(1_000 + 3 * answer)
     await page.locator(`[data-row="${ids[0]}"] [data-cell=company]`).click({ position: { x: 145, y: 16 } })
     for (const one of ["lövberga b", "stenvik b", "tallmo b"]) { await type(one); await keys("Enter") }
     await settled()

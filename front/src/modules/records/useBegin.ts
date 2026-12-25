@@ -7,6 +7,7 @@ import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMembe
 import { useOpenForm } from '@/records/form/form';
 import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { oncePressed } from '@/records/oncePressed';
 import { pageOf, pagesState } from '@/records/page/pages';
 import { useMake } from '@/records/useMake';
 import { useOpen } from '@/records/useOpen';
@@ -30,8 +31,8 @@ const usual = (kind: Kind, me: Linked | undefined): Values => ({
 });
 
 /**
- * Begins a new record: in the form that the company has for its kind, or else it is made at once and opens with its name to
- * write. With `staysHere` it opens beside the page, which is how it goes on the page of another record.
+ * Begins a new record: in the form that the company has for its kind, or where it cannot be without something that nobody has said yet, such
+ * as the day of a piece of news. Else it is made at once and opens with its name to write. With `staysHere` it opens beside the page, which is how it goes on the page of another record.
  */
 export const useBegin = () => {
   const store = useStore();
@@ -40,40 +41,44 @@ export const useBegin = () => {
   const openForm = useOpenForm();
 
   return useCallback(
-    async (kindName: string, given: Values = {}, staysHere = false) => {
-      const kind = kindOf(store.get(kindsState), kindName);
-      if (kind === undefined) return;
-      const me = store.get(currentWorkspaceMemberState.atom);
-      const values = {
-        ...usual(
-          kind,
-          me
-            ? {
-                id: me.id,
-                name: `${me.name.firstName} ${me.name.lastName}`.trim(),
-              }
-            : undefined,
-        ),
-        ...given,
-      };
-      const endTyped = keepTyped();
-      if (pageOf(store.get(pagesState), 'form', kindName)) {
-        openForm(kind, values, staysHere, given);
+    (kindName: string, given: Values = {}, staysHere = false) =>
+      oncePressed(async () => {
+        const kind = kindOf(store.get(kindsState), kindName);
+        if (kind === undefined) return;
+        const me = store.get(currentWorkspaceMemberState.atom);
+        const values = {
+          ...usual(
+            kind,
+            me
+              ? {
+                  id: me.id,
+                  name: `${me.name.firstName} ${me.name.lastName}`.trim(),
+                }
+              : undefined,
+          ),
+          ...given,
+        };
+        const endTyped = keepTyped();
+        const lacks = kind.fields.some(
+          ({ name, needed, sets }) => needed && sets && values[name] == null,
+        );
+        if (lacks || pageOf(store.get(pagesState), 'form', kindName)) {
+          openForm(kind, values, staysHere, given);
 
-        return;
-      }
+          return;
+        }
 
-      const id = v4();
-      if (!(await make({ kind: kindName, id, values }))) return endTyped();
-      const label = fieldOf(kind, kind.label);
-      open(
-        kindName,
-        id,
-        label !== undefined &&
-          ![label.name, ...(label.reads ?? [])].some((part) => part in values),
-        staysHere,
-      );
-    },
+        const id = v4();
+        if (!(await make({ kind: kindName, id, values }))) return endTyped();
+        const label = fieldOf(kind, kind.label);
+        open(
+          kindName,
+          id,
+          label !== undefined &&
+            ![label.name, ...(label.reads ?? [])].some((part) => part in values),
+          staysHere,
+        );
+      }),
     [store, make, open, openForm],
   );
 };

@@ -2,6 +2,7 @@ import { I18nActivationGate } from '@/app/components/I18nActivationGate';
 import { WorkspaceApp } from '@/app/components/WorkspaceApp';
 import { AppErrorBoundary } from '@/error-handler/components/AppErrorBoundary';
 import { AppRootErrorFallback } from '@/error-handler/components/AppRootErrorFallback';
+import '@/file/dropped';
 import { languageOf, speak } from '@/localization/language';
 import { ClickOutsideListenerContext } from '@/ui/utilities/pointer-event/contexts/ClickOutsideListenerContext';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';

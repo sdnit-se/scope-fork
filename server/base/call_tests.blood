@@ -97,7 +97,7 @@ test "undo puts back everything a call changed with what followed, and refuses w
             assert Db.ask(sql"SELECT stage || ' ' || name || ' ' || customer FROM deal, (SELECT customer FROM company WHERE id = $company) c")? == "proposal Deal with Acme desired"
             let again = called(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?
             let _ = tried(tove, "change", these([Change.to("company", company, [to("customer", "former")])]))?
-            assert refusal(sven, "undo", Undo { call: uuid(at(again, "id"))? }) == "moved: Somebody has changed customer since."
+            assert refusal(sven, "undo", Undo { call: uuid(at(again, "id"))? }) == "moved: Somebody has changed Customer since."
             // Somebody who could not have done it cannot take it back.
             let closed = as_scope([Change.to("company", company, [to("revenue", std.json.decode<std.json.Value>(r#"{"amount":1,"currency":"SEK"}"#)?)])])?
             let _ = closed

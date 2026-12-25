@@ -312,11 +312,10 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   const latest = useRef<HTMLOListElement>(null);
   const isHere = !!thread && !!messages && !!replies;
   // Somebody comes for what was written last.
-  useEffect(
-    () =>
-      latest.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' }),
-    [isHere],
-  );
+  // It gives back a promise in newer browsers, which React would call as what is done when the page is left.
+  useEffect(() => {
+    latest.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+  }, [isHere]);
   if (lost) return <p role="alert">{lost}</p>;
   if (!answer || !messages || !replies) return null;
   if (!thread) return <p>{t`This conversation is gone.`}</p>;

@@ -18,7 +18,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { toAddress } from '@/lists/address';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Cell } from '@/records/Cell';
-import { fieldOf, many, useKind } from '@/records/kinds';
+import { fieldOf, many, mayBegin, useKind } from '@/records/kinds';
 import { Actions } from '@/records/page/BlockFrame';
 import { type FieldBlock } from '@/records/page/layout';
 import { usualColumns } from '@/records/page/linked';
@@ -325,7 +325,9 @@ export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
       : undefined,
   );
   const one = id === undefined ? undefined : rows?.find((it) => it.id === id);
-  const head = <Cell kind={kind} field={field} row={row} place={block.id} />;
+  const head = (
+    <Cell kind={kind} field={field} row={row} place={block.id} isHead />
+  );
 
   return of && one ? (
     <Card
@@ -417,7 +419,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const shown = rows?.length ?? 0;
   const relationLabelPlural = word(of.words).toLocaleLowerCase();
   const mayMake = Boolean(
-    of.may.includes('make') && by?.sets && !row.trashed_at,
+    mayBegin(of) && by?.sets && !row.trashed_at,
   );
   const makeHere = (words: string) =>
     begin(

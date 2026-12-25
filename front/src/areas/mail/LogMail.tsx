@@ -339,7 +339,7 @@ export default function LogMail() {
       {logged && (
         <p
           role="status"
-          ref={(line) => line?.scrollIntoView?.({ block: 'nearest' })}
+          ref={(line) => void line?.scrollIntoView?.({ block: 'nearest' })}
         >
           {logged.kept > 0 && t`Kept ✓ New here: ${logged.kept}.`}{' '}
           {logged.again > 0 &&

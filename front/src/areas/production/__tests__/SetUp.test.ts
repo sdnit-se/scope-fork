@@ -12,5 +12,7 @@ it('gives back what was written, whatever a setting holds', () => {
     expect(meant(type, text)).toEqual(value);
   }
   expect(meant('number', ' 0,1 ')).toBe(0.1);
+  // Or it would be saved as nothing at all.
+  expect(() => meant('number', '12 months')).toThrow();
   expect(() => meant('data', '{')).toThrow();
 });

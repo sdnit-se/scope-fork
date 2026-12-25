@@ -7,6 +7,7 @@ import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FilePicker } from '@/file/components/FilePicker';
+import { useDropped } from '@/file/dropped';
 import { type KeptFile, useFiles } from '@/file/files';
 import { Waiting } from '@/records/page/Waiting';
 import { FilePreviewDialog } from '@/ui/field/display/components/FilePreviewDialog';
@@ -39,7 +40,9 @@ const Files = ({ kind, row }: BlockProps) => {
   const addFiles = useAddFiles(row.id);
   const canAddFiles = kind.may.includes('change') && !row.trashed_at;
   const { openDialog, closeDialog } = useDialog();
-  const [dragged, setDragged] = useState(false);
+  const dragged = useDropped(
+    canAddFiles ? (some) => void addFiles(some) : undefined,
+  );
   const [shown, setShown] = useState<KeptFile>();
   const picker = useRef<HTMLInputElement>(null);
 
@@ -64,13 +67,10 @@ const Files = ({ kind, row }: BlockProps) => {
   );
 
   return (
-    <StyledContainer onDragEnter={() => canAddFiles && setDragged(true)}>
+    <StyledContainer>
       <FilePicker ref={picker} onPick={(some) => void addFiles(some)} />
       {dragged ? (
-        <DropZone
-          setIsDraggingFile={setDragged}
-          onUploadFiles={(some) => void addFiles(some)}
-        />
+        <DropZone />
       ) : files.length > 0 ? (
         <>
           <Card.Root>

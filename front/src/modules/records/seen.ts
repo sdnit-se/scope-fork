@@ -1,5 +1,5 @@
 import { type createStore, useAtomValue, useStore } from 'jotai';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type Find, type Kind, scope, useAnswer } from 'scope';
 import { fastDeepEqual } from 'twenty-shared/utils';
 
@@ -97,6 +97,8 @@ export const edit = (
 };
 
 const NONE: Row[] = [];
+/** The answer to no question. It stands until the first real one comes, and says nothing of that. */
+const UNASKED: Row[] = [];
 
 export type Ask = Omit<Find, 'kind' | 'fields'> & { fields: string[] };
 
@@ -133,7 +135,7 @@ export const useRows = (name: string, ask: Ask | undefined) => {
   const { answer, sorry } = useAnswer(
     async () => {
       if (question === undefined)
-        return { rows: [] as Row[], rests: [] as string[] };
+        return { rows: UNASKED, rests: [] as string[] };
       const { answer } = await scope.act('find', question);
 
       return { rows: answer.rows as Row[], rests: answer.rests };
@@ -145,7 +147,7 @@ export const useRows = (name: string, ask: Ask | undefined) => {
   const isHidden = ask !== undefined && kinds.length > 0 && kind === undefined;
   const rows = isHidden
     ? NONE
-    : question === undefined
+    : question === undefined || answer?.rows === UNASKED
       ? undefined
       : answer?.rows;
   useEffect(() => {
@@ -164,12 +166,18 @@ export const useRow = (kind: string, id: string, fields: string[]) => {
   const gone = there.rows !== undefined && there.rows.length === 0;
   const thrown = useRows(kind, gone ? { ...ask, trashed: true } : undefined);
 
+  const now = gone
+    ? thrown.rows === undefined
+      ? undefined
+      : (thrown.rows.find((row) => row.id === id) ?? null)
+    : mine?.[0];
+  // One that has just been thrown away stays as it was until the trash has it, or everything on its page would go and come again, with what
+  // somebody types there lost.
+  const [last, setLast] = useState(now);
+  if (now !== undefined && now !== last) setLast(now);
+
   return {
-    row: gone
-      ? thrown.rows === undefined
-        ? undefined
-        : (thrown.rows.find((row) => row.id === id) ?? null)
-      : mine?.[0],
+    row: now ?? (now === undefined && last?.id === id ? last : now),
     sorry: there.sorry ?? thrown.sorry,
   };
 };

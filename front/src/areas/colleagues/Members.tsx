@@ -20,6 +20,7 @@ import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLay
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
+import { addressesIn } from '@/records/addresses';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { BY_NAME, comesTo, roleOf } from '~/areas/colleagues/access';
 import { Line, Row, Rows, useDo } from '~/areas/rows';
@@ -146,7 +147,7 @@ const Invite = () => {
 
   const invite = async () => {
     const refused: string[] = [];
-    for (const email of emails.split(/[\s,;]+/).filter(Boolean))
+    for (const email of addressesIn(emails))
       if (!(await does(() => scope.make('invitation', { email, role }))))
         refused.push(email);
     type(refused.join(', '));

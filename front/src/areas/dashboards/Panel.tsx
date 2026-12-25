@@ -1,8 +1,11 @@
 import { styled } from '@linaria/react';
-import { type ReactNode, useId } from 'react';
+import { useLingui } from '@lingui/react/macro';
+import { type ReactNode, useId, useState } from 'react';
+import { type Field } from 'scope';
 import { Switch } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { useNumbers } from '@/records/useNumbers';
 import { Select } from '@/ui/input/components/Select';
 import { TextInput } from '@/ui/input/components/TextInput';
 
@@ -86,7 +89,7 @@ export const Write = ({
 }: {
   label?: string;
   value: string | undefined;
-  type?: 'number' | 'date' | 'url';
+  type?: 'date' | 'url';
   onWrite: (value: string | undefined) => void;
 }) => (
   <TextInput
@@ -98,6 +101,53 @@ export const Write = ({
     onChange={(next) => onWrite(next === '' ? undefined : next)}
   />
 );
+
+/** A number, typed the way one likes. One that cannot be read is said to be none, and counts for nothing. */
+export const Figure = ({
+  label,
+  field,
+  value,
+  onWrite,
+}: {
+  label?: string;
+  /** What it is compared with, which may be written as so many per cent. */
+  field?: Field;
+  value: number | undefined;
+  onWrite: (value: number | undefined) => void;
+}) => {
+  const { t } = useLingui();
+  const { isShare, read, write } = useNumbers(field);
+  const shown = value === undefined ? '' : write(value);
+  const [text, setText] = useState(shown);
+  const [was, setWas] = useState(value);
+  // Somebody else has changed it, or it was taken back.
+  if (value !== was) {
+    setWas(value);
+    if ((read(text) ?? undefined) !== value) setText(shown);
+  }
+
+  return (
+    <TextInput
+      fullWidth
+      inputMode="decimal"
+      label={label}
+      aria-label={label ?? t`Value`}
+      placeholder={isShare ? '%' : undefined}
+      value={text}
+      error={
+        read(text) === undefined
+          ? t`The number could not be read. Write it in digits, such as 1500 or 12,5.`
+          : undefined
+      }
+      onChange={(next) => {
+        setText(next);
+        const number = read(next) ?? undefined;
+        setWas(number);
+        onWrite(number);
+      }}
+    />
+  );
+};
 
 export const Turn = ({
   children,

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef } from 'react';
 
@@ -86,10 +86,23 @@ it('closes with Escape wherever somebody stands in it', async () => {
   expect(onEscape).toHaveBeenCalledWith('Fjell');
 });
 
-it.each(['popstate', 'pagehide'])(
-  'is left as by a click beside it on %s, which takes the page away',
-  (event) => {
-    act(() => void window.dispatchEvent(new Event(event)));
-    expect(onClickOutside).toHaveBeenCalledWith(expect.anything(), 'Fjell');
-  },
-);
+it('is left as by a click beside it when the page goes', () => {
+  act(() => void window.dispatchEvent(new Event('pagehide')));
+  expect(onClickOutside).toHaveBeenCalledWith(expect.anything(), 'Fjell');
+});
+
+it('is left as soon as the mouse is down on a link or another box beside it, which take the page or the keyboard away then', () => {
+  render(
+    <>
+      <a href="#people">People</a>
+      <input aria-label="Search" />
+      <button>Create</button>
+    </>,
+  );
+  fireEvent.mouseDown(screen.getByRole('link', { name: 'Website' }));
+  fireEvent.mouseDown(screen.getByRole('button', { name: 'Create' }));
+  expect(onClickOutside).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole('link', { name: 'People' }));
+  fireEvent.mouseDown(screen.getByRole('textbox', { name: 'Search' }));
+  expect(onClickOutside).toHaveBeenCalledTimes(2);
+});

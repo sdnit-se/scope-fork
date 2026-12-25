@@ -1,6 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { Refused, scope } from 'scope';
 
+import { EMPTY_COMMAND_MENU_CONTEXT_API } from '@/command-menu-item/constants/EmptyCommandMenuContextApi';
+import { field, kind } from '@/records/__tests__/cell';
+import { kindsState } from '@/records/kinds';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
+import mail from '~/areas/mail';
 import { useWriteTo } from '~/areas/mail/useWriteTo';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
@@ -18,7 +23,12 @@ const write = async (person: object[], way: object[]) => {
   await renderHook(useWriteTo).result.current(ADDRESS);
 };
 
-beforeEach(() => jest.clearAllMocks());
+const note = kind('note', [field('name')]);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jotaiStore.set(kindsState, [note]);
+});
 
 it('writes beside the list to somebody we know, from a Gmail that may send', async () => {
   await write([{ id: 'kim' }], [{ id: 'way' }]);
@@ -50,5 +60,19 @@ it('leaves it to that also when the server says no', async () => {
     .mockRejectedValue(new Refused({ code: 'forbidden', sentence: 'No.' }));
   await renderHook(useWriteTo).result.current(ADDRESS);
 
+  expect(openUrlInNewTab).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
+});
+
+it('begins no mail here for whoever may not keep one as a note', async () => {
+  const offered = () =>
+    mail.buttons.filter(({ when }) =>
+      when?.({ ...EMPTY_COMMAND_MENU_CONTEXT_API, numberOfSelectedRecords: 1 }),
+    ).length;
+  expect(offered()).toBe(mail.buttons.length);
+
+  jotaiStore.set(kindsState, [{ ...note, may: ['see'] }]);
+  await write([{ id: 'kim' }], [{ id: 'way' }]);
+
+  expect(offered()).toBe(0);
   expect(openUrlInNewTab).toHaveBeenCalledWith(`mailto:${ADDRESS}`);
 });

@@ -140,5 +140,8 @@
   "Why it was not sent": "Varför det inte skickades",
   "Between colleagues": "Mellan kollegor",
   "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
-  "That is no message in Gmail.": "Det mejlet finns inte i Gmail."
+  "That is no message in Gmail.": "Det mejlet finns inte i Gmail.",
+  "A mail is kept on people, companies and deals.": "Ett mejl sparas på personer, företag och affärer.",
+  "Pick between one mail and {most}.": "Välj mellan ett och {most} mejl.",
+  "A mail is kept as it was opened, with its id.": "Ett mejl sparas så som det öppnades, med sitt id."
 }

@@ -164,3 +164,17 @@ test "what somebody makes with their own hands is theirs, a deal is with the com
         }
     }
 }
+
+test "a new deal, opening or application stands above all others in its column, unless somebody says where" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            for kind in ["deal", "opening", "application"] {
+                for name in ["first", "second"] { let _ = tried(sven, "change", these([Change.make(kind, new_id()?, [to("name", name)])]))? }
+                let between: std.json.Value = std.json.decode("-1.5")?
+                let _ = tried(sven, "change", these([Change.make(kind, new_id()?, [to("name", "between"), to("place", between)])]))?
+                assert at(tried(sven, "find", asking(kind, r#"{"fields":["name"],"order":["place"]}"#))?, "rows.*.name") == "second|between|first"
+            }
+        }
+    }
+}

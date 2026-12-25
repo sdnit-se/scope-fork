@@ -1,7 +1,5 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { useDropzone } from 'react-dropzone';
-
 import { IconUpload } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 
@@ -38,54 +36,18 @@ const StyledUploadIconContainer = styled.div`
   margin-bottom: ${themeCssVariables.spacing[3]};
 `;
 
-type DropZoneProps = {
-  setIsDraggingFile: (drag: boolean) => void;
-  onUploadFiles: (files: File[]) => void;
-};
-
-export const DropZone = ({
-  setIsDraggingFile,
-  onUploadFiles,
-}: DropZoneProps) => {
+/** Says that files can be let go of. */
+export const DropZone = () => {
   const theme = useTheme();
   const { t } = useLingui();
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    noClick: true,
-    noKeyboard: true,
-    multiple: true,
-    onDragEnter: () => {
-      setIsDraggingFile(true);
-    },
-    onDragLeave: () => {
-      setIsDraggingFile(false);
-    },
-    onDrop: () => {
-      setIsDraggingFile(false);
-    },
-    onDropAccepted: async (files) => {
-      onUploadFiles(files);
-      setIsDraggingFile(false);
-    },
-  });
-
   return (
-    <StyledContainer {...getRootProps()}>
-      {isDragActive && (
-        <>
-          <input {...getInputProps()} />
-          <StyledUploadIconContainer>
-            <IconUpload
-              stroke={theme.icon.stroke.sm}
-              size={theme.icon.size.lg}
-            />
-          </StyledUploadIconContainer>
-          <StyledUploadDragTitle>{t`Upload files`}</StyledUploadDragTitle>
-          <StyledUploadDragSubTitle>
-            {t`Drag and Drop Here`}
-          </StyledUploadDragSubTitle>
-        </>
-      )}
+    <StyledContainer>
+      <StyledUploadIconContainer>
+        <IconUpload stroke={theme.icon.stroke.sm} size={theme.icon.size.lg} />
+      </StyledUploadIconContainer>
+      <StyledUploadDragTitle>{t`Upload files`}</StyledUploadDragTitle>
+      <StyledUploadDragSubTitle>{t`Drag and Drop Here`}</StyledUploadDragSubTitle>
     </StyledContainer>
   );
 };

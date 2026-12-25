@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
@@ -151,6 +152,8 @@ type CellProps = {
   isNamed?: boolean;
   /** Whether it stays empty while it is, as in a table that has the words above it. */
   isBlank?: boolean;
+  /** Whether it is the first line of a card, which unfolds where it is pressed beside the value. */
+  isHead?: boolean;
   lines?: number;
 };
 
@@ -172,11 +175,12 @@ const useCell = (
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);
-  const [isOpened, setIsOpened] = useState(isOpenAtFirst);
 
   const words = word(field.words);
   const may = mayEdit(kind, field, row);
-  const isOpen = isOpened && may;
+  // Whoever is writing when somebody throws the record away or takes the right to change it finishes, and is told by the server why it is not
+  // saved. An input that is only gone would take their words with it.
+  const [isOpen, setIsOpened] = useState(isOpenAtFirst && may);
   const id = getRecordFieldInputInstanceId({
     recordId: row.id,
     fieldName: field.name,
@@ -201,7 +205,7 @@ const useCell = (
     setIsHovered(false);
   }, []);
 
-  // The keyboard goes back when the input is left, and also when the record or the right to change it is gone.
+  // The keyboard goes back when the input is left, and also when the record is gone.
   useEffect(() => {
     if (!isOpen) return undefined;
     openFieldInput(cell);
@@ -243,7 +247,7 @@ const useCell = (
 
 /** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
 export const Cell = (props: CellProps) => {
-  const { kind, field, row, isNamed, isBlank, lines } = props;
+  const { kind, field, row, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
   const { getIcon } = useIcons();
   const { around, close, id, isHovered, isOpen, may, press, ...cell } =
@@ -274,7 +278,19 @@ export const Cell = (props: CellProps) => {
           </StyledWords>
         </StyledLabel>
       )}
-      <StyledValue mayEdit={may} id={id}>
+      <StyledValue
+        mayEdit={may}
+        id={id}
+        onClick={(event) => {
+          // Beside a short value the hand shows too. What stands open there belongs to this without lying in it, and is no press on it.
+          if (
+            event.target === event.currentTarget &&
+            field.type !== 'flag' &&
+            !isHead
+          )
+            press();
+        }}
+      >
         <StyledShown
           isHovered={isHovered}
           mayEdit={may}
@@ -310,10 +326,24 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
     isOpenAtFirst,
   );
 
+  // The keyboard comes back to the box when what was open in it is gone, or Tab would begin at the top of the page.
+  const box = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const isBack = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen && document.activeElement === document.body) {
+      isBack.current = true;
+      box.current?.focus({ preventScroll: true });
+      isBack.current = false;
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+
   return around(
     <div>
       <StyledTitle>{words}</StyledTitle>
       <StyledBox
+        ref={box}
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
@@ -322,6 +352,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
           // A click opens it by itself, and what stands in the box has a focus of its own.
           if (
             event.target === event.currentTarget &&
+            !isBack.current &&
             event.target.matches(':focus-visible') &&
             field.type !== 'flag'
           )
@@ -337,7 +368,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         <StyledValue mayEdit id={id}>
           {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
           {isOpen && (
-            <FieldInputEventContextProvider onClose={close} letsThrough>
+            <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>
                 <Input kind={kind} field={field} row={row} />
               </RecordInlineCellEditMode>

@@ -105,5 +105,14 @@
   "signed": "signerat",
   "{address} cannot be reached: a mail came back from there, or somebody complained of one.": "{address} går inte att nå: ett mejl dit har studsat, eller så har någon klagat på ett.",
   "{address} did not get the message, so a reply does not go there.": "{address} fick inte mejlet, så svaret går inte dit.",
-  "{file} is gone.": "{file} finns inte längre."
+  "{file} is gone.": "{file} finns inte längre.",
+  "Resend answers {status} when it is asked for a mail.": "Resend svarar {status} på frågan om ett mejl.",
+  "Resend gave no mail that can be read.": "Resend gav inget mejl som går att läsa.",
+  "Resend does not say where the mail is.": "Resend säger inte var mejlet finns.",
+  "Resend answers {status} when a mail is fetched.": "Resend svarar {status} när ett mejl hämtas.",
+  "A mail came that is neither from anybody nor has an id.": "Det kom ett mejl som varken har en avsändare eller ett id.",
+  "Write a reply.": "Skriv ett svar.",
+  "The conversation was thrown away before it left.": "Konversationen slängdes innan svaret skickades.",
+  "Somebody has answered in its place.": "Någon har svarat i stället.",
+  "The copy of it came back.": "Kopian av det kom tillbaka."
 }

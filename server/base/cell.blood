@@ -45,6 +45,7 @@ priv fn errands(book: Book, key: str, before: str) needs { Db, Vault, Crypto, Ou
         if reply.body.len() > LARGEST_REPLY { reply = refused_with(Refusal.new(.Invalid, "The answer is too large. Ask for fewer rows or fields.")) }
         std.sys.Stdio.write_out(framed(reply)) catch { std.sys.IoError { .. } => return }
         if !Db.alive() { return }
+        Db.refresh()
     }
 }
 

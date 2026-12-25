@@ -37,6 +37,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     // The history of a case that began here is whole. Of one that came from elsewhere somebody has to say so.
     b.field("confirmed_at", "Its stages were confirmed", .Time, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
+    for kind in ["opening", "application"] { b.stands_first(kind) }
     b.once("case", CASE)
     b.field("closed_at", "Case closed", .Time, formula: "CASE WHEN t.confirmed_at IS NOT NULL THEN case_closed(t.id, t.stage, t.closed_on) END", reads: "stage closed_on confirmed_at")
     b.field("kept_until", "Kept until", .Date, formula: "(SELECT u FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)

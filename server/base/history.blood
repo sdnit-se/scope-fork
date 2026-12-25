@@ -105,7 +105,11 @@ priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } 
     // The records of each kind that have to be open to whoever takes them back.
     let open: Vec<Vec<str>> = []
     for one in back {
-        if one.field is .Some(name) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(name, "Somebody has changed $name since.") } }
+        if one.field is .Some(name) {
+            // Whether something is in the trash is no field, so it has no words of its own.
+            let words = Db.ask(sql"SELECT words FROM field WHERE kind = ${one.kind} AND name = $name")?
+            fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(name, if words.is_empty() { "Somebody has deleted or restored it since." } else { "Somebody has changed $words since." }) }
+        }
         if one.secret is .Some(words) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.new(.Moved, "$words is secret, so the old one is gone.") } }
         if one.erased { fail Refusal { record: .Some(one.record), ..Refusal.new(.Moved, "What was erased cannot be brought back.") } }
         if one.rule.is_none() || one.acted || !one.rooted {

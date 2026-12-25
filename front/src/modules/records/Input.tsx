@@ -1,9 +1,10 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useLayoutEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
+import { Key } from 'ts-key-enum';
 import { SettingsPath } from 'twenty-shared/types';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 
@@ -34,6 +35,7 @@ import { TextInput } from '@/ui/field/input/components/TextInput';
 import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
@@ -70,6 +72,8 @@ type InputProps = {
   row: Row | null | undefined;
   /** What somebody typed on the cell to open it, which takes the place of what stood there. */
   typed?: string;
+  /** Whether nothing but the value is kept of it, so that no record can be made for a link to lead to. */
+  isAlone?: boolean;
 };
 
 type Out = MouseEvent | TouchEvent;
@@ -190,6 +194,7 @@ const Number = ({ field, row, typed }: InputProps) => {
             onTyping();
           }}
           copyButton={!isShare}
+          aria-invalid={sorry !== undefined || undefined}
           {...leaving}
         />
         {isShare && (
@@ -450,20 +455,6 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   );
 };
 
-const Prose = (props: InputProps) => {
-  const { kind, field, typed } = props;
-  const isApart = isWrittenApart(kind, field);
-  const [begun] = useState(typed);
-  // Its editor and what stands in it are fetched first, and whoever writes does not wait for them.
-  useEffect(() => (isApart ? keepTyped(begun) : undefined), [isApart, begun]);
-
-  return (
-    <Suspense>
-      <ProseInput {...props} />
-    </Suspense>
-  );
-};
-
 const Secret = ({ field }: InputProps) => (
   <FieldInputContainer>
     <TextInput
@@ -477,11 +468,8 @@ const Secret = ({ field }: InputProps) => (
   </FieldInputContainer>
 );
 
-/**
- * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
- * leaves it, and what it gives that is `Values`: the fields to save.
- */
-export const Input = (props: InputProps) => {
+/** What each sort of field is edited in. */
+const InputOf = (props: InputProps) => {
   const { field } = props;
 
   if (wayOf(field) !== undefined) return <Several {...props} />;
@@ -519,12 +507,43 @@ export const Input = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return <Prose {...props} />;
+      return <ProseInput {...props} />;
     case 'data':
-      return (
-        <Suspense>
-          <DataInput {...props} />
-        </Suspense>
-      );
+      return <DataInput {...props} />;
   }
+};
+
+/** Stands where the input is going to, and is left with Escape as that is. Otherwise it opened after somebody had left it. */
+const Coming = () => {
+  const { onCancel } = useContext(FieldInputEventContext);
+  useHotkeysOnFocusedElement({
+    keys: Key.Escape,
+    callback: () => onCancel?.(),
+    focusId: useInstance(),
+    dependencies: [onCancel],
+  });
+
+  return null;
+};
+
+/**
+ * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
+ * leaves it, and what it gives that is `Values`: the fields to save.
+ */
+export const Input = (props: InputProps) => {
+  const { kind, field, typed } = props;
+  const [begun] = useState(isWrittenApart(kind, field) ? typed : undefined);
+  const isTyped =
+    !['flag', 'data'].includes(field.type) && wayOf(field) === undefined;
+  // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
+  useLayoutEffect(
+    () => (isTyped ? keepTyped(begun) : undefined),
+    [isTyped, begun],
+  );
+
+  return (
+    <Suspense fallback={<Coming />}>
+      <InputOf {...props} />
+    </Suspense>
+  );
 };

@@ -1,0 +1,106 @@
+/// What Scope stands on. An object at Cloudflare has one layer for each of these and a server of one's own another, and nothing above knows
+/// which. The time, chance and the log are Blood's own services: `std.sys.Clock`, `std.sys.Random` and `std.Log`.
+namespace host
+
+@derive(Copy, Eq, Show)
+pub enum Why {
+    /// Two may not be alike. `said` names the columns.
+    Alike,
+    /// Something it links to is not there, or something links to it.
+    Link,
+    /// A CHECK. `said` is its name.
+    Rule,
+    /// Something is empty that may not be. `said` names the column.
+    Empty,
+    /// What a trigger says with `raise`.
+    Told,
+    /// More than the database takes: too many values, too long a text, no room left.
+    TooMuch,
+    /// The question itself is wrong.
+    Wrong,
+}
+
+/// Why the database would not do it. The statement that was refused has written nothing, and the call may go on.
+pub struct Refused { pub why: Why, pub said: str }
+
+/// One statement with its values, which stand as `?` in it.
+pub struct Ask { pub text: str, pub values: Vec<sql.Val> }
+
+/// What the program is woken for. Each time is one transaction in the database.
+pub enum Errand {
+    /// Somebody asks. `head` is the first line and the headers, as HTTP/1.1 writes them.
+    Asked { head: str, body: Vec<u8> },
+    /// The moment has come that `Alarm` was set to.
+    Woken,
+    /// What was to be done outside has been done, and this is what that part gave.
+    Back { got: Vec<u8> },
+}
+
+/// What came of it.
+pub struct Answer {
+    /// Whether what was written stays: not of a look at what would happen, and not when it was refused halfway.
+    pub stays: bool = true,
+    pub status: u16 = 200,
+    pub head: Vec<(str, str)> = [],
+    pub body: Vec<u8> = [],
+    /// Something to be done outside first, in words of the program's own. Whoever asked waits, others are served meanwhile, and then the program
+    /// is woken with what came `Back`, so all that it has to know then stands in there. Nothing else of the answer counts.
+    pub outside: Option<Vec<u8>> = .None,
+}
+
+/// The database of the company. It answers before the next line runs, and nobody else writes meanwhile. A whole call is one transaction, begun
+/// and ended outside of it: what it wrote stays when it ends well, and goes when it answers that it shall go or breaks off.
+pub shareable service Database {
+    /// The first column of the first row as text. Nothing when there is no row or no value. The cheapest way to have many rows is
+    /// to have the database write them as one JSON text.
+    fn text(text: str, values: [sql.Val]) -> Option<str> fails { Refused };
+    fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { Refused };
+    /// All of them or none.
+    fn all(asks: [Ask]) fails { Refused };
+}
+
+@derive(Copy, Eq, Show)
+pub enum Digest { Sha1, Sha256 }
+
+/// What others have checked: OpenSSL there, and what Node calls `crypto` here.
+pub shareable service Crypto {
+    fn digest(how: Digest, data: [u8]) -> Vec<u8>;
+    fn hmac(how: Digest, key: [u8], data: [u8]) -> Vec<u8>;
+    /// AES-256-GCM: the sealed text with its tag of 16 bytes behind it. `at` only has to be the same again when it is opened.
+    fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8]) -> Vec<u8>;
+    /// Nothing when somebody has touched the text or its place.
+    fn unseal(key: [u8], nonce: [u8], at: [u8], sealed: [u8]) -> Option<Vec<u8>>;
+}
+
+/// The one time at which somebody wakes the program, if nobody comes before. What is set last holds.
+pub shareable service Alarm {
+    /// In milliseconds since 1970.
+    fn at(moment: i64);
+    fn never();
+}
+
+/// The windows that are open.
+pub shareable service Windows {
+    /// Tells each of them the same. It goes when the call has ended well, and not at all when it has not.
+    fn tell(what: str);
+}
+
+/// One question to a server on the web.
+pub struct Request { pub method: str, pub url: str, pub head: Vec<(str, str)>, pub body: Vec<u8>, pub seconds: u64 }
+pub struct Response { pub status: u16, pub head: Vec<(str, str)>, pub body: Vec<u8> }
+
+/// How far a question came that got no whole answer.
+@derive(Copy, Eq, Show)
+pub enum Lost {
+    /// Surely nothing has happened.
+    Before,
+    /// Nobody knows.
+    Unsure,
+}
+
+/// Other servers. A program that waits for one stands still in the middle, and others are served meanwhile, so this is there only in the part
+/// of a job that is outside of any transaction.
+pub service Web {
+    fn ask(request: Request) -> Response fails { Lost };
+    fn rest(milliseconds: u64);
+}

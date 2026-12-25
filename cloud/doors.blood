@@ -1,0 +1,12 @@
+/// The doors by which `rim.js` comes in.
+namespace cloud
+
+@export("scope_call")
+pub fn call(request: [u8]) {
+    provide { Rim } {
+        provide { Database.Object } {
+            let text = host.Database.text("SELECT 'hello ' || ?", [sql.text(std.text.from_utf8_lossy(request))]) catch { e => .Some("refused: ${e.said}") }
+            Rim.answer(text ?? "nothing")
+        }
+    }
+}

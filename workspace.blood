@@ -1,5 +1,5 @@
 Workspace {
-    members: ["move", "server", "stand"]
+    members: ["cloud", "cloud/host", "move", "server", "stand"]
     toolchain: "0.0.23"
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

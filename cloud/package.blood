@@ -1,0 +1,13 @@
+/// Scope in an object at Cloudflare: the layers under `host`, and the few doors by which `rim.js` comes in.
+Package {
+    name: "cloud"
+    deps: [
+        Dep { name: "host", source: .Path { path: "host" }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    caps: [.Clock]
+    ffi: Ffi {
+        symbols: ["rim_*", "scope_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

@@ -1,0 +1,83 @@
+/// What `rim.js` lends this program, and the layers made of it. Everything crosses as bytes. JavaScript writes an answer straight into the place
+/// that is lent it, or keeps it until it is asked to `take` it when there is no room, so nothing is copied twice and nobody hands memory over.
+namespace cloud
+
+priv shareable extern service Rim {
+    /// Gives the length of what the first column of the first row says, `NOTHING`, or `REFUSED`, and then why lies ready to be taken.
+    fn text(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_text"
+    fn rows(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_rows"
+    fn take(mut into: [u8]) = "rim_take"
+    fn answer(answer: [u8]) = "rim_answer"
+    fn now() -> f64 = "rim_now"
+    fn random(mut into: [u8]) = "rim_random"
+    fn log(level: u32, line: [u8]) = "rim_log"
+}
+
+priv const NOTHING: i32 = -1
+priv const REFUSED: i32 = -2
+
+/// The database of the object it runs in.
+pub layer Database.Object: host.Database needs { Rim } {
+    fn text(text: str, values: [sql.Val]) -> Option<str> fails { host.Refused } {
+        let room: Vec<u8> = Vec.filled(ROOM, 0)
+        let length = Rim.text(text, packed(values), mut room.items.slice_mut(0, ROOM))
+        if length == NOTHING { return .None }
+        if length == REFUSED { fail refused(said()) }
+        .Some(std.text.from_utf8(taken(move room, length.to_u64())) ?? fail host.Refused { why: .Wrong, said: "the database sent text that is not UTF-8" })
+    }
+
+    fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { host.Refused } { asked(text, values)? }
+
+    fn all(asks: [host.Ask]) fails { host.Refused } {
+        for one in asks { let _ = asked(one.text, one.values)? }
+    }
+}
+
+priv fn asked(text: str, values: [sql.Val]) -> sql.Rows needs { Rim } fails { host.Refused } {
+    let room: Vec<u8> = Vec.filled(ROOM, 0)
+    let length = Rim.rows(text, packed(values), mut room.items.slice_mut(0, ROOM))
+    if length == REFUSED { fail refused(said()) }
+    unpacked(taken(move room, length.to_u64()))
+}
+
+/// How long most answers are at the most. A longer one takes a second step.
+priv const ROOM: u64 = 2_048
+
+/// The answer in the room it was given, or in one that is large enough.
+priv fn taken(move room: Vec<u8>, length: u64) -> Vec<u8> needs { Rim } {
+    if length <= room.len() {
+        room.truncate(length)
+        return room
+    }
+    let whole: Vec<u8> = Vec.filled(length, 0)
+    Rim.take(mut whole.items.slice_mut(0, length))
+    whole
+}
+
+priv fn said() -> str needs { Rim } { "" }
+
+priv fn refused(said: str) -> host.Refused { host.Refused { why: .Wrong, said: said.clone() } }
+
+// How a value stands in what crosses: one byte for what it is, then eight for a number, or four for a length and what it holds.
+priv const NULL: u8 = 0
+priv const WHOLE: u8 = 1
+priv const REAL: u8 = 2
+priv const TEXT: u8 = 3
+priv const BYTES: u8 = 4
+
+priv fn packed(values: [sql.Val]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for one in values {
+        match one {
+            .Null | .Ext { .. } => out.push_byte(NULL),
+            .Bool(yes) => { out.push_byte(WHOLE); out.push_u64_le((if yes { 1.0f64 } else { 0.0f64 }).to_bits()) },
+            .Int(n) => { out.push_byte(WHOLE); out.push_u64_le(n.to_f64().to_bits()) },
+            .Real(n) => { out.push_byte(REAL); out.push_u64_le(n.to_bits()) },
+            .Text(text) => { out.push_byte(TEXT); out.push_u32_le(text.len().to_u32()); out.push_str(text) },
+            .Bytes(bytes) => { out.push_byte(BYTES); out.push_u32_le(bytes.len().to_u32()); out.push_bytes(bytes) },
+        }
+    }
+    out
+}
+
+priv fn unpacked(bytes: Vec<u8>) -> sql.Rows { sql.Rows { columns: [], items: [] } }

@@ -1,0 +1,6 @@
+/// What Scope stands on: services alone, each with one layer in an object at Cloudflare and one on a server of one's own.
+Package {
+    name: "host"
+    deps: [Dep { name: "sql", source: .Blood, caps: [.Clock] }]
+    caps: [.Clock]
+}

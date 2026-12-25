@@ -4,12 +4,15 @@
 //
 //     ./start company anew -- stand/day/hurry.ts        some three minutes. It ends with 1 when something does not hold
 //     ./start company anew -- stand/day/hurry.ts --browser=webkit     in Safari, or `firefox`: see front/browser.ts
+//     ./start company anew -- stand/day/hurry.ts --answer=1000        on a line that takes a second for each answer
+//     ./start company anew -- stand/day/hurry.ts --cpu=6              on a machine that is six times slower, in Chromium
 import type { BrowserContext, Page } from "playwright-core"
 import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { blind, wait } from "./hands.ts"
 
-const origin = process.env.SCREENS!, named = process.argv.find((one) => one.startsWith("--browser="))?.slice(10)
+const said = (name: string) => process.argv.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3)
+const origin = process.env.SCREENS!, named = said("browser"), slow = Number(said("answer") ?? 300), cpu = Number(said("cpu") ?? 1)
 if (!process.env.IN_HURRY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   process.exit(await apart(origin, { IN_HURRY: "yes" }))
@@ -41,23 +44,27 @@ async function arrange() {
 async function hurries(who: string, answer: number, beside: boolean) {
   const context = await lets_in(who)
   await settle(context)
-  const page: Page = await context.newPage(); page.setDefaultTimeout(8_000)
+  const page: Page = await context.newPage(); page.setDefaultTimeout(8_000 * cpu)
+  if (cpu > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpu })
   const act = acts(context), { type, keys } = blind(page, PACE)
   const settled = () => wait(2_500 + 5 * answer)
   const go = async (path: string) => { await page.goto(path); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(300) }
   /** Presses New above a list and types on at once. */
   const make = async (list: string) => { await go(`/objects/${list}`); await page.getByRole("button", { name: "Skapa ny post" }).last().click() }
-  const holds = (what: string, is: unknown, meant: unknown) => {
+  /** On a busy machine it may come late, which is no fault. What is lost does not come at all. */
+  const holds = async (what: string, read: () => Promise<unknown>, meant: unknown) => {
+    await settled()
+    let is = await read()
+    for (let tries = 0; tries < 30 && JSON.stringify(is) !== JSON.stringify(meant); tries++) { await wait(1_000); is = await read() }
     if (JSON.stringify(is) === JSON.stringify(meant)) return void held++
     lost++; console.log(`${who}, ${answer} ms, ${beside ? "beside" : "on a page"}: ${what}\n   stored ${JSON.stringify(is)}\n   meant  ${JSON.stringify(meant)}`)
   }
   const plain = (value: any) => value?.name ?? value?.amount ?? value ?? null
   const stored = (row: Meant, meant: Meant) => Object.fromEntries(Object.keys(meant).map((field) => [field, plain(row[field])]))
+  const inDeals = async (field: string, ids: string[]) => { const { rows } = await act("find", { kind: "deal", fields: [field], where: { field: "id", is: ids } }); return ids.map((id) => plain(rows.find((one: Meant) => one.id === id)?.[field])) }
   /** What they made last has to be this. */
   const made = async (kind: string, meant: Meant) => {
-    await settled()
-    const { rows: [row = {}] } = await act("find", { kind, fields: Object.keys(meant), where: { field: "made_by", is: "me" }, order: ["-made_at"], limit: 1 })
-    holds(`a new ${kind}`, stored(row, meant), meant)
+    await holds(`a new ${kind}`, async () => stored((await act("find", { kind, fields: Object.keys(meant), where: { field: "made_by", is: "me" }, order: ["-made_at"], limit: 1 })).rows[0] ?? {}, meant), meant)
   }
   // Closing the panel takes steps back in the browser, and nobody types another address within the tenth of a second that they take.
   const tries = async (what: string, does: () => Promise<void>) => { try { await does() } catch (error) { lost++; console.log(`${who}, ${answer} ms: ${what} stopped: ${(error as Error).message.slice(0, 400)}`) } await keys("Escape", "Escape"); await wait(500) }
@@ -75,7 +82,7 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await tries("a whole name", async () => { await make("people"); await type("Berit Ågren-Öst"); await keys("Enter"); await made("person", { given: "Berit", family: "Ågren-Öst" }) })
   // G and C one after the other lead to the companies, but not in a sentence.
   await tries("a note", async () => { await make("notes"); await type("Möte"); await keys("Enter"); await type("Gick bra. gc De vill ha tre."); await made("note", { title: "Möte", body: "Gick bra. gc De vill ha tre." }) })
-  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte gc"); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
+  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte c"); await keys("ArrowLeft"); await type("g"); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
   await tries("a task with a time", async () => { await make("tasks"); await type("Skicka avtal"); await keys("Tab"); await type("2027-02-01 14:00"); await keys("Enter"); await made("task", { title: "Skicka avtal", due: "2027-02-01T13:00:00+00:00" }) })
   await tries("a column of companies", async () => {
     const ids = [0, 1, 2].map(() => crypto.randomUUID())
@@ -83,39 +90,36 @@ async function hurries(who: string, answer: number, beside: boolean) {
     await go("/objects/deals"); await wait(1_000 + 3 * answer)
     await page.locator(`[data-row="${ids[0]}"] [data-cell=company]`).click({ position: { x: 145, y: 16 } })
     for (const one of ["lövberga b", "stenvik b", "tallmo b"]) { await type(one); await keys("Enter") }
-    await settled()
-    const { rows } = await act("find", { kind: "deal", fields: ["company"], where: { field: "id", is: ids } })
-    holds("a column of companies", ids.map((id) => plain(rows.find((one: Meant) => one.id === id)?.company)), ["Lövberga Bygg AB", "Stenvik Bygg AB", "Tallmo Bygg AB"])
+    await holds("a column of companies", () => inDeals("company", ids), ["Lövberga Bygg AB", "Stenvik Bygg AB", "Tallmo Bygg AB"])
   })
   await tries("an amount changed in its middle", async () => {
     const ids = [0, 1].map(() => crypto.randomUUID())
     await act("change", { changes: ids.map((id, at) => ({ kind: "deal", id, make: true, set: { name: `Hurry with ${at}`, amount: { amount: [100_000, 500_000][at], currency: "SEK" } } })) })
-    for (const [at, to, digits] of [[0, ["Home"], "12"], [1, ["End", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"], "99"]] as const) {
+    for (const [at, to, digits, late] of [[0, ["Home"], "12", 1_500], [1, ["End", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"], "99", 600]] as const) {
+      // The box is fetched, and comes after all that is typed in it or in the midst of that.
+      await page.route(/CurrencyInput/, async (one) => { await wait(late); await one.continue().catch(() => {}) }, { times: 1 })
       await page.goto(`/object/deal/${ids[at]}`); await page.locator("[data-field=amount]").first().click(); await wait(300)
       await keys(...to); await type(digits); await keys("Enter")
       await settled()
     }
-    const { rows } = await act("find", { kind: "deal", fields: ["amount"], where: { field: "id", is: ids } })
-    holds("an amount changed in its middle", ids.map((id) => plain(rows.find((one: Meant) => one.id === id)?.amount)), [12_100_000, 50_099_000])
+    await holds("an amount changed in its middle", () => inDeals("amount", ids), [12_100_000, 50_099_000])
   })
   // An address or a number that is there opens as a list, without a box to write in.
   await tries("a contact with more to it", async () => {
     const id = crypto.randomUUID(), first = { email: `m${n}@holm.example.test`, phone: `+46703${n}` }
     await act("change", { changes: [{ kind: "person", id, make: true, set: { given: "Mona", ...first } }] })
-    await page.goto(`/object/person/${id}`); await page.locator("[data-field=email]").first().click({ position: { x: 1, y: 1 } }); await wait(300)
+    await page.goto(`/object/person/${id}`); await page.locator("[data-field=email]").first().click({ position: { x: 1, y: 12 } }); await wait(300)
     await keys("Tab"); await type(`0702${n}`); await keys("Enter", "Tab"); await type("tallmo b"); await keys("Tab"); await type("VD"); await keys("Enter")
-    await settled()
     const meant: Meant = { ...first, more_phones: [`+46702${n}`], company: "Tallmo Bygg AB", title: "VD" }
-    const { rows: [row = {}] } = await act("find", { kind: "person", fields: Object.keys(meant), where: { field: "id", is: id } })
-    holds("a contact with more to it", stored(row, meant), meant)
+    await holds("a contact with more to it", async () => stored((await act("find", { kind: "person", fields: Object.keys(meant), where: { field: "id", is: id } })).rows[0] ?? {}, meant), meant)
   })
-  await tries("a search", async () => { await go("/objects/tasks"); await keys("/"); await type("norrsken data"); await keys("Enter"); await settled(); holds("a search", /object(\/|%2F)company/.test(page.url()), true) })
-  await tries("a filter", async () => { await go("/objects/companies"); await page.getByText("Filtrera", { exact: true }).click(); await wait(200); await type("kontoin"); await keys("Enter"); await wait(200); await type("kerst"); await keys("Enter"); await settled(); holds("a filter", await page.getByText(/Kontoinnehavare: Kerstin Kollega/).count() > 0, true) })
+  await tries("a search", async () => { await go("/objects/tasks"); await keys("/"); await type("norrsken data"); await keys("Enter"); await holds("a search", async () => /object(\/|%2F)company/.test(page.url()), true) })
+  await tries("a filter", async () => { await go("/objects/companies"); await page.getByText("Filtrera", { exact: true }).click(); await wait(200); await type("kontoin"); await keys("Enter"); await wait(200); await type("kerst"); await keys("Enter"); await holds("a filter", async () => await page.getByText(/Kontoinnehavare: Kerstin Kollega/).count() > 0, true) })
   await context.close()
 }
 
 await arrange()
-await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", 300, false)), hurries("colleague", 0, true).then(() => hurries("colleague", 300, true))])
+await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", slow, false)), hurries("colleague", 0, true).then(() => hurries("colleague", slow, true))])
 await browser.close()
 console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)
 process.exit(lost > 0 ? 1 : 0)

@@ -136,6 +136,11 @@ test "between pressing and leaving everything is asked once more" {
             // Nothing that is left says who was erased.
             assert Db.ask(sql"SELECT string_agg(t, '') FROM (SELECT to_jsonb(l)::text AS t FROM letter l UNION ALL SELECT to_jsonb(m)::text FROM mailed m UNION ALL SELECT concat(was, now) FROM change UNION ALL SELECT concat(steps, began, answer) FROM call) x")?.contains("gun@") == false
             assert at(tried(olga, "find", asking("mailing", r#"{"fields":["state","gone","people"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"people\":8,\"state\":\"sent\",\"gone\":1}"
+            // A copy from before that never led to anybody is not theirs, and stays.
+            let (trial_run, theirs) = (new_id()?, new_id()?)
+            let _ = as_scope([Change.make("mailing", trial_run, [to("name", "Trial"), to("goes_at", "2026-01-01T00:00:00Z")]), Change.make("mailed", theirs, [to("mailing", trial_run), to("email", "frans@acme.example"), to("address", uuid(Db.ask(sql"SELECT id FROM address WHERE key = address_key('frans@acme.example')")?)?)])])?
+            let _ = tried(olga, "erase", Erase { id: people[7] })?
+            assert Db.ask(sql"SELECT count(*) FROM mailed WHERE id = $theirs")? == "1"
         }
     }
 }

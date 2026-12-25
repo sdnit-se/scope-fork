@@ -157,6 +157,22 @@ const away = () =>
   new Refused({ code: 'busy', sentence: 'Scope cannot be reached. Try again.' });
 const out = () => new Refused({ code: 'signed-out', sentence: 'Sign in.' });
 
+it('still offers to save it to whoever looked away for minutes', async () => {
+  jest.useFakeTimers();
+  jest
+    .spyOn(scope, 'call')
+    .mockRejectedValue(
+      new Refused({ code: 'moved', sentence: 'Kajsa var först.' }),
+    );
+  const { save } = open();
+  await act(async () => expect(await save({ name: 'Åkdon' })).toBe(false));
+  await act(() => jest.advanceTimersByTimeAsync(300_000));
+  expect(
+    screen.getByRole('button', { name: 'Spara min ändring' }),
+  ).toBeVisible();
+  jest.useRealTimers();
+});
+
 it('keeps what was typed while the server is away, says so, and sends the same call until it answers', async () => {
   jest.useFakeTimers();
   const call = jest

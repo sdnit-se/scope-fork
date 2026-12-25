@@ -333,7 +333,7 @@ let cookie = ""
 /** A colleague who may see everything, in a window of the old program. */
 function in_the_old_one() {
   const token = `sess_${createHash("sha256").update(`${Date.now()} ${Math.random()}`).digest("hex")}`
-  old(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") SELECT encode(sha256('${token}'), 'hex'), w."userId", w."workspaceId", w.id, 'google', now() + interval '1 day', now()
+  old(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") SELECT encode(sha256('${token}'), 'hex'), w."userId", w."workspaceId", w.id, 'google', now() + interval '90 days', now()
     FROM core."userWorkspace" w JOIN core."roleTarget" t ON t."userWorkspaceId" = w.id JOIN core.role r ON r.id = t."roleId" WHERE w."deletedAt" IS NULL ORDER BY r."canUpdateAllSettings" DESC, w.id LIMIT 1`)
   cookie = `twenty-session=${token}; __Host-twenty-session=${token}`
 }

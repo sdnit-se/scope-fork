@@ -19,12 +19,24 @@ const pagesAt = ({ pathname, search }: Pick<Location, 'pathname' | 'search'>) =>
 
 /**
  * Has every open input left before its page goes, whatever leads away: the menu, which goes at the press before there is a click, the
- * browser's Back, or a key. The router tells this first, and only then the pages.
+ * browser's Back, or a key. The router tells this first, and only then the pages. Back is a press on nothing that could wait, so with
+ * something in an input that cannot be read the page stays, and says so there. Whoever goes back once more lets go of it.
  */
 export const leaveInputsWithPage = (
-  router: Pick<ReturnType<typeof createBrowserRouter>, 'state' | 'subscribe'>,
+  router: Pick<
+    ReturnType<typeof createBrowserRouter>,
+    'state' | 'subscribe' | 'getBlocker'
+  >,
 ) => {
   let at = pagesAt(router.state.location);
+  router.getBlocker('open inputs', ({ historyAction, nextLocation }) => {
+    const to = pagesAt(nextLocation);
+    if (historyAction !== 'POP' || to === at) return false;
+    if (!leaveInputs()) return true;
+    at = to;
+
+    return false;
+  });
   router.subscribe(({ location }) => {
     const to = pagesAt(location);
     if (to === at) return;
@@ -73,5 +85,13 @@ const createWorkspaceAppRouter = () => {
   return router;
 };
 
+let latest: ReturnType<typeof createWorkspaceAppRouter> | undefined;
+
+/** The program is begun before anybody knows who it is, and again after that. The router of the first time would go on hearing Back. */
 export const useCreateWorkspaceAppRouter = () =>
-  useState(createWorkspaceAppRouter)[0];
+  useState(() => {
+    latest?.dispose();
+    latest = createWorkspaceAppRouter();
+
+    return latest;
+  })[0];

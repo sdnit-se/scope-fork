@@ -39,7 +39,7 @@ export const useMultiItemFieldDismiss = ({
     listenerId: instanceId,
     isTypedIn: true,
   });
-  useLeaveInput(() => onClickOutside(new MouseEvent('click')));
+  useLeaveInput(onClickOutside);
 
   useHotkeysOnFocusedElement({
     focusId: instanceId,

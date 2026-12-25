@@ -36,7 +36,7 @@ export const useRegisterInputEvents = <T>({
     enabled: isDefined(onClickOutside),
     isTypedIn: true,
   });
-  useLeaveInput(() => onClickOutside?.(new MouseEvent('click'), inputValue));
+  useLeaveInput((event) => onClickOutside?.(event, inputValue));
 
   useHotkeysOnFocusedElement({
     keys: [Key.Enter],

@@ -9,6 +9,7 @@ import { around, field, kind } from '@/records/__tests__/cell';
 const deal = kind('deal', [
   field('hours', { type: 'number' }),
   field('company', { type: 'link', links: 'company' }),
+  field('skills', { type: 'choices', choices: [{ is: 'blood', words: 'Blood' }, { is: 'rust', words: 'Rust' }] }),
 ]);
 
 const show = () => {
@@ -31,6 +32,25 @@ it('changes them by the button also while the box is still open', async () => {
       { kind: 'deal', where: { field: 'id', is: ['a', 'b'] }, set: { hours: 1250.5 } },
     ], expect.anything()),
   );
+});
+
+it('changes them at the first press while a list of several choices is open', async () => {
+  const change = jest.spyOn(scope, 'change').mockResolvedValue({ id: '', changes: [], later: [], answer: { touched: 2 } } as never);
+  const { cell, button } = show();
+  await userEvent.click(cell('skills'));
+  await userEvent.click(await screen.findByText('Blood'));
+  await userEvent.click(button());
+  await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ set: { skills: ['blood'] } })], expect.anything()));
+});
+
+it.each(['hours', 'skills', 'company'])('empties %s on none of them when its box is only opened', async (name) => {
+  const change = jest.spyOn(scope, 'change').mockClear();
+  const { cell, button } = show();
+  await userEvent.click(cell(name));
+  await userEvent.click(button());
+  await userEvent.click(button());
+  expect(screen.queryByText('Tom')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
 });
 
 it('changes nothing while what is typed cannot be read', async () => {

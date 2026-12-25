@@ -5,6 +5,7 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { AboutPicker } from '@/records/AboutPicker';
 import { type Row } from '@/records/values';
 import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDropdownContent';
+import { isForButton } from '@/ui/layout/dropdown/utils/isForButton';
 import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 
@@ -25,8 +26,10 @@ export const AboutInput = ({
   useListenClickOutside({
     refs: [box],
     callback: (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      if (!isForButton(event.target, box.current?.querySelector('input')?.value)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
       onCancel?.();
     },
     listenerId: `${id}-about`,

@@ -14,6 +14,7 @@ import { DraftContext, useInputSave } from '@/records/useSave';
 import { called, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDropdownContent';
+import { isForButton } from '@/ui/layout/dropdown/utils/isForButton';
 import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -63,8 +64,10 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
     refs: [box],
     callback: (event) => {
       if (event.target instanceof HTMLInputElement) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      if (!isForButton(event.target, box.current?.querySelector('input')?.value)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
       onCancel?.();
     },
     listenerId: `${id}-picker`,

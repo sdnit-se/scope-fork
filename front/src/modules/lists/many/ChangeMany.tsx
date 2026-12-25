@@ -15,6 +15,8 @@ import { useMany } from '@/lists/many/useMany';
 import { shownFields } from '@/lists/view';
 import { word } from '~/areas/word';
 
+const isNothing = (value: unknown) => value === null || value === undefined || value === '';
+
 /** Changes some fields on every record that was picked. Nothing happens to the fields that are left as they are. */
 export const ChangeMany = () => {
   const { target, kind } = useTargetHere();
@@ -52,7 +54,7 @@ export const ChangeMany = () => {
       <Label>{t`Fields that you leave as they are keep what each record has.`}</Label>
       {fields.map((field) => {
         const isSet = partsOf(field).some((name) => name in values);
-        const isEmptied = isSet && partsOf(field).every((name) => values[name] === null || values[name] === undefined || values[name] === '');
+        const isEmptied = isSet && partsOf(field).every((name) => isNothing(values[name]));
         return (
           <Pair key={field.name}>
             <span>
@@ -83,7 +85,11 @@ export const ChangeMany = () => {
           field={fieldOf(kind, edited.field.name) ?? edited.field}
           row={row}
           anchor={edited.element}
-          onSave={(next) => setValues({ ...latest.current, ...next })}
+          onSave={(next) => {
+            // A box that somebody opens and leaves empty says nothing, or the field would be emptied on all of them. A button beside it does that.
+            const isLeft = Object.entries(next).every(([name, value]) => isNothing(value) && !(name in latest.current));
+            if (!isLeft) setValues({ ...latest.current, ...next });
+          }}
           onDone={() => setEdited(undefined)}
         />
       )}

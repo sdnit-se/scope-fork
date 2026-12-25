@@ -10,6 +10,7 @@ import { DropdownContext } from './DropdownContext';
 import { type DropdownFocusTarget } from './DropdownFocusTarget';
 import { type DropdownPageFocusRequest } from './DropdownPageFocusRequest';
 import { DropdownNestedRootEffect } from './DropdownNestedRootEffect';
+import { getDropdownDismissTarget } from './getDropdownDismissTarget';
 import { getDropdownTabStopRowId } from './getDropdownTabStopRowId';
 import { getTrailingFocusGuard } from './getTrailingFocusGuard';
 import { isDropdownDismissPrevented } from './isDropdownDismissPrevented';
@@ -32,6 +33,7 @@ export const DropdownRoot = ({
   onOpenChange,
   onEscapeKeyDown,
   onInteractOutside,
+  isPressPassedOn,
   multiple = false,
   defaultPage = 'root',
   isSubmenu = false,
@@ -253,7 +255,10 @@ export const DropdownRoot = ({
           return;
         }
 
-        if (isOutsideDismissal) {
+        if (
+          isOutsideDismissal &&
+          !isPressPassedOn?.(getDropdownDismissTarget(eventDetails.event))
+        ) {
           preventDismissingClickActivation(eventDetails.event);
         }
 

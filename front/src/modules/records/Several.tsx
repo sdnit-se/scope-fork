@@ -135,7 +135,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   const isOpen = open.at >= 0;
   const inPlace = isOpen && !alone && open.at < all.length;
 
-  const { isTold, tell, forget } = useTold();
+  const { isTold, tell, forget, hold } = useTold();
   const say = (isWrong: boolean) => {
     if (isWrong) tell();
     else forget();
@@ -227,9 +227,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
       const isLetGo = isTold();
       const next = withTyped();
       if (next === undefined) {
-        // What was pressed waits too, or it would close the box or send the form without this.
-        event.preventDefault();
-        event.stopImmediatePropagation();
+        hold(event, isLetGo);
         if (isLetGo) escape();
 
         return;

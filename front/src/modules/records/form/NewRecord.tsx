@@ -221,7 +221,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const { altKey, target } = event;
       if (isLooking(target)) {
         isPicking.current = true;
-        void pickTyped(target).then((isPicked) => isPicked && create(altKey));
+        void pickTyped(target).then((isPicked) => {
+          if (isPicked) void create(altKey);
+        });
         isPicking.current = false;
 
         return;

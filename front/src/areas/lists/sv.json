@@ -54,6 +54,7 @@
   "Everybody sees that view, and your role may only change your own.": "Alla ser den vyn, och din roll får bara ändra dina egna.",
   "{count, plural, one {Update # record} other {Update # records}}": "{count, plural, one {Uppdatera # post} other {Uppdatera # poster}}",
   "{0, plural, one {Merge # record} other {Merge # records}}": "{0, plural, one {Slå samman # post} other {Slå samman # poster}}",
+  "{count, plural, one {Working on # record} other {Working on # records}}": "{count, plural, one {Arbetar med # post} other {Arbetar med # poster}}",
   "{count, plural, one {# record updated} other {# records updated}}": "{count, plural, one {# post uppdaterad} other {# poster uppdaterade}}",
   "{count, plural, one {# record deleted} other {# records deleted}}": "{count, plural, one {# post borttagen} other {# poster borttagna}}",
   "{count, plural, one {# record restored} other {# records restored}}": "{count, plural, one {# post återställd} other {# poster återställda}}",

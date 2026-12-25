@@ -6,6 +6,7 @@ import { type Id, scope, sentence } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { Beside } from '@/lists/many/Beside';
+import { partsOf } from '@/lists/many/parts';
 import { targetState } from '@/lists/many/target';
 import { Picker, type Picked } from '@/records/Picker';
 import { useMake } from '@/records/useMake';
@@ -24,16 +25,17 @@ export default function AddToList() {
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (!list || !target?.where) return;
+    if (!list || !target) return;
     setBusy(true);
     try {
-      const { answer } = await scope.act('list.add', {
-        list: list.id,
-        where: target.where,
-      });
+      let touched = 0;
+      for (const where of await partsOf(target)) {
+        const { answer } = await scope.act('list.add', { list: list.id, where });
+        touched += answer.touched;
+      }
       enqueueToast({
         status: 'success',
-        children: plural(answer.touched, {
+        children: plural(touched, {
           0: 'All of them were on the list already.',
           one: 'Put # person on the list.',
           other: 'Put # people on the list.',

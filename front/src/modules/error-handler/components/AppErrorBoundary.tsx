@@ -32,7 +32,7 @@ export const AppErrorBoundary = ({
           />
         </>
       )}
-      onError={(error) => handleAppError({ error })}
+      onError={(error) => void handleAppError({ error })}
       onReset={handleReset}
     >
       {children}

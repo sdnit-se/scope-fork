@@ -12,7 +12,7 @@ const Thrower = ({ error }: { error: Error }): never => {
   throw error;
 };
 
-const show = (message: string) => {
+const show = async (message: string) => {
   render(
     <AppErrorBoundary
       FallbackComponent={() => <div>fallback content</div>}
@@ -22,38 +22,49 @@ const show = (message: string) => {
     </AppErrorBoundary>,
   );
   expect(screen.getByText('fallback content')).toBeInTheDocument();
+  // Whether the server answers is known a moment later.
+  await new Promise((then) => setTimeout(then));
 };
 
 beforeEach(() => {
   window.sessionStorage.clear();
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});
+  globalThis.fetch = jest.fn().mockResolvedValue({ ok: true });
 });
 afterEach(() => jest.restoreAllMocks());
 
-it('loads the page again when a release has taken its files away', () => {
-  show(GONE);
+it('loads the page again when a release has taken its files away', async () => {
+  await show(GONE);
   expect(reloadWindow).toHaveBeenCalledTimes(1);
 });
 
-it('does not load it again and again', () => {
+it('leaves the page there when no file can be had because the line is gone', async () => {
+  globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+  await show(GONE);
+  expect(reloadWindow).not.toHaveBeenCalled();
+  // Once there is one again, a page that misses a file is loaded at once.
+  expect(window.sessionStorage).toHaveLength(0);
+});
+
+it('does not load it again and again', async () => {
   window.sessionStorage.setItem(
     STALE_CHUNK_RELOAD_TIMESTAMP_KEY,
     Date.now().toString(),
   );
-  show(GONE);
+  await show(GONE);
   expect(reloadWindow).not.toHaveBeenCalled();
 });
 
-it('does not load it again when nobody can remember that it was', () => {
+it('does not load it again when nobody can remember that it was', async () => {
   jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new Error('sessionStorage access denied');
   });
-  show(GONE);
+  await show(GONE);
   expect(reloadWindow).not.toHaveBeenCalled();
 });
 
-it('stays where it is after any other error', () => {
-  show('Some unrelated error');
+it('stays where it is after any other error', async () => {
+  await show('Some unrelated error');
   expect(reloadWindow).not.toHaveBeenCalled();
 });

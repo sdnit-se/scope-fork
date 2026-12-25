@@ -292,8 +292,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:
-      # Blood 0.0.22 with our patches, from blood.yaml: only what a change touches is compiled again, and it is the right code.
-      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-b89a2ae8/scope-blood-0.0.22-b89a2ae8-linux-x86_64.tar.gz
+      # Blood 0.0.23 with our patch, from blood.yaml: it says in a minute what it refuses.
+      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.23-83e2d1a5/scope-blood-0.0.23-83e2d1a5-linux-x86_64.tar.gz
       BLOOD_SHA256: 873a8cc16c44b44a487ee819af8b83761de9720e80a60469ba1475a1448f25ca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,7 +339,7 @@ jobs:
         if: github.ref != 'refs/heads/main' && steps.types.outputs.cache-hit != 'true'
         with:
           path: &kept |
-            .blood
+            ~/.cache/scope-stores
             ~/.cache/blood
             ~/.cache/scope-try
           key: ${{ env.STORE }}${{ env.TURN }}

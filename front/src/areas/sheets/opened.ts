@@ -1,6 +1,7 @@
 import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 
 import { partsOfAmount } from '@/records/numbers';
+import { exactly } from '~/areas/sheets/written';
 
 const beginOf = (bytes: ArrayBuffer) =>
   String.fromCharCode(...new Uint8Array(bytes).slice(0, 4));
@@ -31,7 +32,7 @@ const isPhone = (shown: string) => /^\(?[+0][\d ()-]{6,}$/.test(shown);
  * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
  * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
  */
-const withWords = (number: number, bare: string, shown: string) => {
+const withWords = (number: string, bare: string, shown: string) => {
   const [, before = '', after = ''] =
     /^(\D*)\d(?:.*\d)?(\D*)$/s.exec(shown) ?? [];
   const isWhole = /[0#?],+(?![0#?,])/.test(bare);
@@ -84,8 +85,8 @@ export const opened = async (file: File): Promise<Record<string, Row[]>> => {
     if (w && (isPattern(format) || isPhone(w.trim()))) return w.trim();
 
     return bare.includes('%')
-      ? `${+(v * 100).toPrecision(15)}%`
-      : withWords(+v.toPrecision(15), bare, w ?? '');
+      ? `${exactly(+(v * 100).toPrecision(15))}%`
+      : withWords(exactly(+v.toPrecision(15)), bare, w ?? '');
   };
   const rowsOf = (sheet: WorkSheet): Row[] => {
     const { s, e } = utils.decode_range(sheet['!ref'] ?? 'A1');

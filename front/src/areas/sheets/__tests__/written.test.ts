@@ -115,5 +115,12 @@ describe('written', () => {
       ['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map((one) => cell(one)),
     ).toEqual(['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"']);
     expect(cell(-1)).toBe('-1');
+    // It could be two numbers when it is brought in again.
+    expect([1.125, 0.125, 1200.5].map((one) => cell(one))).toEqual([
+      '1.1250',
+      '0.125',
+      '1200.5',
+    ]);
+    expect(cell(1.125, ',')).toBe('"1,1250"');
   });
 });

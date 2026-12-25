@@ -652,10 +652,9 @@ export const Drawing = ({ children, ...props }: DrawingProps) => {
     .map(({ id }, nr) => ({ id, nr }))
     .filter(({ id }) => !hidden.includes(id));
 
-  if (
-    figures.points.every(({ values }) => values.every((value) => value === 0))
-  )
-    return <StyledEmpty>{t`No data`}</StyledEmpty>;
+  const isEmpty = figures.points.every(({ values }) =>
+    values.every((value) => value === 0),
+  );
 
   const shown: Shown = {
     ...props,
@@ -682,10 +681,12 @@ export const Drawing = ({ children, ...props }: DrawingProps) => {
   return (
     <StyledChart>
       <StyledPicture ref={box} onMouseLeave={() => setUnder(undefined)}>
-        {width > 0 &&
+        {isEmpty && <StyledEmpty>{t`No data`}</StyledEmpty>}
+        {!isEmpty &&
+          width > 0 &&
           height > 0 &&
           (isPie ? <Pie {...shown} /> : <Axes {...shown} />)}
-        {tip && (
+        {tip && !isEmpty && (
           <StyledTip
             style={{
               ...(under.x > width / 2
@@ -715,7 +716,7 @@ export const Drawing = ({ children, ...props }: DrawingProps) => {
           </StyledTip>
         )}
       </StyledPicture>
-      {!chart.no_legend && parts.length > 1 && (
+      {!isEmpty && !chart.no_legend && parts.length > 1 && (
         <StyledLegend>
           {parts.map(({ id, label }, nr) => (
             <button

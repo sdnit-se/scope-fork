@@ -3,6 +3,7 @@ import { I18nProvider } from '@lingui/react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { scope } from 'scope';
 
 import LogMail from '../LogMail';
 
@@ -57,9 +58,14 @@ jest.mock('scope', () => ({
   },
 }));
 
+const seen = jest.fn();
 beforeEach(() => {
   server.asked = [];
   server.reads = null;
+  seen.mockClear();
+  Element.prototype.scrollIntoView = function (this: Element) {
+    seen(this.textContent);
+  };
 });
 
 const beside = (record: string) =>
@@ -116,4 +122,23 @@ it('makes a contact at the company that stands there, and at none when it says s
       ],
     },
   });
+});
+
+it('shows what was picked to whoever pressed far above it', async () => {
+  const user = userEvent.setup();
+  server.reads = 'sven@example.test';
+  beside('c1');
+  await user.click(
+    await screen.findByRole('button', { name: 'Pick the mail: The boat' }),
+  );
+  await screen.findByText('The mail you picked');
+  expect(seen.mock.calls).toEqual([['The mail you picked']]);
+  // What they do there leaves it where it is.
+  await user.dblClick(screen.getByLabelText(/^Boats/));
+  expect(seen).toHaveBeenCalledTimes(1);
+  // Nor would they see a no at the top.
+  jest.spyOn(scope, 'act').mockRejectedValueOnce(new Error('No line.'));
+  await user.click(screen.getByRole('button', { name: 'Keep the mail' }));
+  await screen.findByRole('alert');
+  expect(seen).toHaveBeenLastCalledWith('No line.');
 });

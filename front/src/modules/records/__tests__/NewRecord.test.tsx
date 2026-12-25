@@ -187,3 +187,20 @@ it('lets go of what was written once it is made', async () => {
   await begin(world);
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
 });
+
+it.each(['the button', 'the keyboard'])(
+  'is not made by %s while a number in it is none',
+  async (way) => {
+    const changed = serve();
+    await begin();
+    await userEvent.click(screen.getByText(/\(3\)/));
+    await userEvent.click(screen.getByLabelText('hours'));
+    await userEvent.type(await screen.findByRole('textbox'), 'fem');
+    if (way === 'the button') await make();
+    // The second time they have been told already.
+    else await userEvent.keyboard('{Control>}{Enter}{Enter}{/Control}');
+    expect(await screen.findByRole('alert')).toBeVisible();
+    await new Promise((then) => setTimeout(then, 50));
+    expect(changed).toEqual([]);
+  },
+);

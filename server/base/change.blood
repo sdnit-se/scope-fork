@@ -201,15 +201,25 @@ priv fn unmoved(w: Work, kind: Kind, from: std.json.Value, which: Vec<sql.Query>
     }
 }
 
-priv fn erased(w: Work, id: Id) needs { Db } fails { Refusal } {
-    let kind = kind_of(hand(w), id)?
-    kind.needs("erase")?
+/// All of them in one statement, since what each statement has to look through afterwards takes most of the time.
+priv fn erased(w: Work, ids: Vec<Id>) needs { Db } fails { Refusal } {
+    if ids.is_empty() { return }
+    let all = sql"${listed(["$id" for id in ids])}::uuid[]"
+    let kinds = worded_list(Db.ask(sql"SELECT string_agg(DISTINCT kind, ' ') FROM record WHERE id = ANY ($all)")?)
+    let closed = Refusal.new(.Unknown, "That record is gone, or closed to you.")
+    if !Db.ask(sql"SELECT 1 FROM unnest($all) x WHERE NOT EXISTS (SELECT FROM record WHERE id = x) LIMIT 1")?.is_empty() { fail closed }
+    for name in kinds {
+        let kind = shape(hand(w), name) catch { _ => fail closed.clone() }
+        if !Db.ask(sql"SELECT 1 FROM record r WHERE r.id = ANY ($all) AND r.kind = $name AND NOT EXISTS (SELECT FROM ${sql.ident(name)} t WHERE t.id = r.id AND ${kind.guard()}) LIMIT 1")?.is_empty() { fail closed.clone() }
+        kind.needs("erase")?
+    }
     Db.shaped("")
     stand(w)?
-    shape_goes(kind.name, id)?
+    // By their names a field goes before its kind.
+    for name in kinds { if name is "field" | "kind" { for id in worded_list(Db.ask(sql"SELECT string_agg(id::text, ' ') FROM record WHERE id = ANY ($all) AND kind = $name")?) { shape_goes(name, uuid(id)?)? } } }
     // A hold that was lifted holds nothing.
-    let _ = Db.ask(sql"DELETE FROM hold WHERE held = $id AND trashed_at IS NOT NULL")?
-    let _ = Db.ask(sql"DELETE FROM record WHERE id = $id")?
+    let _ = Db.ask(sql"DELETE FROM hold WHERE held = ANY ($all) AND trashed_at IS NOT NULL")?
+    let _ = Db.ask(sql"DELETE FROM record WHERE id = ANY ($all)")?
 }
 
 /// The address as it is stored, or nothing when it is not one.

@@ -1,7 +1,7 @@
 import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
 import { useAtomValue } from 'jotai';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
 import { Key } from 'ts-key-enum';
 import { ListItemButton } from 'twenty-ui/components/navigation';
@@ -9,6 +9,7 @@ import { IconForbid, IconPlus } from 'twenty-ui/icon';
 import { ListItem } from 'twenty-ui/primitives/navigation';
 
 import { RecordPickerLoadingSkeletonList } from '@/object-record/record-picker/components/RecordPickerLoadingSkeletonList';
+import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, kindOf, kindsState, mayBegin } from '@/records/kinds';
 import { called, shapeOf } from '@/records/values';
 import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
@@ -171,11 +172,14 @@ type PickerProps = {
   typed?: string;
   /** Whether it opens upwards, with the words to look for next to what it opened from. */
   upwards?: boolean;
-  onPick: (picked: Picked | null) => void;
+  /** `way` says where Tab and Shift+Tab go on to. */
+  onPick: (picked: Picked | null, way?: Way) => void;
   /** Makes a new one of what was typed. */
   onMake?: (kind: string, words: string) => void;
-  onLeave: () => void;
+  onLeave: (way?: Way) => void;
 };
+
+type Way = 'on' | 'back';
 
 /** Finds records by words and lets somebody pick one, several or none, or make one that is not there. */
 export const Picker = ({
@@ -227,33 +231,49 @@ export const Picker = ({
 
   useHotkeysOnFocusedElement({
     keys: Key.Escape,
-    callback: onLeave,
+    callback: () => onLeave(),
     focusId,
     dependencies: [onLeave],
   });
 
-  // Enter that comes before the answer waits for it, and is for what had been typed then.
-  const [waiting, setWaiting] = useState<string>();
+  // Enter or Tab that comes before the answer waits for it, and is for what had been typed then. What is typed after it is for what comes next.
+  const [waiting, setWaiting] = useState<{
+    words: string;
+    way?: Way;
+    end?: () => void;
+  }>();
+  const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (waiting === undefined || (waiting === words && !isFresh)) return;
+    if (waiting && !many) box.current?.blur();
+    else box.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const isMeant = waiting.words === words;
+    if (isMeant && !isFresh && sorry === undefined) return;
     setWaiting(undefined);
-    if (waiting === words && shown[0]) onPick(shown[0]);
+    const [best] = isMeant && isFresh ? shown : [];
+    if (best) onPick(best, ...(waiting.way ? [waiting.way] : []));
+    if (best && !waiting.way) waiting.end?.();
   });
 
   const parts = [
     <DropdownMenuSearchInput
       key="words"
+      ref={box}
       value={words}
       onChange={({ target }) => setWords(target.value)}
       onKeyDown={(event) => {
         const { key } = event;
-        if (key === Key.Enter && isLooking && !isFresh) setWaiting(words);
-        if (key !== Key.Tab || many) return;
+        const isTab = key === Key.Tab && !many;
+        if (!isTab && key !== Key.Enter) return;
+        const way = !isTab ? undefined : event.shiftKey ? 'back' : 'on';
+        if (isTab) event.preventDefault();
+        if (!isLooking) return isTab ? onLeave(way) : undefined;
+        if (!isFresh)
+          setWaiting({ words, way, end: many ? undefined : keepTyped() });
         // Tab goes on with what was typed, as Enter does.
-        if (!isLooking) return onLeave();
-        event.preventDefault();
-        if (!isFresh) setWaiting(words);
-        else if (shown[0]) onPick(shown[0]);
+        else if (isTab && shown[0]) onPick(shown[0], way);
       }}
       autoFocus
       role="combobox"

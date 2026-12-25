@@ -14,7 +14,8 @@ import { type PermissionFlagType } from '~/types/old';
  * That goes for everything the area puts in `t`, for what `word` is asked, and for new texts in the old screens it changes.
  * What the server calls something, such as `Stage`, is asked of `word`, and may be another word here than in the old screens.
  *
- * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`.
+ * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`, or with `soon` when
+ * everybody comes to them each day.
  */
 export type Area = {
   addresses?: Address[];
@@ -43,7 +44,7 @@ export type Address = {
   page: ComponentType;
   /** The right somebody needs. Without it they are sent to their profile, and a line in Settings is not shown. */
   may?: PermissionFlagType;
-  /** The kind of record that it shows, such as `form`. Whoever may not see that is not led to it by any menu. */
+  /** The kind of record that it shows, such as `form`. Whoever may not see that is not led to it by any menu, and reads there that there is no such page. */
   sees?: string;
   /** What it is called, and the name of its icon, when people go to it by itself and may put it in the menu. */
   named?: { label: string; icon: string };

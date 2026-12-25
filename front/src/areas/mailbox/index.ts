@@ -15,7 +15,7 @@ export default {
       sees: 'thread',
       named: { label: 'Shared inbox', icon: 'IconMessageCircle' },
     },
-    { address: '/mailbox/:threadId', page },
+    { address: '/mailbox/:threadId', page, sees: 'thread' },
     { address: '/object/thread/:threadId', page: thread, beside: 'Conversation' },
     { address: '/object/message/:messageId', page: thread, beside: 'Conversation' },
     { address: '/object/reply/:replyId', page: thread, beside: 'Conversation' },

@@ -1,6 +1,10 @@
 import { useLingui } from '@lingui/react/macro';
-import { type CountryCode, isValidPhoneNumber } from 'libphonenumber-js';
-import { useContext, useRef, useState } from 'react';
+import {
+  type CountryCode,
+  isValidPhoneNumber,
+  parsePhoneNumber,
+} from 'libphonenumber-js';
+import { type ClipboardEvent, useContext, useRef, useState } from 'react';
 import { type Field } from 'scope';
 import {
   absoluteUrlSchema,
@@ -16,7 +20,6 @@ import { MultiItemFieldInputRow } from '@/object-record/record-field/ui/meta-typ
 import { MultiItemFieldList } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldList';
 import { MultiItemFieldMenuItem } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldMenuItem';
 import { MultiItemFieldTextInput } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldTextInput';
-import { PhonesFieldPhoneInput } from '@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput';
 import { useMultiItemFieldDismiss } from '@/object-record/record-field/ui/meta-types/input/hooks/useMultiItemFieldDismiss';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
@@ -25,12 +28,35 @@ import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { moveArrayItem } from '~/utils/array/moveArrayItem';
 import { normalizeSearchText } from 'twenty-ui/utilities';
+import { soon } from '~/utils/soon';
+
+const PhonesFieldPhoneInput = soon(
+  () =>
+    import('@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput').then(
+      (it) => ({
+        default: it.PhonesFieldPhoneInput,
+      }),
+    ),
+  null,
+);
 
 const NAMED = /^[^<>]*<([^<>]*)>$/;
 
-/** What was typed or pasted, such as `Åsa <asa@fjell.example>`, as it is kept. */
+/** What was typed or pasted, such as `Åsa <asa@fjell.example>` or a link to write to her, as it is kept. */
 const cleaned = (way: Way | undefined, text: string) =>
-  (way === 'mail' ? (NAMED.exec(text.trim())?.[1] ?? text) : text).trim();
+  way === 'mail'
+    ? (NAMED.exec(text.trim())?.[1] ?? text)
+        .trim()
+        .replace(/^mailto:/i, '')
+        .replace(/[.,;]+$/, '')
+    : text.trim();
+
+/** Several that stand in one line, as an address line of Outlook has them. A comma within quotes belongs to a name. */
+const apart = (text: string) =>
+  text
+    .split(/[;\n]|\s\/\s|,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+    .map((one) => one.trim())
+    .filter((one) => one !== '');
 
 const isRight = (way: Way | undefined, text: string) =>
   way === 'mail'
@@ -38,7 +64,9 @@ const isRight = (way: Way | undefined, text: string) =>
     : way === 'phone'
       ? isValidPhoneNumber(text)
       : way === 'web'
-        ? isValidDomain(text) || absoluteUrlSchema.safeParse(text).success
+        ? // What is before an @ is somebody there, and no page.
+          !/^[^/]*@/.test(text.replace(/^\w+:\/\//, '')) &&
+          (isValidDomain(text) || absoluteUrlSchema.safeParse(text).success)
         : true;
 
 type One = { value: string };
@@ -120,19 +148,21 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   /** All with what is typed among them, or nothing when that is no such thing. */
   const withTyped = (): string[] | undefined => {
     if (!isOpen || open.text === open.was) return all;
-    const text = cleaned(way, open.text);
-    if (text !== '' && !isRight(way, text)) {
+    const texts = (alone ? [open.text] : apart(open.text))
+      .map((text) => cleaned(way, text))
+      .filter((text) => text !== '');
+    if (!texts.every((text) => isRight(way, text))) {
       say(true);
 
       return undefined;
     }
 
-    return [
-      ...all.slice(0, open.at),
-      ...(text === '' ? [] : [text]),
-      ...all.slice(open.at + 1),
-    ].filter((one, at, those) => those.indexOf(one) === at);
+    return withThese(texts);
   };
+  const withThese = (texts: string[]) =>
+    [...all.slice(0, open.at), ...texts, ...all.slice(open.at + 1)].filter(
+      (one, at, those) => those.indexOf(one) === at,
+    );
 
   const enter = () => {
     const next = withTyped();
@@ -161,7 +191,13 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     onEscape: escape,
     onClickOutside: (event) => {
       const next = withTyped();
-      if (next === undefined) return;
+      if (next === undefined) {
+        // What was pressed waits too, or it would close the box or send the form without this.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        return;
+      }
       onClickOutside?.({
         newValue: allAs(field, next),
         skipPersist: next === all,
@@ -196,6 +232,20 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     );
   const shown = alone && isOpen ? [] : found;
   const compact = all.length > 0 && !alone ? 'compact' : 'default';
+  // A number without its country is read the way the reader's own country writes it.
+  const country = new Intl.Locale(i18n.locale).region as
+    | CountryCode
+    | undefined;
+  /** The box for a number keeps nothing but its digits, so several in one line would become one that is none. */
+  const pasteNumbers = (event: ClipboardEvent) => {
+    const texts = apart(event.clipboardData.getData('text'));
+    if (alone || texts.length < 2) return;
+    if (!texts.every((text) => isValidPhoneNumber(text, country))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    save(withThese(texts.map((text) => parsePhoneNumber(text, country).number)));
+    close();
+  };
   const input = (
     <MultiItemFieldInputRow
       spacing={compact}
@@ -204,16 +254,14 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
       errorMessage={wrong ? words.wrong : undefined}
     >
       {way === 'phone' ? (
+        <div style={{ display: 'contents' }} onPasteCapture={pasteNumbers}>
         <PhonesFieldPhoneInput
           autoFocus
           spacing={compact}
           placeholder={words.one}
           value={open.text}
           hasError={wrong}
-          // A number without its country is read the way the reader's own country writes it.
-          defaultCountry={
-            new Intl.Locale(i18n.locale).region as CountryCode | undefined
-          }
+          defaultCountry={country}
           onChange={(text) => {
             setOpen({ ...open, text });
             say(false);
@@ -223,6 +271,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           onShiftTab={leave(onShiftTab)}
           shouldPreventTabNavigation
         />
+        </div>
       ) : (
         <MultiItemFieldTextInput
           autoFocus

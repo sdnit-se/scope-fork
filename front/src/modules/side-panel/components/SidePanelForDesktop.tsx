@@ -1,5 +1,4 @@
 import { isResizablePanelDraggingState } from '@/ui/layout/resizable-panel/states/isResizablePanelDraggingState';
-import { SidePanelRouter } from '@/side-panel/components/SidePanelRouter';
 import { SidePanelWidthEffect } from '@/side-panel/components/SidePanelWidthEffect';
 import { SIDE_PANEL_CLICK_OUTSIDE_ID } from '@/side-panel/constants/SidePanelClickOutsideId';
 import { SIDE_PANEL_CONSTRAINTS } from '@/side-panel/constants/SidePanelConstraints';
@@ -23,6 +22,15 @@ import { styled } from '@linaria/react';
 import { useStore } from 'jotai';
 import { useCallback, useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme';
+import { soon } from '~/utils/soon';
+
+const SidePanelRouter = soon(
+  () =>
+    import('@/side-panel/components/SidePanelRouter').then((it) => ({
+      default: it.SidePanelRouter,
+    })),
+  null,
+);
 
 const StyledSidePanelWrapper = styled.div<{
   isOpen: boolean;

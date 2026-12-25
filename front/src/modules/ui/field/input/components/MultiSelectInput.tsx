@@ -13,6 +13,8 @@ import { isKeyboardEventComposing } from '@/ui/utilities/hotkey/utils/isKeyboard
 import { turnIntoEmptyStringIfWhitespacesOnly } from '~/utils/string/turnIntoEmptyStringIfWhitespacesOnly';
 
 type MultiSelectInputProps = {
+  /** What somebody has typed already, before it opened. */
+  typed?: string;
   values: string[] | null;
   options: SelectOption[];
   onOptionSelected: (value: string[] | null) => void;
@@ -21,13 +23,14 @@ type MultiSelectInputProps = {
 };
 
 export const MultiSelectInput = ({
+  typed = '',
   values,
   options,
   onOptionSelected,
   onAddSelectOption,
   onEnter,
 }: MultiSelectInputProps) => {
-  const [searchFilter, setSearchFilter] = useState('');
+  const [searchFilter, setSearchFilter] = useState(typed);
   const filteredOptions = filterSelectOptionsBySearch({
     options,
     searchFilter,

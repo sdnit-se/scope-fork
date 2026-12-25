@@ -15,12 +15,9 @@ import { kindsState } from '@/records/kinds';
 import { pagesState } from '@/records/page/pages';
 import {
   entries,
-  ENTRY,
   type Entry,
-  PAGE,
   type Page,
   takenAway,
-  VIEWS,
   type View,
   views,
 } from '@/start/arrangement';
@@ -28,11 +25,12 @@ import { forgetBefore, takeTab } from '@/start/before';
 import {
   colleague,
   company,
-  MEMBER,
   type Member,
   member,
   rights,
 } from '@/start/people';
+import { haveAsked, QUESTIONS } from '@/start/questions';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type State } from '@/ui/utilities/state/jotai/types/State';
 import { viewsState } from '@/views/states/viewsState';
@@ -42,6 +40,7 @@ import {
   profileState,
   standingState,
 } from '~/areas/signin/standing';
+import { keepUnsent } from '~/areas/unsent';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -92,7 +91,9 @@ export const fill = async (known: Known) => {
 
   show(profileState, me);
   show(standingState, me.waits ? 'waits' : 'in');
-  if (!me.waits) begin(me.id);
+  if (me.waits) return;
+  begin(me.id);
+  void keepUnsent(jotaiStore, me.id);
 };
 
 /** Nobody is signed in. What the page knows of whoever was is forgotten, and the page where one signs in shows itself. */
@@ -137,6 +138,8 @@ export const start = () => {
     if (now) window.location.reload();
     else {
       stops.forEach((stop) => stop());
+      // What is typed in an open field is saved when they are in again.
+      leaveInputs();
       forget();
     }
     return false;
@@ -163,56 +166,11 @@ export const start = () => {
       ),
     );
 
-  watch(
-    async () => {
-      const { answers } = await scope.call([
-        { do: 'profile' },
-        { do: 'kinds' },
-      ]);
-      return {
-        answers,
-        // `pass` is a way in. When this one has ended, that is found out here and at once.
-        rests: [
-          'kind',
-          'field',
-          'role',
-          'rights',
-          'holds',
-          'pass',
-          ...answers[0].rests,
-        ],
-      };
-    },
-    ({ answers: [me, { kinds }] }) => ({
-      me: me as Myself,
-      kinds,
-    }),
-  );
-  watch(
-    () => scope.find('member', { fields: [...MEMBER], limit: 2000 }),
-    ({ rows }) => ({ members: rows }),
-  );
-  watch(
-    () =>
-      scope.find('view', VIEWS),
-    ({ rows }) => ({ views: rows }),
-  );
-  watch(
-    () =>
-      scope.find('page', {
-        fields: [...PAGE],
-        order: ['made_at'],
-        limit: 2000,
-      }),
-    ({ rows }) => ({ pages: rows }),
-  );
-  watch(
-    () =>
-      scope.find('entry', {
-        fields: [...ENTRY],
-        order: ['place'],
-        limit: 2000,
-      }),
-    ({ rows }) => ({ entries: rows }),
-  );
+  watch(QUESTIONS.me, (me) => ({ me: me as Myself }));
+  watch(QUESTIONS.kinds, ({ kinds }) => ({ kinds }));
+  watch(QUESTIONS.members, ({ rows }) => ({ members: rows }));
+  watch(QUESTIONS.views, ({ rows }) => ({ views: rows }));
+  watch(QUESTIONS.pages, ({ rows }) => ({ pages: rows }));
+  watch(QUESTIONS.entries, ({ rows }) => ({ entries: rows }));
+  haveAsked();
 };

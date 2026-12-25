@@ -268,6 +268,65 @@ await part("people work while it changes hands", async () => {
   is("and both hold the same", same.out.includes("Both hold the same."), same.out.split("\n").slice(-3).join(" "))
 })
 
+await part("anybody writes anything while all of it changes hands", async () => {
+  let slipped = 0, lost = 0, written = 0, late = 0
+  const rounds = 3, shut: number[] = []
+  for (let round = 0; round < rounds; round++) {
+    const p = await pair(true), last = new Map<string, string | null>(), any = (from: number, many: number) => n(from + 1 + Math.floor(Math.random() * many))
+    // This colleague's address stands on their account alone.
+    await p.old.unsafe(`UPDATE "workspaceMember" SET "userEmail" = '' WHERE id = n(32)`)
+    await p.run("lay", "once")
+    const areas = (await p.run("hand")).err.match(/There are: ([^.]*)\./)![1].split(", ")
+    const uploads = `${process.env.OLD_FILES}/${await p.one(p.old, `SELECT n(1) || '/' || "universalIdentifier" FROM core.application ORDER BY "createdAt", id LIMIT 1`)}/files-field`
+    let going = true, turn = 0
+    // Each is one write as the old program does it, and what has to stand here afterwards when it was told that it is saved. The last three show
+    // here only through another table than the one that they are written in.
+    const writes: [string, (id: string, word: string) => [string, string | null], () => string][] = [
+      ["company", (id, word) => [`UPDATE company SET name = '${word}' WHERE id = '${id}'`, word], () => any(10_000, 400)],
+      ["person", (id, word) => [`UPDATE person SET "jobTitle" = '${word}' WHERE id = '${id}'`, word], () => any(20_000, 1_500)],
+      ["person", (id) => [`DELETE FROM person WHERE id = '${id}'`, null], () => any(21_500, 1_500)],
+      ["note", (id, word) => [`UPDATE note SET "bodyV2Markdown" = '${word}' WHERE id = '${id}'`, word], () => any(30_000, 3_000)],
+      ["list", (id, word) => [`INSERT INTO "messageList" (id, name) VALUES ('${id}', '${word}') ON CONFLICT (id) DO UPDATE SET name = excluded.name`, word], () => any(50_000, 60)],
+      ["task", (id, word) => [`INSERT INTO task (id, title) VALUES ('${id}', '${word}') ON CONFLICT (id) DO UPDATE SET title = excluded.title`, word], () => any(80_000, 60)],
+      ["member", (id, word) => [`UPDATE core."user" SET email = '${word}@x.example' WHERE id = (SELECT "userId" FROM "workspaceMember" WHERE id = '${id}')`, `${word}@x.example`], () => n(32)],
+      ["file", (id, word) => [`WITH f AS (INSERT INTO core.file (id, path, size, "mimeType", "workspaceId", "applicationId") SELECT gen_random_uuid(), 'files-field/${word}', 1, '${word}', n(1), a.id FROM core.application a ORDER BY a."createdAt", a.id LIMIT 1 RETURNING id) INSERT INTO attachment (id, name, file, "targetCompanyId") SELECT '${id}', 'x', jsonb_build_array(jsonb_build_object('fileId', f.id)), n(10001) FROM f`, word], () => id()],
+      ["view", (id, word) => [`INSERT INTO core.view (id, name, "objectMetadataId") VALUES ('${id}', '${word}', n(61)) ON CONFLICT (id) DO UPDATE SET name = excluded.name`, word], () => any(95_000, 40)],
+    ]
+    const shows: Record<string, string> = { company: "name", person: "title", note: "body", list: "name", task: "title", member: "email", file: "type", view: "name" }
+    const busy = new Set<string>()
+    const people = Array.from({ length: 6 }, async () => {
+      while (going) {
+        const [kind, says, picks] = writes[Math.floor(Math.random() * writes.length)], one = picks(), key = `${kind} ${one}`
+        if (busy.has(key) || last.get(key) === null) continue
+        busy.add(key)
+        const word = `r${round}w${turn++}`, [text, stands] = says(one, word)
+        if (kind === "file") await Bun.write(`${uploads}/${word}`, "x")
+        await p.old.unsafe(text).then(() => { last.set(key, stands); written++ }, (e) => { if (!String(e?.message).startsWith("This has moved")) { late++; console.log(String(e?.message), text) } })
+        busy.delete(key)
+        await wait(Math.random() * 60)
+      }
+    })
+    await wait(300 + Math.random() * 500)
+    const hand = await p.run("hand", ...areas), known = hand.out.match(/--aside=(\d+) --waits=(\d+)/)
+    const done = hand.code === 0 ? hand : await p.run("hand", ...areas, `--aside=${known?.[1]}`, `--waits=${known?.[2]}`)
+    const from = done.err.match(/"ts":"([^"]*)"[^\n]*"shut"/)?.[1]
+    if (from) shut.push(Date.now() - Date.parse(from))
+    going = false
+    await Promise.all(people)
+    if (done.code !== 0) { slipped++; console.log(hand.out.split("\n").filter((l) => !l.includes(" 0 differ")).slice(-30).join("\n"), hand.err); continue }
+    for (const kind of Object.keys(shows)) {
+      const got = new Map((await p.now.unsafe(`SELECT id::text AS id, "${shows[kind]}"::text AS says FROM "${kind}"`)).map((r: any) => [r.id, r.says]))
+      for (const [key, stands] of last) if (key.startsWith(`${kind} `) && (got.get(key.slice(kind.length + 1)) ?? null) !== stands) { lost++; if (lost < 5) console.log("lost", key, stands, got.get(key.slice(kind.length + 1))) }
+    }
+    const after = await p.run("compare", "--after")
+    // As if it had never changed hands: then the whole comparison finds nothing that was not here yet.
+    await p.now.unsafe("DELETE FROM move.handed")
+    const whole = await p.run("compare")
+    if (after.code !== 0 || whole.out.includes("were not here yet") || / [1-9]\d* differ|^[1-9]\d* differences/m.test(whole.out)) { slipped++; console.log(after.out, whole.out.split("\n").filter((l) => !l.includes(" 0 differ")).slice(0, 20).join("\n")) }
+  }
+  is(`${rounds} times all of it changes hands while six people write whatever there is, and nothing slips through`, slipped === 0 && lost === 0 && late === 0 && written > 200, { written, lost, slipped, late, shut })
+})
+
 const folder = process.env.COMPANY
 if (folder) await part("a whole company", async () => {
   const p = await pair(false, "template1")

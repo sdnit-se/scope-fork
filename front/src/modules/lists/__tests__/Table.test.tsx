@@ -1,20 +1,26 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
-import { type Find, scope } from 'scope';
+import { type ReactNode } from 'react';
+import { type Change, type Find, scope } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, triedIn, useListOf } from '@/lists/useList';
+import { ListContext, type Picks, picksIn, triedIn, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
+import { PageFocusId } from '@/types/PageFocusId';
+import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
+import { useGlobalHotkeysSequence } from '@/ui/utilities/hotkey/hooks/useGlobalHotkeysSequence';
 
-const deal = kind('deal', [field('name'), field('made_at', { type: 'time', common: true })]);
+const deal = kind('deal', [field('name'), field('stage'), field('owner'), field('made_at', { type: 'time', common: true })]);
 const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
+const wide = viewOf({ ...all, id: 'wide', columns: ['name', 'stage', 'owner'].map((field) => ({ field })) });
 
 /** A server with these records, which tells all who look when they are others. */
-const serve = (names: string[]) => {
-  let rows = names.map((name) => ({ id: `id-${name}`, name }));
+const serve = (names: string[], values = {}) => {
+  let rows = names.map((name) => ({ id: `id-${name}`, name, ...values }));
   const looking = new Set<() => void>();
   const asked: Find[] = [];
   jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => {
@@ -27,8 +33,11 @@ const serve = (names: string[]) => {
     look();
     return () => looking.delete(look);
   }) as unknown as typeof scope.watch);
+  const call = jest.spyOn(scope, 'call').mockResolvedValue({ id: 'call', changes: [], later: [], answers: [{ touched: 1 }] });
   return {
     asked,
+    /** What has been sent to be changed, call by call. */
+    changed: () => call.mock.calls.flatMap(([steps]) => steps.map((step) => (step.with as { changes: Change[] }).changes)),
     change: (next: string[]) => {
       rows = next.map((name) => ({ id: `id-${name}`, name }));
       return act(async () => looking.forEach((look) => look()));
@@ -36,11 +45,13 @@ const serve = (names: string[]) => {
   };
 };
 
-const start = async () => {
-  const { World } = around([deal]);
+const start = async (view = all, of = deal, beside: ReactNode = null) => {
+  const { store, World } = around([of]);
+  store.set(focusStackState.atom, [{ focusId: PageFocusId.RecordIndex, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: { enableGlobalHotkeysWithModifiers: true, enableGlobalHotkeysConflictingWithKeyboard: true } }]);
   const List = () => (
-    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+    <ListContext.Provider value={useListOf('place', of, [view], view)}>
       <Table />
+      {beside}
     </ListContext.Provider>
   );
   render(<List />, { wrapper: World });
@@ -48,6 +59,7 @@ const start = async () => {
   const box = first.closest('[data-row]')!.parentElement!.parentElement!;
   return {
     box,
+    picked: { now: () => store.get(picksIn('place')), set: (picks: Picks) => store.set(picksIn('place'), picks) },
     goTo: (line: number) =>
       act(async () => {
         box.scrollTop = line * ROW;
@@ -92,6 +104,99 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
   await userEvent.click(screen.getByLabelText('Sortera name fallande'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+describe('the keyboard on a cell', () => {
+  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
+  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
+  const begin = async (column: string, beside?: ReactNode) => {
+    const { changed } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
+    const { box, goTo } = await start(some, kind('deal', FIELDS), beside);
+    const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
+    Object.defineProperty(box, 'clientHeight', { value: 600 });
+    fireEvent.click(cell);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    await waitFor(() => expect(cell).toHaveAttribute('data-spot'));
+    return { changed, goTo };
+  };
+
+  it('writes all letters, also those that lead to another page elsewhere', async () => {
+    const elsewhere = jest.fn();
+    const Shortcut = () => {
+      useGlobalHotkeysSequence('g', 'o', elsewhere);
+      return null;
+    };
+    await begin('name', <Shortcut />);
+    await userEvent.keyboard('golf');
+    expect(await screen.findByRole('textbox')).toHaveValue('golf');
+    expect(elsewhere).not.toHaveBeenCalled();
+  });
+
+  it('empties all that shows in the cell with Delete, and takes that back with Ctrl+Z', async () => {
+    const { changed } = await begin('phone');
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(changed()).toEqual([[expect.objectContaining({ set: { phone: null, phones: null } })]]));
+    expect(await screen.findByText('phone tömdes')).toBeVisible();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(await screen.findByText('Ångrat')).toBeVisible();
+  });
+
+  it('keeps a name until another one is written, and what stands there when a space is pressed', async () => {
+    const { changed } = await begin('name');
+    await userEvent.keyboard('{Delete}');
+    expect(await screen.findByRole('textbox')).toHaveValue('');
+    await userEvent.keyboard('{Escape} ');
+    expect(await screen.findByRole('textbox')).toHaveValue('deal 002');
+    expect(changed()).toEqual([]);
+  });
+
+  it('changes nothing that somebody has scrolled away from', async () => {
+    const { changed, goTo } = await begin('stage');
+    await goTo(8);
+    await userEvent.keyboard('{Delete}');
+    expect(changed()).toEqual([]);
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(changed()).toHaveLength(1));
+  });
+
+  it('copies what stands there, and opens with what is pasted', async () => {
+    await begin('stage');
+    const copied = jest.fn(async () => {});
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
+    await userEvent.keyboard('{Control>}c{/Control}');
+    expect(copied).toHaveBeenCalledWith('Vunnen');
+    await userEvent.paste('Vun');
+    expect(await screen.findByRole('searchbox')).toHaveValue('Vun');
+  });
+});
+
+it.each([
+  ['stage', 'owner', ['name', 'owner', 'stage']],
+  ['owner', 'stage', ['name', 'owner', 'stage']],
+])('puts the column %s where it is dropped, on %s, also when that is the last place', async (dragged, on, after) => {
+  serve(names(1));
+  await start(wide);
+  const head = (name: string) => screen.getByTitle(name).parentElement!;
+  const dataTransfer = {};
+  fireEvent.dragStart(head(dragged), { dataTransfer });
+  fireEvent.dragOver(head(on), { dataTransfer });
+  fireEvent.drop(head(on), { dataTransfer });
+  expect(['name', 'owner', 'stage'].toSorted((a, b) => (head(a).compareDocumentPosition(head(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))).toEqual(after);
+});
+
+it('picks all between two that are far apart, and not only those that it still has', async () => {
+  serve(names(5000));
+  const { goTo, picked } = await start();
+  const press = (name: string, shiftKey = false) => fireEvent.click(screen.getByText(name).closest('[data-row]')!.querySelector('[data-check]')!, { shiftKey });
+  act(() => picked.set({ all: false, ids: [], open: true }));
+  press('deal 003');
+  await goTo(4500);
+  await screen.findByText('deal 4505');
+  press('deal 4505', true);
+  await waitFor(() => expect(picked.now().ids).toHaveLength(4503));
+  expect(new Set(picked.now().ids).size).toBe(4503);
 });
 
 describe('what somebody makes of a view that is everybody’s', () => {

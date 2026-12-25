@@ -35,7 +35,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("state", "State", .Choice, choices: "$STATES, never=Never sent", formula: STATE, reads: "stopped_at goes_at figures")
     b.field("gone", "Have gone", .Number, formula: counted("gone", GONE), reads: "figures")
     b.field("delivered", "Arrived", .Number, formula: counted("delivered", reported("delivered")), reads: "figures")
-    b.field("bounced", "Bounced", .Number, formula: counted("bounced", reported("bounced', 'passing', 'unclear")), reads: "figures")
+    b.field("bounced", "Bounced", .Number, formula: counted("bounced", BOUNCED), reads: "figures")
     b.field("complained", "Complained", .Number, formula: counted("complained", reported("complained")), reads: "figures")
     b.field("left", "Said no afterwards", .Number, formula: counted("left", "EXISTS (SELECT FROM consent c WHERE c.address = m.address AND c.about = 'newsletters' AND c.said = 'no' AND c.happened >= l.sent_at)"), reads: "figures")
 
@@ -92,6 +92,11 @@ pub fn locked(draft: str) -> str { "EXISTS (SELECT FROM mailing m WHERE m.draft 
 
 /// How many copies `m` of a mailing `t`, with their letters `l`, a test holds for.
 priv fn counted(name: str, holds: str) -> str { "coalesce((t.figures ->> '$name')::numeric, (SELECT count(*) FROM mailed m JOIN letter l ON l.id = m.letter WHERE m.mailing = t.id AND ($holds)))" }
+
+/// Amazon takes the answer of somebody who is away for a bounce that it cannot make out. When the letter has arrived too, it is none.
+priv const BOUNCED: str = """
+    EXISTS (SELECT FROM report r WHERE r.letter = l.id AND (r.what = 'bounced' OR r.what IN ('passing', 'unclear') AND NOT (coalesce(r.words, '') ~ '^(General|Undetermined)' AND EXISTS (SELECT FROM report d WHERE d.letter = l.id AND d.what = 'delivered'))))
+    """
 
 priv fn reported(what: str) -> str { "EXISTS (SELECT FROM report r WHERE r.letter = l.id AND r.what IN ('$what'))" }
 

@@ -77,7 +77,7 @@ priv fn kleer_differs(want: std.json.Value) -> str needs { Db, Vault } fails { R
 /// All that a night can change, as it is now, but for the nights themselves.
 priv fn kleer_now() -> str needs { Db } fails { Refusal } {
     let all: Vec<str> = []
-    for kind in ["company", "person", "deal", "month", "assignment", "task", "about"] { all.push(Db.ask(sql"SELECT string_agg((to_jsonb(t) - '{made_at,changed_at,changed_by}'::text[])::text, E'\\n' ORDER BY t.id) FROM ${sql.ident(kind)} t WHERE t.trashed_at IS NULL")?) }
+    for kind in ["company", "person", "deal", "month", "assignment", "task", "about"] { all.push(Db.ask(sql"SELECT string_agg((to_jsonb(t) - '{made_at,changed_at,changed_by,changed_via}'::text[])::text, E'\\n' ORDER BY t.id) FROM ${sql.ident(kind)} t WHERE t.trashed_at IS NULL")?) }
     std.text.join(all, "\n")
 }
 

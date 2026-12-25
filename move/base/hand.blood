@@ -70,13 +70,40 @@ priv fn tables_closed(r: Ready, areas: Vec<str>, place: Place) -> Vec<str> {
     tables
 }
 
-/// Hands areas over. The old tables are locked against writing from before the last look at them until the end, so whoever writes there
-/// waits, and then gets a refusal or, when this comes to nothing, goes on as if nothing had been. Values that do not fit, and those that
-/// wait for a piece, stand in the way until somebody says how many there are, and so that they know of them. It says what it found, and
-/// whether the areas have changed hands.
-priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto } fails { Trouble } {
+/// Hands areas over. Everything is compared while people still write there, which takes minutes, and nobody hears of it when something is
+/// in the way. Then nobody can write, and what has changed since on either side is compared. Values that do not fit, and those that wait for a
+/// piece, stand in the way until somebody says how many there are, and so that they know of them. It says what it found, and whether the areas
+/// have changed hands.
+priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto, std.Log } fails { Trouble } {
     whole_kinds(plan, areas)?
+    let live = areas_handed()?
+    for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
+    let (_, c) = looked_over(plan, areas, .First)?
+    if in_the_way(c, aside, waits) is .Some(why) {
+        let said = c.said.clone()
+        said.push(why)
+        return return_from(said, false)
+    }
+    let (done, last) = closed_and_handed(plan, areas, aside, waits)?
+    let said = c.said.clone()
+    said.push(if done { "And of what has changed since then, when nobody could write any more:" } else { "That held, and then nobody could write any more:" })
+    said.append_move(last)
+    (done, said)
+}
+
+/// Why nothing changes hands, if so.
+priv fn in_the_way(c: Compared, aside: u64, waits: u64) -> Option<str> {
+    if c.differs > 0 { return .Some("Nothing has changed hands: ${c.differs} differences.") }
+    if c.waits != waits || c.aside != aside { return .Some("Nothing has changed hands: ${c.aside} values do not fit, and ${c.waits} wait for a piece that does not lay them yet. Say --aside=${c.aside} --waits=${c.waits} when you know of every one and they may stay behind.") }
+    .None
+}
+
+/// The part in which nobody can write. The old tables are locked against that from before the last look at them until the end, so whoever writes
+/// there waits, and then gets a refusal or, when this comes to nothing, goes on as if nothing had been. That look goes through every row and
+/// every line there. Only what it takes to know that both hold the same is not done again where neither has changed since `held` was written.
+priv fn closed_and_handed(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto, std.Log } fails { Trouble } {
     let places = old_places()
+    std.Log.info("shut", [.Str("why", "Nobody can write in what changes hands from here on")])
     for place in places {
         let tables = [table_named(one) for one in tables_closed(plan, areas, place)]
         // The lock comes before the first look, so that nothing written while it waited is missed.
@@ -87,12 +114,11 @@ priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bo
         let r = plan.again()?
         let live = areas_handed()?
         for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
-        let _ = gone_through(r, live, [], EVERYTHING)?
-        New.say("TRUNCATE came")?
-        let c = compared(r, live, areas)?
+        let _ = gone_through(r, live, [], EVERYTHING, true)?
+        let c = compared(r, live, areas, .Last)?
         let said = c.said.clone()
-        if c.differs > 0 || c.waits != waits || c.aside != aside {
-            said.push(if c.differs > 0 { "Nothing has changed hands: ${c.differs} differences." } else { "Nothing has changed hands: ${c.aside} values do not fit, and ${c.waits} wait for a piece that does not lay them yet. Say --aside=${c.aside} --waits=${c.waits} when you know of every one and they may stay behind." })
+        if in_the_way(c, aside, waits) is .Some(why) {
+            said.push(why)
             return_from(said, false)
         } else {
             for place in places { closed_there(r, areas, place)? }

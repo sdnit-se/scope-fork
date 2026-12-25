@@ -19,7 +19,7 @@ export default {
       sees: 'form',
       named: { label: 'Forms', icon: 'IconForms' },
     },
-    { address: AppPath.FormSubmission, page },
+    { address: AppPath.FormSubmission, page, sees: 'form' },
     {
       address: '/forms/of/:id',
       page: lazy(() => import('./FormsOfPerson')),

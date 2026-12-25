@@ -10,7 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { ActivityRichTextEditor } from '@/activities/components/ActivityRichTextEditor';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
-import { type Row } from '@/records/values';
+import { isWrittenApart, type Row } from '@/records/values';
 import { useOpenRichTextInSidePanel } from '@/side-panel/hooks/useOpenRichTextInSidePanel';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
 import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
@@ -73,6 +73,7 @@ const Written = ({ kind, field, row }: ProseInputProps) => {
               kind.name as
                 CoreObjectNameSingular.Note | CoreObjectNameSingular.Task
             }
+            onLeave={() => onEscape?.({ skipPersist: true })}
           />
         </StyledText>
         <IconButton
@@ -120,8 +121,7 @@ const Plain = ({ field, row, typed }: ProseInputProps) => {
 
 /** Edits long text. */
 const ProseInput = (props: ProseInputProps) =>
-  (props.kind.name === 'note' || props.kind.name === 'task') &&
-  props.field.name === 'body' ? (
+  isWrittenApart(props.kind, props.field) ? (
     <Written {...props} />
   ) : (
     <Plain {...props} />

@@ -1,6 +1,7 @@
 import { type Refusal, Refused } from 'scope';
 
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
+import { LEAVING } from '~/areas/signin/leaving';
 import { profileState } from '~/areas/signin/standing';
 import said from '~/areas/signin/sv.json';
 
@@ -47,7 +48,6 @@ export const told = () => {
   };
 };
 
-const LEAVING = 'scope-leaving';
 
 const store = {
   get: () => {

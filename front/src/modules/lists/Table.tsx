@@ -1,9 +1,11 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { type MouseEvent, type UIEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
+import { scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -12,12 +14,16 @@ import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/us
 import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
-import { useSave } from '@/records/useSave';
-import { askedFor, mayEdit, type Row } from '@/records/values';
+import { doneState, useSave, useSorry } from '@/records/useSave';
+import { askedFor, emptied, isEmpty as hasNothing, mayEdit, type Row } from '@/records/values';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
+import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
+import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
+import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useCells } from '@/lists/cells';
@@ -31,9 +37,17 @@ import { Line } from '@/lists/Line';
 import { CHECK, GUTTER, ROW, TRAIL } from '@/lists/styles';
 import { Tip } from '@/lists/Tip';
 import { useTotals } from '@/lists/totals';
+import { useSay } from '@/lists/useSay';
 import { useStill } from '@/lists/useStill';
+import { useTakeBack } from '@/lists/useTakeBack';
+import { useCellText } from '@/lists/useCellText';
 import { useList, usePicks } from '@/lists/useList';
 import { both, columnsOf, type Shown } from '@/lists/view';
+import { word } from '~/areas/word';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
+
+/** So many rows the server gives at once. */
+const MOST = 2000;
 
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
@@ -100,6 +114,11 @@ export const Table = () => {
   const { place, kind, view, where, order, trashed, words, limit = Infinity } = list;
   const picks = usePicks(place);
   const save = useSave();
+  const say = useSay();
+  const takeBack = useTakeBack(kind.name);
+  const textOf = useCellText();
+  const { copyToClipboard } = useCopyToClipboard();
+  const sorryFor = useSorry();
   const { formatNumber } = useNumberFormat();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const openRecord = useOpen();
@@ -168,6 +187,7 @@ export const Table = () => {
     [placed, top],
   );
 
+  const whereIn = useCallback((key: Part['key']) => (groups && by ? both(where, withinGroup(groups, by, key)) : where), [groups, by, where]);
   const wanted = useMemo(() => {
     const all = new Map<string, Wanted>();
     // Whoever has begun to go down finds the next hundred there already.
@@ -176,10 +196,10 @@ export const Table = () => {
       if (it?.is !== 'row') continue;
       const page = Math.floor(it.n / PAGE);
       const { part, key } = it.group;
-      all.set(`${part} ${page}`, { part, page, where: groups && by ? both(where, withinGroup(groups, by, key)) : where });
+      all.set(`${part} ${page}`, { part, page, where: whereIn(key) });
     }
     return [...all.values()];
-  }, [start, end, lines, lineAt, groups, by, where]);
+  }, [start, end, lines, lineAt, whereIn]);
 
   const fields = useMemo(() => {
     // Where somebody looks for words, each row says in which field they were found.
@@ -231,6 +251,8 @@ export const Table = () => {
     asked.current = question;
     if (scroller) scroller.scrollTop = 0;
   }, [question, scroller]);
+  // What was done on another list is not taken back from this one.
+  useEffect(() => store.set(doneState, []), [store, name]);
 
   const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
     left.set(name, currentTarget.scrollTop);
@@ -251,6 +273,7 @@ export const Table = () => {
     return line?.querySelector<HTMLElement>(`[data-cell="${column}"]`) ?? undefined;
   };
 
+  const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
   const go = (line: number, column: string | null) => {
     let to = line;
     const step = spot && line < spot.n ? -1 : 1;
@@ -274,9 +297,20 @@ export const Table = () => {
     const element = cellOf(id, column.field.name);
     const row = seen(store, id);
     if (!element || !row || !mayEdit(kind, column.field, row)) return;
-    if (column.field.type === 'flag') void save(kind.name, id, { [column.field.name]: row[column.field.name] !== true });
-    else setEdited({ row, column, element, typed });
+    if (column.field.type !== 'flag') setEdited({ row, column, element, typed });
+    // It is turned by a press, and no letter says which way.
+    else if (typed === undefined) void save(kind.name, id, { [column.field.name]: row[column.field.name] !== true });
   });
+  const empty = async (id: string, column: Shown) => {
+    const { field } = column;
+    const values = emptied(kind, field);
+    // Without its name nobody knows what the row was, so another one is written there in place of none.
+    if (field.name === kind.label || !values) return open(id, column, '');
+    const fieldLabel = word(field.words);
+    if (hasNothing(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
+    const call = store.get(doneState).at(-1);
+    say(t`${fieldLabel} was emptied`, () => takeBack(call));
+  };
 
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);
@@ -288,32 +322,65 @@ export const Table = () => {
 
   const pick = (id: string, line: number, isRange: boolean) => {
     const from = pickedLast.current;
-    if (!isRange || from === undefined) picks.toggle([id], !picks.has(id));
-    else {
-      const ids: string[] = [];
-      for (let n = Math.min(from, line); n <= Math.max(from, line); n++) {
-        const row = rowAt(n);
-        if (row) ids.push(row.id);
-      }
-      picks.toggle(ids, true);
-    }
     pickedLast.current = line;
+    if (!isRange || from === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+    const ids: string[] = [];
+    // Those that somebody has scrolled past are not all here any more, so the first and the last of them in each group are asked for.
+    const others = new Map<Placed, [number, number]>();
+    for (let n = Math.min(from, line); n <= Math.max(from, line); n++) {
+      const it = lineAt(n);
+      if (it?.is !== 'row') continue;
+      const row = at(it.group.part, it.n);
+      if (row) ids.push(row.id);
+      else others.set(it.group, [others.get(it.group)?.[0] ?? it.n, it.n]);
+    }
+    picks.toggle(ids, true);
+    others.forEach(([first, last], { key }) => void pickBetween(whereIn(key), first, last));
   };
   const pickedLast = useRef<number | undefined>(undefined);
+  const pickBetween = async (where: Where | undefined, first: number, last: number) => {
+    try {
+      for (let skip = first; skip <= last; skip += MOST) {
+        const { answer } = await scope.act('find', { kind: kind.name, fields: [], where, order, trashed, skip, limit: Math.min(MOST, last + 1 - skip) });
+        // Another question is another list, in which nothing is picked yet.
+        if (asked.current !== question) return;
+        picks.toggle((answer.rows as Row[]).map(({ id }) => id), true);
+      }
+    } catch (error) {
+      sorryFor(error, kind.name);
+    }
+  };
 
   const handleKey = (event: KeyboardEvent) => {
     const { key, shiftKey, altKey } = event;
-    const isCommand = event.ctrlKey || event.metaKey;
+    // With AltGr one writes such as @, though Windows calls it Ctrl and Alt.
+    const isCommand = (event.ctrlKey || event.metaKey) && !event.getModifierState('AltGraph');
     const target = event.target as HTMLElement;
     if (edited || target.closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
     if (event.repeat && !key.startsWith('Arrow')) return;
     const done = () => event.preventDefault();
     const here = spot && lineOf(spot.id, spot.n);
     const column = columns.findIndex(({ field }) => field.name === spot?.column);
+    const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
+    // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
+    if (here !== undefined && spot?.column && !isInView(here) && (isWritten || [Key.Enter, Key.Backspace, Key.Delete].includes(key as Key)) && !shiftKey) {
+      done();
+      return go(here, spot.column);
+    }
 
     if (isCommand && key.toLowerCase() === 'a') {
       done();
       picks.set({ all: true, ids: [] });
+    } else if (isCommand && key.toLowerCase() === 'z' && !shiftKey) {
+      done();
+      void takeBack();
+    } else if (isCommand && key.toLowerCase() === 'c') {
+      const field = columns[Math.max(column, 0)]?.field;
+      const row = spot && seen(store, spot.id);
+      // What somebody has marked with the mouse is what they mean.
+      if (!row || !field || window.getSelection()?.toString()) return;
+      done();
+      void copyToClipboard(textOf(field, row));
     } else if (key === Key.Escape) {
       if (spot && spot.column !== null) setSpot({ ...spot, column: null });
       else {
@@ -342,16 +409,48 @@ export const Table = () => {
       if (key.toLowerCase() === 'x' && !isCommand && !altKey) pick(spot.id, here, shiftKey);
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
-      if (!columns[column].field.needed) void save(kind.name, spot.id, { [spot.column]: null });
-    } else if (key.length === 1 && !isCommand && !altKey && columns[column]) {
+      void empty(spot.id, columns[column]);
+    } else if (isWritten && columns[column]) {
       done();
-      open(spot.id, columns[column], key);
+      // A space opens the cell as Enter does, and does not take the place of what stands there.
+      open(spot.id, columns[column], key === ' ' ? undefined : key);
     }
   };
+  const isOnCell = spot !== undefined && spot.column !== null;
+  const page = surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex;
+  const onCell = `${place}-cell`;
+  const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
+  const { removeFocusItemFromFocusStackById } = useRemoveFocusItemFromFocusStackById();
+  // On a cell a letter is a letter, and G and P after each other are no way to another page.
+  useLayoutEffect(() => {
+    if (!isOnCell) return;
+    pushFocusItemToFocusStack({ focusId: onCell, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: onCell }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: false } });
+    return () => removeFocusItemFromFocusStackById({ focusId: onCell });
+  }, [isOnCell, spot?.id, spot?.column, onCell, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+  const hearOutside = useStill((event: globalThis.MouseEvent | ClipboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (!spot || edited || store.get(currentFocusIdSelector.atom) !== (isOnCell ? onCell : page)) return;
+    if (event.type === 'paste') {
+      const text = (event as ClipboardEvent).clipboardData?.getData('text/plain').trim();
+      const column = columns.find(({ field }) => field.name === spot.column);
+      if (!text || !column || target.closest('input, textarea, [contenteditable]')) return;
+      // The box that opens has the keyboard at once, and would be given it a second time.
+      event.preventDefault();
+      open(spot.id, column, text);
+    } else if (!scroller?.contains(target)) setSpot(undefined);
+  });
+  useEffect(() => {
+    document.addEventListener('mousedown', hearOutside);
+    document.addEventListener('paste', hearOutside);
+    return () => {
+      document.removeEventListener('mousedown', hearOutside);
+      document.removeEventListener('paste', hearOutside);
+    };
+  }, [hearOutside]);
   useHotkeysOnFocusedElement({
     keys: ['*'],
     callback: handleKey,
-    focusId: surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex,
+    focusId: isOnCell ? onCell : page,
     dependencies: [handleKey],
     options: { enableOnFormTags: false, enableOnContentEditable: false, preventDefault: false },
   });

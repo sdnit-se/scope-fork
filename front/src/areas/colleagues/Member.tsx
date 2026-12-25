@@ -20,6 +20,7 @@ import { Line, Row, Rows, useDo, useTyped } from '~/areas/rows';
 import { hashOf, newCode } from '~/areas/signin/secret';
 import { word } from '~/areas/word';
 import { profileState } from '~/areas/signin/standing';
+import { NotFound } from '~/pages/not-found/NotFound';
 
 type Person = {
   id: string;
@@ -323,10 +324,11 @@ export const Member = () => {
   const { t } = useLingui();
   const { member = '' } = useParams();
   const me = useAtomStateValue(profileState);
-  const one = useFind('member', {
+  const found = useFind('member', {
     fields: ['name', 'given', 'family', 'email', 'title', 'second', 'left_at'],
     where: { field: 'id', is: member },
-  })?.[0];
+  });
+  const one = found?.[0];
   const roles = useFind('holds', {
     fields: ['role'],
     where: { field: 'member', is: member },
@@ -335,6 +337,8 @@ export const Member = () => {
   const words = (role: string | null) =>
     word(known?.find(({ name }) => name === role)?.words ?? role ?? '');
   const picture = usePicture(member);
+
+  if (found?.length === 0) return <NotFound />;
 
   return (
     <SettingsPageLayout

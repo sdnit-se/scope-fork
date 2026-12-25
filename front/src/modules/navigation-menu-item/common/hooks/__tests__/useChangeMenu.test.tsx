@@ -10,7 +10,8 @@ import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/n
 import { useSaveNavigationMenuItemsDraft } from '@/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft';
 import { useTakeAway } from '@/navigation-menu-item/menu-choice/hooks/useTakeAway';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
-import { type Entry, ENTRY } from '@/start/arrangement';
+import { type Entry } from '@/start/arrangement';
+import { ENTRY } from '@/start/questions';
 import { fill } from '@/start/start';
 import {
   jotaiStore,

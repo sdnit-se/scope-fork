@@ -42,13 +42,13 @@ const said = new Set(
     }),
 );
 
-/** What the server calls its kinds, their fields and what one can choose there. */
+/** What the server calls its kinds, their fields, what one can choose there and what a company fills in. */
 const named = () =>
   globSync('../../server/*/*.blood', { cwd: src })
     .filter((file) => !file.endsWith('_tests.blood'))
     .map(read)
     .flatMap((source) => [
-      ...[...source.matchAll(/\bb\.(?:kind|field)\("\w+", "([^"]+)"/g)].map(
+      ...[...source.matchAll(/\bb\.(?:kind|field|setting)\("[\w.]+", "([^"]+)"/g)].map(
         ([, name]) => name,
       ),
       ...[...source.matchAll(/\bb\.kind\([^\n]*\bsingle: "([^"]+)"/g)].map(

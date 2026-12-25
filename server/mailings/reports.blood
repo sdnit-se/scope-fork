@@ -191,7 +191,7 @@ priv fn heard(one: Came) needs { scope.Records } fails { scope.Refusal } {
         let report = scope.Records.id_for("report:${event.mail.message_id}:$what:${said.feedback_id}:$happened:$address")?
         let before: Option<One> = scope.known_one(sql"SELECT id FROM report WHERE id = $report")?
         if before.is_some() { continue }
-        let more = scope.shortly(std.text.join([one.clone() for one in [said.bounce_sub_type.clone(), said.reason.clone(), said.error_message.clone(), words.clone()] if !one.is_empty()], ": "))
+        let more = scope.shortly(std.text.join([one.clone() for one in [said.bounce_sub_type.clone(), said.reason.clone(), said.error_message.clone(), words.clone()] if !one.is_empty()], ": "), scope.SERVERS_WORDS)
         let _ = scope.Records.put([scope.Change.make("report", report, [scope.to("what", what), scope.to("letter", letter.id), scope.to("address", address), scope.to("happened", happened), scope.to("words", more)])])?
         if what is "bounced" | "complained" { scope.audience.stop(address, what, happened)? }
     }

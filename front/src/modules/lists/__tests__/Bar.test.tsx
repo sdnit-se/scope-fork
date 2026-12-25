@@ -125,6 +125,36 @@ describe('a rule of an advanced filter that is emptied', () => {
     expect(asked.where).toEqual({ any: [won] });
     expect(await screen.findByText('Lägg till regel')).toBeVisible();
   });
+
+  it('closes the menu when no rule is left, and leaves the next filter as it is', async () => {
+    const other = { any: [won, { field: 'name', has: 'net' }] };
+    const asked = start({ all: [{ any: [boats] }, other] });
+    await userEvent.click(screen.getAllByText('Avancerat filter')[0]);
+    await clear();
+    await back();
+    expect(asked.where).toEqual(other);
+    await waitFor(() => expect(screen.queryByText('Lägg till regel')).toBeNull());
+  });
+
+  it('leaves the others alone in a filter that is just being made, of which all have to fit', async () => {
+    const asked = start({});
+    await userEvent.click(screen.getByText('Filtrera'));
+    await userEvent.click(await screen.findByText('Avancerat filter'));
+    const add = async (word: string) => {
+      await userEvent.click(await screen.findByText('Lägg till regel'));
+      await userEvent.click((await screen.findAllByText('name')).at(-1)!);
+      await userEvent.type((await screen.findAllByRole('searchbox')).at(-1)!, word);
+      await back();
+    };
+    await add('boat');
+    await userEvent.click(await screen.findByText('Alla av'));
+    await add('net');
+    expect(asked.where).toEqual({ all: [{ field: 'name', has: 'boat' }, { field: 'name', has: 'net' }] });
+    await clear();
+    await back();
+    expect(await screen.findByText('Lägg till regel')).toBeVisible();
+    expect(asked.where).toEqual({ all: [{ field: 'name', has: 'net' }] });
+  });
 });
 
 it('asks for the one that is looked for, also when Enter comes before the answer', async () => {

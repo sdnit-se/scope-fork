@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useAtomValue } from 'jotai';
-import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import { type Field, type Kind, type Where } from 'scope';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronRight, IconFilter, IconPlus, IconTrash, IconUserCircle } from 'twenty-ui/icon';
@@ -201,12 +201,19 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
   );
 };
 
+type AtEnd = RefObject<(() => void) | undefined>;
+const leave = (atEnd: AtEnd) => {
+  const last = atEnd.current;
+  atEnd.current = undefined;
+  last?.();
+};
+
 /** Sets the tests of a list. While a menu is open it goes on setting the same one, and does not add another with each letter. */
 export const useTests = ({ view, tryOut }: Pick<List, 'view' | 'tryOut'>) => {
   const [begun, setBegun] = useState<Where[]>();
   const tests = begun ?? testsIn(view.ask.where);
   /** Takes away the one whose value is gone. It stays until somebody leaves it, since they may write another in it, and the menu may hang on it. */
-  const atEnd = useRef<() => void>(undefined);
+  const atEnd: AtEnd = useRef(undefined);
   return {
     tests,
     atEnd,
@@ -215,8 +222,7 @@ export const useTests = ({ view, tryOut }: Pick<List, 'view' | 'tryOut'>) => {
       tryOut({ where: both(...(next ? (n < tests.length ? tests.with(n, next) : [...tests, next]) : tests.toSpliced(n, 1))) ?? null });
     },
     end: () => {
-      atEnd.current?.();
-      atEnd.current = undefined;
+      leave(atEnd);
       setBegun(undefined);
     },
   };
@@ -349,7 +355,7 @@ const TestLine = ({ kind, where, onOpen, onRemove }: { kind: Kind; where: Where;
   );
 };
 
-type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | undefined) => void; onBack?: () => void; atEnd: ReturnType<typeof useTests>['atEnd'] };
+type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | undefined) => void; onBack?: () => void; atEnd: AtEnd };
 
 /** Sets several tests that belong together, of which all, any or none have to fit. One of them may be such a group itself. */
 export const GroupMenu = ({ kind, where, onChange, onBack, atEnd }: GroupMenuProps) => {
@@ -359,8 +365,7 @@ export const GroupMenu = ({ kind, where, onChange, onBack, atEnd }: GroupMenuPro
   const put = (all: Where[], as: 'all' | 'any' | 'none' = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
   const inside = open === undefined ? undefined : tests[open];
   const back = () => {
-    atEnd.current?.();
-    atEnd.current = undefined;
+    leave(atEnd);
     setOpen(undefined);
   };
   const change = (n: number) => (next: Where | undefined) => {

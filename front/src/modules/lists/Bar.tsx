@@ -13,6 +13,7 @@ import { useDebouncedCallback } from 'use-debounce';
 import { fieldOf } from '@/records/kinds';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
@@ -124,10 +125,12 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
   const said = useSaid(at?.field, test);
   const iconOf = useFieldIcon();
   const change = (next: Where | undefined) => tests.change(n, next);
+  const id = `${place}-test-${n}`;
+  const { closeDropdown } = useCloseDropdown();
   const inside = testsIn(where.any ? { all: where.any } : where.none ? { all: where.none } : where).length;
 
   return (
-    <DropdownRoot dropdownId={`${place}-test-${n}`} type="picker" onOpenChange={tests.end}>
+    <DropdownRoot dropdownId={id} type="picker" onOpenChange={tests.end}>
       <Dropdown.Trigger
         nativeButton={false}
         render={
@@ -140,7 +143,20 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
         }
       />
       <DropdownContent align="start" sideOffset={8} width={GenericDropdownContentWidth.ExtraLarge}>
-        {at ? <TestMenu kind={kind} where={where} onChange={(next) => { tests.atEnd.current = next ? undefined : () => change(undefined); if (next) change(next); }} /> : <GroupMenu kind={kind} where={where} onChange={change} atEnd={tests.atEnd} />}
+        {at ? (
+          <TestMenu kind={kind} where={where} onChange={(next) => { tests.atEnd.current = next ? undefined : () => change(undefined); if (next) change(next); }} />
+        ) : (
+          <GroupMenu
+            kind={kind}
+            where={where}
+            onChange={(next) => {
+              change(next);
+              // Without a rule there is no such filter, and the menu would go on with the next one that takes its place.
+              if (!next) closeDropdown(id);
+            }}
+            atEnd={tests.atEnd}
+          />
+        )}
       </DropdownContent>
     </DropdownRoot>
   );
@@ -149,17 +165,18 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
 const FilterButton = ({ list }: { list: List }) => {
   const { place, kind, view } = list;
   const { tests, change: set, end, atEnd } = useTests(list);
-  const [isGroup, setIsGroup] = useState(false);
+  /** The group that is being made. In the list it can stand as rules of their own. */
+  const [group, setGroup] = useState<Where>();
   const change = (next: Where | undefined) => set(tests.length, next);
   return (
-    <DropdownRoot dropdownId={`${place}-filter`} type="picker" onOpenChange={() => { end(); setIsGroup(false); }}>
+    <DropdownRoot dropdownId={`${place}-filter`} type="picker" onOpenChange={() => { end(); setGroup(undefined); }}>
       <Dropdown.Trigger render={<LightButton>{t`Filter`}</LightButton>} />
       <DropdownContent align="end" sideOffset={8} width={GenericDropdownContentWidth.ExtraLarge}>
-        {isGroup ? (
-          <GroupMenu kind={kind} where={testsIn(view.ask.where)[tests.length] ?? { any: [] }} onChange={change} atEnd={atEnd} />
+        {group ? (
+          <GroupMenu kind={kind} where={group} onChange={(next) => { setGroup(next ?? { any: [] }); change(next); }} atEnd={atEnd} />
         ) : (
           <TestMenu kind={kind} first={view.columns.map(({ field }) => field)} onChange={change}>
-            <Dropdown.ActionItem closeOnClick={false} startIcon={<IconFilter />} onClick={() => setIsGroup(true)}>{t`Advanced filter`}</Dropdown.ActionItem>
+            <Dropdown.ActionItem closeOnClick={false} startIcon={<IconFilter />} onClick={() => setGroup({ any: [] })}>{t`Advanced filter`}</Dropdown.ActionItem>
             <Dropdown.Separator />
           </TestMenu>
         )}

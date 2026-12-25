@@ -1,0 +1,141 @@
+/// What does not go back, told to whoever has to decide: how many of what, in plain words, and what that means for those who go on in the old
+/// program. The words stand in the plan with the area that knows them. Which records they are comes after that, by their ids.
+namespace moving
+
+/// What became of something that did not go back, or not whole.
+@derive(Copy, Eq)
+pub enum Why {
+    /// Erased here, and there is still something of it.
+    Remains,
+    /// The old database did not take it.
+    Refused,
+    /// It is there, and the field named is not.
+    Partly,
+    /// It is a copy again, and since there is nothing there it is in the trash here.
+    Trashed,
+    /// It goes on here.
+    Here,
+    /// Nobody can tell whether it went or was erased since.
+    Unsure,
+    /// Something to be counted that is no single record.
+    Counted,
+}
+
+/// One thing that did not go back. `field` is a field, or what a count is called in the plan, and `more` is what the old database said.
+@derive(Eq)
+pub struct Stay { kind: str, id: str, why: Why, field: str = "", more: str = "", many: u64 = 1 }
+
+/// What the way back came to.
+pub struct Back { count: u64, already: bool, stays: Vec<Stay> }
+
+/// Which one it is.
+pub fn Stay.line(one: Stay) -> str {
+    match one.why {
+        .Remains => "${one.kind} ${one.id} was erased here and is still there: ${one.more}",
+        .Refused => "${one.kind} ${one.id} did not go back: ${one.more}",
+        .Partly => "${one.kind} ${one.id} did not go back whole: ${one.field}",
+        .Trashed => "${one.kind} ${one.id} has no place there, and is in the trash here.",
+        .Here => "${one.kind} ${one.id} has no place there. It goes on here.",
+        .Unsure => "${one.kind} ${one.id} is not there. It did not go back, or somebody has erased it there since.",
+        .Counted => "${one.many} of the kind ${one.kind}${if one.field.is_empty() { "" } else { ".${one.field}" }} stay here.",
+    }
+}
+
+/// All of it, one by one.
+pub fn Back.lines(b: Back) -> Vec<str> {
+    let said: Vec<str> = [if b.already { "What was written here had gone back already." } else { "${b.count} rows were written in the old Scope." }]
+    for one in b.stays { said.push(one.line()) }
+    said
+}
+
+/// What an area says of it, or nothing when no area does. The words for a field come before those for the whole kind.
+priv fn worded_loss(r: Ready, one: Stay) -> Option<str> {
+    let kind = kind_of(one.kind)
+    let named = if one.why is .Partly | .Counted { one.field.clone() } else { "" }
+    if r.plan.losses.find_index({ loss => loss.kind == kind && loss.field == named }) is .Some(at) { return .Some(r.plan.losses[at].words.clone()) }
+    .None
+}
+
+/// Whether anybody has to know of it. What means nothing to those who go on there an area says with empty words.
+pub fn Stay.matters(one: Stay, r: Ready) -> bool { one.why is .Remains || worded_loss(r, one) != .Some("") }
+
+/// How many of what, the worst first.
+priv fn in_short(r: Ready, b: Back) -> Vec<str> needs { New } fails { Trouble } {
+    let (names, counts): (Vec<str>, Vec<u64>) = ([], [])
+    for worst in [true, false] { for one in b.stays {
+        if (one.why is .Remains) != worst || !one.matters(r) { continue }
+        let words = if one.why is .Remains { "of the kind ${plainly(one.kind)?} were ERASED here and something of them is still there. Erase them there too" } else {
+            worded_loss(r, one) ?? if one.why is .Partly | .Counted { if one.field == "own" { "of the kind ${plainly(one.kind)?} have something in a field that was added here, and it can be read only here" } else { "of the kind ${plainly(one.kind)?} are there without this, or it says something else there: ${field_plainly(one.kind, one.field)?}" } } else { "of the kind ${plainly(one.kind)?} are not there" }
+        }
+        if names.find_index({ name => name == words }) is .Some(at) { counts[at] += one.many } else { names.push(words); counts.push(one.many) }
+    } }
+    ["${right(counts[i])}  ${names[i]}" for i in 0..names.len()]
+}
+
+priv fn right(many: u64) -> str { let text = "$many"; "${" ".repeat(7u64.saturating_sub(text.len()))}$text" }
+
+/// A source is called `about from taskTarget` when it is not the only one of its kind.
+priv fn kind_of(name: str) -> str { name.split(" from ")[0].clone() }
+
+/// What a kind is called on the screens.
+priv fn plainly(name: str) -> str needs { New } fails { Trouble } {
+    let kind = kind_of(name)
+    New.ask("SELECT coalesce((SELECT words FROM kind WHERE name = $1), $1)", [kind])?
+}
+
+priv fn field_plainly(name: str, field: str) -> str needs { New } fails { Trouble } {
+    let kind = kind_of(name)
+    New.ask("SELECT coalesce((SELECT words FROM field WHERE kind = $1 AND name = $2), $2)", [kind, field.clone()])?
+}
+
+/// Fields that hold something here which was written since a line of history, and that the old program knows nothing of: those that somebody has
+/// added, and those that came with a release. `touched` says which kinds go back.
+priv fn unknown_there(r: Ready, line: u64, kinds: Vec<str>) -> Vec<Stay> needs { New } fails { Trouble } {
+    let known: Vec<str> = []
+    for s in r.plan.sources { for one in s.lines { known.push("${s.kind}.${one.field}") } }
+    let found: Vec<Unknown> = read(New.ask("""
+        SELECT coalesce(json_agg(x ORDER BY x.kind, x.field), '[]') FROM (SELECT kind, key AS field, count(*) AS many FROM (
+            SELECT DISTINCT ON (c.record, e.key) c.kind, e.key, e.value FROM change c JOIN record o ON o.id = c.record CROSS JOIN LATERAL jsonb_each(c.now) e WHERE c.n > $line AND c.kind = ANY (${listed(kinds)}) ORDER BY c.record, e.key, c.n DESC) y
+          WHERE value NOT IN ('null', 'false') AND kind || '.' || key <> ALL (${listed(known)}) AND EXISTS (SELECT FROM field f WHERE f.kind = y.kind AND f.name = y.key AND f.formula IS NULL) GROUP BY kind, key) x
+        """, [])?)?
+    [Stay { kind: one.kind.clone(), id: "", why: .Counted, field: if one.field.starts_with("c_") { "own" } else { one.field.clone() }, many: one.many } for one in found]
+}
+
+@derive(std.Json)
+priv struct Unknown { kind: str, field: str, many: u64 }
+
+/// What waits to leave the new Scope, by what does it. It leaves from neither when it goes back: the old program knows nothing of it, and here it
+/// would go after all when everything goes over once more, maybe long after somebody has sent it there. A mailing that waits is stopped.
+priv const WAITS: str = "SELECT id, does FROM job WHERE state = 'waiting' AND timer IS NULL"
+priv const UNSENT: str = "figures IS NULL AND stopped_at IS NULL AND (goes_at > now() OR EXISTS (SELECT FROM mailed c JOIN letter l ON l.id = c.letter WHERE c.mailing = m.id AND l.sent_at IS NULL AND l.handed_at IS NULL AND l.held IS NULL))"
+
+@derive(std.Json)
+priv struct Waiting { does: str, many: u64 }
+
+priv fn waits_to_leave() -> Vec<Stay> needs { New } fails { Trouble } {
+    let found: Vec<Waiting> = read(New.ask("SELECT coalesce(json_agg(x ORDER BY does), '[]') FROM (SELECT CASE WHEN does LIKE 'mailing.%' THEN 'mailing' ELSE does END AS does, count(*) AS many FROM ($WAITS) w WHERE does NOT LIKE 'mailing.%' GROUP BY 1 UNION ALL SELECT 'mailing', count(*) FROM mailing m WHERE $UNSENT HAVING count(*) > 0) x", [])?)?
+    [Stay { kind: "job", id: "", why: .Counted, field: one.does.clone(), many: one.many } for one in found]
+}
+
+/// What was to be done by now is done first, such as mail that has come and is fetched. Then nothing new leaves, and what is on its way comes to its
+/// end. Each has half a minute, in which everybody can still write.
+priv fn nothing_leaves(areas: Vec<str>) needs { New } fails { Trouble } {
+    ended("state = 'under way' OR state = 'waiting' AND timer IS NULL AND due <= now()")?
+    New.say("INSERT INTO resting SELECT a, now() FROM unnest(${listed(areas)}) a ON CONFLICT (area) DO NOTHING; SELECT pg_notify('scope', '')")?
+    ended("state = 'under way'")?
+}
+
+priv fn ended(which: str) needs { New } fails { Trouble } {
+    for _ in 0..100 {
+        if New.ask("SELECT count(*) FROM job WHERE $which", [])? == "0" { return }
+        let _ = New.ask("SELECT pg_sleep(0.3)", [])?
+    }
+}
+
+/// In the same moment in which nobody can write here any more.
+priv fn waits_no_more() needs { New } fails { Trouble } {
+    New.say("""
+        SELECT set_config('scope.who', '{"via":"the old Scope","rule":"move","acted":true}', true); UPDATE mailing m SET stopped_at = now() WHERE $UNSENT;
+        UPDATE call SET due = NULL, answer = '{}', trouble = 'Everything went back to the old Scope before this was done.' WHERE id IN (SELECT id FROM ($WAITS) w)
+        """)?
+}

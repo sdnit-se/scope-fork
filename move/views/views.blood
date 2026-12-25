@@ -27,6 +27,7 @@ pub fn area(mut p: moving.Plan) {
     p.odd("EXISTS (SELECT FROM core.\"viewField\" x WHERE x.\"viewId\" = t.id AND x.\"deletedAt\" IS NULL AND ${moving.as_changed("x", "isVisible")} = 'true' AND ${field_of("x")} IS NULL)", "It shows a column that Scope does not have")
     p.stays("core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "They are parts of the views")
     p.stays("crm.list_choices", "What two people last chose above lists that have been gone since November", .Pages)
+    p.loses("view", "", "lists and boards that were added or arranged here")
 }
 
 // `OFFSET 0` has PostgreSQL work a thing out once. Without it the planner writes it out again wherever it is used, and one use in another

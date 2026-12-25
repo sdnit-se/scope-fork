@@ -10,7 +10,7 @@ pub fn area(mut p: moving.Plan) {
     p.opens("cards", "SELECT coalesce(json_object_agg(id, name), '{}') FROM \"messageCampaign\"", .Open)
     p.opens("sent_cards", "SELECT coalesce(json_object_agg(t.campaign_id, true), '{}') FROM marketing_delivery.campaign_run t WHERE $TAKES_CARD", .Open, place: .Marketing)
 
-    p.lays("mailing", "marketing_delivery.campaign_run", place: .Marketing, always: true, id: ID.replace("run.", "t."), locked: "protect_campaign_run", back: SENT_HERE)
+    p.lays("mailing", "marketing_delivery.campaign_run", place: .Marketing, always: true, id: ID.replace("run.", "t."), back: SENT_HERE)
     p.made("name", "payload campaign_id", "coalesce(nullif(t.payload #>> '{email,name}', ''), nullif({cards}::jsonb ->> t.campaign_id::text, ''), t.payload #>> '{preview,subject}', 'Mailing')", [("campaign_id", "coalesce(n.draft, n.id)"), ("payload", RUN)])
     p.made("draft", "payload", "CASE WHEN $DESIGNED THEN (t.payload #>> '{email,id}')::uuid END")
     p.made("subject", "payload", "coalesce(t.payload #>> '{preview,subject}', (SELECT coalesce(i.payload #>> '{scope,subject}', i.payload ->> 'subject') $FIRST))")
@@ -75,7 +75,7 @@ pub fn area(mut p: moving.Plan) {
     p.leaves("clickRate openRate", "Worked out from how many they were")
 
     // Letters that were on their way when everything went over have an end there, and none here: nothing goes twice.
-    p.lays("letter", "marketing_delivery.intent", place: .Marketing, only: OF_MANY, always: true, personal: true, locked: "protect_intent", back: "n.mailing IS NOT NULL")
+    p.lays("letter", "marketing_delivery.intent", place: .Marketing, only: OF_MANY, always: true, personal: true, back: "n.mailing IS NOT NULL", lives: true)
     p.passes("NOT ($OF_MANY)", "It is a reply from the shared inbox, which `mailbox` lays")
     p.made("subject", "payload queue_name", "coalesce(t.payload #>> '{scope,subject}', t.payload ->> 'subject', $CONTENT ->> 'subject', $CONTENT #>> '{snapshot,subject}', '-')", [("queue_name", "'campaign-' || n.mailing"), ("payload", COPY)])
     p.made("recipient", "payload contact_id", "lower(btrim(t.payload ->> 'recipient'))", [("contact_id", "n.of_address::uuid")])
@@ -99,6 +99,20 @@ pub fn area(mut p: moving.Plan) {
     p.knows("of_draft", "(SELECT m.draft FROM mailed c JOIN mailing m ON m.id = c.mailing WHERE c.letter = t.id)")
     p.knows("of_address", "(SELECT c.address FROM mailed c WHERE c.letter = t.id)")
     p.knows("of_person", "(SELECT c.person FROM mailed c WHERE c.letter = t.id)")
+    p.knows("of_mailed", "(SELECT c.id FROM mailed c WHERE c.letter = t.id)")
+    p.loses("letter", "", "letters that Scope has sent by itself, such as answers, notices and invitations. The old Scope does not know of them")
+    p.loses("letter", "handed_at held hidden_copy", "")
+    p.loses("mailed", "values", "")
+    p.loses("mailed", "", "people on the list of a mailing who were not to get it, and why. It can be read only here")
+    p.loses("report", "body", "")
+    p.loses("mailing", "content", "mailings whose text can be read only here")
+    p.loses("mailing", "links", "")
+    p.loses("job", "mailing", "mailings that were to go later, or that had not gone to everybody yet. They are stopped here and there, so plan them once more there")
+    p.loses("job", "letter.send", "letters that had not left yet. They leave from neither, so whoever wrote them does so once more there")
+    p.loses("job", "reply.send", "answers in the shared inbox that had not left yet. They leave from neither, so answer once more there")
+    p.loses("job", "mail.send", "mails from a colleague's own address that had not left yet. They leave from neither, so write them once more there")
+    p.loses("job", "mail.fetch", "mails that have come to the shared inbox and could not be fetched yet. Look for them at Resend")
+    p.loses("job", "logos.fetch", "")
 
     // How Amazon knows a letter stands in a table of its own there, and what it reports of the letter leads to that.
     p.lays("letter", "marketing_delivery.ses_message", place: .Marketing, only: "false", id: "t.intent_id", back: "n.mailing IS NOT NULL AND n.sent_at IS NOT NULL AND n.known_as IS NOT NULL")
@@ -107,7 +121,7 @@ pub fn area(mut p: moving.Plan) {
     p.knows("mailing", "(SELECT c.mailing FROM mailed c WHERE c.letter = t.id)")
 
     // The copy of a mailing that somebody got. There it is one with the letter.
-    p.lays("mailed", "marketing_delivery.intent", place: .Marketing, only: "t.payload ? 'runId'", id: "md5('mailed ' || t.id)::uuid", always: true, personal: true, into: "letter", back: "n.letter IS NOT NULL")
+    p.lays("mailed", "marketing_delivery.intent", place: .Marketing, only: "t.payload ? 'runId'", id: COPY_ID, always: true, personal: true, into: "letter", back: "n.letter IS NOT NULL")
     p.passes("NOT t.payload ? 'runId'", "It went to one person, and no mailing goes with it")
     p.made("mailing", "payload", "(SELECT ${ID} FROM marketing_delivery.campaign_run run WHERE run.id = (t.payload ->> 'runId')::uuid)")
     // Whoever has been erased since is on no list here, and the letter still says where it went.
@@ -118,7 +132,8 @@ pub fn area(mut p: moving.Plan) {
     p.made("held", "state reason", HELD, [("reason", "n.held")])
     p.made("made_at", "created_at", "t.created_at")
 
-    p.lays("report", "marketing_delivery.ses_feedback", place: .Marketing, adds: true, open: true, id: "left(t.event_key, 32)::uuid", locked: "protect_ses_feedback", back: "n.what IN ('delivered', 'bounced', 'passing', 'unclear', 'complained', 'sent', 'rejected', 'unrendered', 'delayed') AND n.known_as IS NOT NULL")
+    p.lays("report", "marketing_delivery.ses_feedback", place: .Marketing, adds: true, open: true, id: "left(t.event_key, 32)::uuid", back: "n.what IN ('delivered', 'bounced', 'passing', 'unclear', 'complained', 'sent', 'rejected', 'unrendered', 'delayed') AND n.known_as IS NOT NULL", lives: true)
+    p.loses("report", "", "reports from Amazon about such letters. An address that they stopped is stopped there too")
     p.made("what", "kind", "CASE t.kind WHEN 'delivery' THEN 'delivered' WHEN 'permanent_bounce' THEN 'bounced' WHEN 'transient_bounce' THEN 'passing' WHEN 'undetermined_bounce' THEN 'unclear' WHEN 'complaint' THEN 'complained' WHEN 'send' THEN 'sent' WHEN 'reject' THEN 'rejected' WHEN 'rendering_failure' THEN 'unrendered' ELSE 'delayed' END",
         [("kind", "CASE n.what WHEN 'delivered' THEN 'delivery' WHEN 'bounced' THEN 'permanent_bounce' WHEN 'passing' THEN 'transient_bounce' WHEN 'unclear' THEN 'undetermined_bounce' WHEN 'complained' THEN 'complaint' WHEN 'sent' THEN 'send' WHEN 'rejected' THEN 'reject' WHEN 'unrendered' THEN 'rendering_failure' ELSE 'delivery_delay' END"), ("event_key", "replace(n.id::text, '-', '') || repeat('0', 32)")])
     p.made("letter", "provider_message_id", "(SELECT i.id FROM marketing_delivery.ses_message m JOIN marketing_delivery.intent i ON i.id = m.intent_id AND i.queue_name <> 'conversation-reply' WHERE m.provider_message_id = t.provider_message_id)", [("provider_message_id", "n.known_as")])
@@ -126,9 +141,9 @@ pub fn area(mut p: moving.Plan) {
     p.same("happened", "occurred_at")
     p.made("made_at", "recorded_at", "t.recorded_at", [("recorded_at", "n.made_at")])
     p.leaves("feedback_id event_key", "How the old program knew one that came again")
-    p.knows("known_as", "(SELECT l.known_as FROM letter l WHERE l.id = t.letter)")
+    p.knows("known_as", "(SELECT l.known_as FROM letter l WHERE l.id = t.letter AND EXISTS (SELECT FROM mailed c WHERE c.letter = l.id))")
 
-    p.lays("report", "marketing_delivery.imported_delivery_warning", place: .Marketing, adds: true, open: true, locked: "protect_imported_delivery_warning", back: "n.what = 'warning'")
+    p.lays("report", "marketing_delivery.imported_delivery_warning", place: .Marketing, adds: true, open: true, back: "n.what = 'warning'")
     p.made("what", "id", "'warning'::text")
     p.made("address", "contact_id email", "t.contact_id", [("contact_id", "n.address"), ("email", "(SELECT c.email FROM marketing_delivery.contact c WHERE c.id = n.address)")])
     p.same("words", "detail")
@@ -166,6 +181,8 @@ priv const HTML: str = """
     coalesce(nullif({sends}::jsonb #>> ARRAY[t.id::text, 'html'], ''), (SELECT replace(i.payload #>> '{scope,html}', i.payload ->> 'unsubscribeUrl', '#') $FIRST), (WITH RECURSIVE c AS (SELECT payload FROM marketing_delivery.campaign_content WHERE run_id = t.id),
       drawn AS (SELECT payload ->> 'html' AS html, 0 AS n FROM c UNION ALL SELECT replace(d.html, 'cid:' || (a ->> 'cid'), concat('data:', coalesce(a ->> 'contentType', 'image/png'), ';base64,', a ->> 'content')), d.n + 1 FROM drawn d, c, LATERAL (SELECT c.payload -> 'attachments' -> d.n AS a) x WHERE a IS NOT NULL) SELECT html FROM drawn ORDER BY n DESC LIMIT 1))
     """
+/// The id of the copy that went with a letter `t`. One that was sent here has its own along with it.
+pub const COPY_ID: str = "coalesce((t.payload ->> 'mailed')::uuid, md5('mailed ' || t.id)::uuid)"
 priv const OF_MANY: str = "t.queue_name <> 'conversation-reply'"
 priv const CONTENT: str = "(SELECT c.payload FROM marketing_delivery.campaign_content c WHERE c.run_id = t.content_run_id)"
 /// Why a letter did not go, in the words that the new Scope has for it.
@@ -179,9 +196,9 @@ priv const SENT_HERE: str = "n.figures IS NULL"
 /// What the old program needs to know a mailing and a copy again: that the mail has gone, and to whom.
 priv const RUN: str = """
     jsonb_build_object('source', 'scope', 'digest', '', 'basis', coalesce(n.ground, 'newsletter'), 'queued', coalesce(n.people, 0)::int, 'test', n.ours, 'queue', 'campaign-' || n.id, 'email', jsonb_build_object('id', coalesce(n.draft, n.id), 'revision', 0, 'name', n.name),
-      'sender', 'scope', 'approvedBy', jsonb_build_object('memberId', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'email', coalesce(n.signed, n.sender)), 'excluded', '[]'::jsonb)
+      'sender', 'scope', 'approvedBy', jsonb_build_object('memberId', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'email', coalesce(n.signed, n.sender)), 'excluded', '[]'::jsonb, 'preview', jsonb_strip_nulls(jsonb_build_object('subject', n.subject, 'sender', n.sender, 'senderName', n.sender_name)))
     """
 priv const COPY: str = """
     jsonb_build_object('id', n.id, 'contactId', n.of_address, 'campaignId', coalesce(n.of_draft, n.mailing), 'contentVersion', 0, 'queue', 'campaign-' || n.mailing, 'purpose', 'marketing', 'recipient', n.recipient, 'subject', n.subject, 'text', n.content::jsonb ->> 'text', 'html', n.content::jsonb ->> 'html', 'scheduledFor', NULL,
-      'runId', n.mailing, 'personId', n.of_person, 'sender', n.sender, 'requestedBy', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'attachments', '[]'::jsonb, 'unsubscribeUrl', nullif(n.content::jsonb ->> 'way_out', '')) || jsonb_strip_nulls(jsonb_build_object('senderName', n.sender_name, 'replyTo', n.reply_to))
+      'runId', n.mailing, 'personId', n.of_person, 'sender', n.sender, 'requestedBy', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'attachments', '[]'::jsonb, 'unsubscribeUrl', nullif(n.content::jsonb ->> 'way_out', '')) || jsonb_strip_nulls(jsonb_build_object('senderName', n.sender_name, 'replyTo', n.reply_to, 'copyTo', n.copies[1], 'mailed', n.of_mailed))
     """

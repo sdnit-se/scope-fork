@@ -1,0 +1,62 @@
+namespace moving
+
+test "whoever has to decide hears how many of what would not go back, and then nothing has changed on either side" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(111), 'P', 'P@x.example'), (n(112), 'Q', 'q@x.example')")?
+            there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'p@X.example')")?
+            let r = whole_plan()?
+            assert handing(r.plan.areas)? == "done"
+            done_here("""
+                INSERT INTO phrase (id, name) VALUES (n(701), 'Thanks'), (n(702), 'Hello'); INSERT INTO view (id, name, looks, ask) VALUES (n(703), 'New', 'table', '{"kind":"company"}'); UPDATE company SET city = 'Lund', logo_of = 'a.example';
+                INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter')
+                """)?
+            done_here("DELETE FROM record WHERE id = n(111)")?
+            let looked = "SELECT (SELECT count(*) FROM record) AS a, (SELECT count(*) FROM change) AS b, (SELECT string_agg(l::text, ' ' ORDER BY source, id) FROM move.laid l) AS c, (SELECT count(*) FROM move.handed WHERE NOT back) AS d, (SELECT count(*) FROM pg_trigger WHERE tgname = 'copied' AND tgenabled = 'D') AS e, (SELECT count(*) FROM resting) AS f"
+            let (before, there_before) = (here(looked)?, asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")?)
+            let back = given_back(r, r.plan.areas, true)?
+            let short = std.text.join(in_short(r, back)?, "\n")
+            for said in ["      2  texts that somebody keeps for their mail", "      1  lists and boards that were added or arranged here", "      1  roles that somebody had here and cannot have there", "      1  people who were erased here and whose address the old Scope keeps"] { std.test.assert_msg(short.contains(said), short) }
+            assert !short.contains("logo") && back.lines().contains("1 of the kind company.logo_of stay here.")
+            assert here(looked)? == before && asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")? == there_before
+            assert refused_here("UPDATE company SET city = 'Umeå'") == "done"
+            // The way back itself says the same, and does it.
+            assert std.text.join(in_short(r, given_back(r, r.plan.areas)?)?, "\n") == short && asked_there("SELECT \"addressAddressCity\" FROM company")? == "Umeå" && asked_there("SELECT count(*) AS n FROM person")? == "1"
+        }
+    }
+}
+
+test "what waits to leave leaves from neither side, and is named" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            let r = whole_plan()?
+            assert handing(r.plan.areas)? == "done"
+            done_here("""
+                INSERT INTO mailing (id, name, subject, ground, test, ours, sender, people, goes_at) VALUES (n(741), 'Spring', 'Hi', 'newsletter', false, false, 'hello@example.test', 1, now() + interval '9 days'), (n(742), 'Gone', 'Hi', 'newsletter', false, false, 'hello@example.test', 1, now() - interval '9 days');
+                INSERT INTO call (id, via, steps, due) VALUES (n(801), 'later', '[{"do":"letter.send","with":{}}]', now() + interval '1 day'), (n(802), 'later', '[{"do":"mailing.begin","with":{}}]', now() + interval '9 days'); INSERT INTO call (id, via, timer, steps, due) VALUES (n(803), 'Scope', 'calls.tidy', '[{"do":"calls.tidy","with":{}}]', now() + interval '1 day')
+                """)?
+            let short = std.text.join(in_short(r, given_back(r, r.plan.areas, true)?)?, "\n")
+            assert here("SELECT count(*) AS n FROM job WHERE state = 'waiting' AND timer IS NULL")? == "2" && here("SELECT count(*) AS n FROM mailing WHERE stopped_at IS NULL")? == "2"
+            let back = given_back(r, r.plan.areas)?
+            std.test.assert_msg(short.contains("      1  letters that had not left yet.") && short.contains("      1  mailings that were to go later") && std.text.join(in_short(r, back)?, "\n") == short, short)
+            assert here("SELECT right(id::text, 1) AS nr FROM job WHERE id IN (n(801), n(802), n(803))")? == "3" && here("SELECT name FROM mailing WHERE stopped_at IS NOT NULL")? == "Spring"
+            assert Old.ask(.Marketing, seen("SELECT payload #>> '{email,name}' AS name, state FROM marketing_delivery.campaign_run ORDER BY 1"), [])? == "Gone|released\nSpring|cancelled"
+        }
+    }
+}
+
+test "the old bookkeeping does not ask once more about a customer that it was asked about here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let r = whole_plan()?
+            assert handing(["shape", "customers", "kleer", "recruitment", "activity", "mail"])? == "done"
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"Scope\",\"rule\":\"kleer\",\"acted\":true}', true); INSERT INTO task (id, title, body) VALUES ('${id_here("kleer:new-customer:4711", r.words)}', 'New customer in Kleer', 'Write 4711 on it, before 2027'), ('${id_here("kleer:new-customer:12", r.words)}', 'New customer in Kleer', 'It says no number'); COMMIT")?
+            let said = giving(["shape", "customers", "kleer", "recruitment", "activity", "mail"])?
+            assert said.contains("1 of the kind task.asked stay here.")
+            assert asked_there("SELECT title, \"deletedAt\" IS NOT NULL AS hidden FROM task WHERE id = public.uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'new-customer 4711')")? == "Kleer 4711|true"
+        }
+    }
+}

@@ -63,6 +63,8 @@ pub fn area(mut p: moving.Plan) {
     p.made("state", "pending_since undone", "CASE WHEN t.pending_since IS NOT NULL THEN 'unsure' WHEN t.undone THEN 'undone' ELSE 'kept' END")
     p.passes("($MEMBER) IS NULL", "Its owner is no colleague any more")
     p.passes("NOT $OVER", "It is laid with what can be undone")
+    p.loses("label", "", "labels that mail is sorted by and that were changed here")
+    p.loses("sorted", "", "mails that were sorted here. They lie sorted in Gmail, and only the new Scope can put them back")
 }
 
 /// What is known of a mail that was sorted, from the line about it.

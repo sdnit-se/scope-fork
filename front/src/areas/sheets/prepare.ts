@@ -67,9 +67,12 @@ export const readRows = (
     for (const [column, all] of named) {
       const { field } = places[column] as Place;
       const at = `${field.name}.currency`;
-      const currency = String(says.get(at) ?? usualIn(field));
-      if (all.every((one) => isCalled(one, currency))) says.set(at, currency);
-      else wrong.add(column);
+      const own = says.get(at);
+      const currency = String(own ?? usualIn(field));
+      if (!all.every((one) => isCalled(one, currency))) wrong.add(column);
+      // Kronor may be Norwegian where the record is, which is not known here.
+      else if (own === undefined)
+        says.set(at, all.includes(currency) ? currency : all[0]);
     }
 
     return { nr, id: crypto.randomUUID(), says, wrong };
@@ -243,11 +246,11 @@ export const changeOf = (
       const was = before as { amount: number; currency: string } | null;
       const amount = says.get(`${field.name}.amount`) ?? was?.amount;
       if (amount === undefined) continue;
-      set[field.name] = {
-        amount,
-        currency:
-          says.get(`${field.name}.currency`) ?? was?.currency ?? usualIn(field),
-      };
+      const usual = usualIn(field);
+      const had = was?.currency ?? usual;
+      const said = String(says.get(`${field.name}.currency`) ?? had);
+      const currency = [had, usual].find((one) => isCalled(said, one)) ?? said;
+      set[field.name] = { amount, currency };
     } else if (
       // Further addresses are added to those that are there. Choices from a list are what the file says.
       Array.isArray(value) &&

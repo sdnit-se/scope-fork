@@ -13,10 +13,12 @@ export const goOn = (from: Element | null, record: string, isBack = false) => {
   ];
   const next = all[all.indexOf(from as HTMLElement) + (isBack ? -1 : 1)];
   if (next === undefined) return;
-  keepTyped();
+  const endTyped = keepTyped();
   // The one that is left closes first.
   setTimeout(() => {
     next.scrollIntoView?.({ block: 'nearest' });
     next.click();
+    // It has opened by then, and keeps what is typed itself while its box is fetched. A list of addresses has none, and hears keys as it is.
+    setTimeout(() => endTyped(true));
   });
 };

@@ -48,6 +48,7 @@ priv fn answered(errand: host.Errand) -> host.Answer needs { host.Database, host
             next()?
             page("")
         },
+        .Commanded { .. } => page(""),
         .Outside { job } => {
             let got = host.Web.ask(host.Request { method: "GET", url: std.text.from_utf8_lossy(job), head: [], body: [], seconds: 890 }) catch { e => return page("$e") }
             page("${got.status}, ${got.body.len()} bytes")

@@ -24,6 +24,7 @@ priv fn answered(errand: host.Errand) -> host.Answer
             host.Windows.tell("woken")
             page("")
         },
+        .Commanded { words, comes } => if words[0] == "no" { host.Answer { end: .Goes, ..page("no") } } else { page("${words.len()} ${std.text.join(words, "+")}<$comes>") },
         .Outside { job } => host.Answer { body: outside(std.text.from_utf8_lossy(job)) },
         .Back { job, got } => {
             let path = std.text.from_utf8_lossy(job).split("/")

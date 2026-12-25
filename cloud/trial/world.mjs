@@ -11,7 +11,9 @@ const cloud = join(import.meta.dirname, "..")
 export async function world(wasm = join(cloud, "scope.wasm"), flags = "") {
   const here = mkdtempSync(join(tmpdir(), "cloud-"))
   // It says when it makes a new instance, which nobody else needs to know.
-  writeFileSync(join(here, "rim.js"), readFileSync(join(cloud, "rim.js"), "utf8").replace("this.door.__wasm_call_ctors()", "this.door.__wasm_call_ctors(); console.log('a new instance')")); copyFileSync(wasm, join(here, "scope.wasm")); mkdirSync(join(here, ".data"))
+  writeFileSync(join(here, "rim.js"), readFileSync(join(cloud, "rim.js"), "utf8").replace("this.door.__wasm_call_ctors()", "this.door.__wasm_call_ctors(); console.log('a new instance')")
+    // Only the door comes to this one, and there is none here.
+    .replace("export default { fetch: (request, env) => ", 'export default { fetch: async (request, env) => request.url.endsWith("/commanded") ? Response.json(await env.COMPANY.get(env.COMPANY.idFromName("company")).commanded(...(await request.json()))) : ')); copyFileSync(wasm, join(here, "scope.wasm")); mkdirSync(join(here, ".data"))
   writeFileSync(join(here, "workerd.capnp"), readFileSync(join(cloud, "workerd.capnp"), "utf8").replace(/\n\);/, `${flags && `\n  v8Flags = ["${flags}"],`}\n);`))
   const free = createServer().listen(0, "127.0.0.1"); await new Promise((r) => free.on("listening", r))
   const { port } = free.address(); await new Promise((r) => free.close(r))
@@ -31,6 +33,7 @@ export async function world(wasm = join(cloud, "scope.wasm"), flags = "") {
       })
       asks.on("error", bad); asks.end(body)
     }),
+    commanded: async (...all) => JSON.parse((await it.ask("/commanded", { method: "POST", body: JSON.stringify(all) })).text),
     // An open window, with all that it has heard.
     async window(path) {
       const line = new WebSocket(`ws://127.0.0.1:${port}${path}`); line.heard = []; line.onmessage = ({ data }) => line.heard.push(data)

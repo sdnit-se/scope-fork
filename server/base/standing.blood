@@ -57,7 +57,7 @@ priv fn done_there(book: Book, names: str, errand: host.Errand) -> host.Answer n
             let _ = replied(book, names, .Job { outside: true })
             host.Answer {}
         },
-        .Outside { .. } | .Back { .. } => host.Answer { end: .Goes, status: 500 },
+        .Commanded { .. } | .Outside { .. } | .Back { .. } => host.Answer { end: .Goes, status: 500 },
     }
 }
 

@@ -45,6 +45,9 @@ test("a program that breaks off leaves nothing behind, and the next one finds a 
   const broken = await it.ask("/traps/5"); assert.equal(broken.status, 500); assert.equal(JSON.parse(broken.text).code, "broken"); assert.equal(await text("/stays"), "2 "); assert.equal(await text("/said"), "stays again stays")
   assert.match(it.said, /the program broke off/)
 })
+test("somebody with the word has it do something with their own hands", async () => {
+  assert.deepEqual(await it.commanded(["key", "a name", "owner"], "one\ntwo"), { status: 200, said: "3 key+a name+owner<one\ntwo>" })
+})
 test("two that wait outside do not disturb each other nor anybody else", async () => {
   const two = Promise.all(["/a", "/b"].map((path) => text("/outside", { method: "POST", body: url + path })))
   await new Promise((r) => setTimeout(r, 100)); const since = performance.now(); assert.equal(await text("/echo"), ""); assert.ok(performance.now() - since < 100)

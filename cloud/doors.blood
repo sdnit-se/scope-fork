@@ -15,6 +15,10 @@ pub fn came(bytes: [u8]) -> host.Errand {
         },
         1 => .Woken,
         2 => .Outside(std.slice.to_vec(bytes[at..])),
+        5 => {
+            let words = std.text.from_utf8_lossy(host.next_bytes(bytes, mut at)).split("\0")
+            .Commanded { words, comes: std.text.from_utf8_lossy(bytes[at..]) }
+        },
         kind => {
             let job = std.slice.to_vec(host.next_bytes(bytes, mut at))
             .Back { job, got: if kind == 3 { .Some(std.slice.to_vec(bytes[at..])) } else { .None } }

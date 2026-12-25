@@ -37,6 +37,9 @@ pub enum What {
     Woken,
     /// Something is to be done that reaches outside. There is no transaction and no `Database` here, and only here there is a `Web`.
     Outside { job: Vec<u8> },
+    /// Somebody who has the word that Scope was put here with has it do something with their own hands, such as `["key", NAME, ROLE]`, and `comes` is what
+    /// they have given to it. The body of the answer is what it says to them, and the status 200 when it was done.
+    Commanded { words: Vec<str>, comes: str },
     /// That is over. `got` is the body that it answered with, or nothing when it broke off and nobody knows how far it came.
     Back { job: Vec<u8>, got: Option<Vec<u8>> },
 }

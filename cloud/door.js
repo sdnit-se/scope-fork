@@ -30,6 +30,7 @@ const met = async (request, env, ctx) => {
   if (url.protocol === "http:" && env.ADDRESS?.startsWith("https:")) return Response.redirect(`${env.ADDRESS}${url.pathname}${url.search}`, 308)
   if (env.GATE && !(await opened(url, request, env))) return url.pathname === `/gate/${env.GATE}` ? let_in(env) : no(403, "forbidden", "This is a trial, and it opens with a word.")
   if (!env.OBJECT || url.pathname === "/version" && url.search === "?candidates" && env.GATE) return candidates(env, ctx)
+  if (url.pathname === "/command" && request.method === "POST") return commanded(request, env, ctx)
   const ours = PATHS.some((one) => (one.endsWith("*") ? url.pathname.startsWith(one.slice(0, -1)) : url.pathname === one))
   // An address of the screens has no dot in its last part, and the page finds out what to show.
   if (!ours && !url.pathname.split("/").pop().includes(".")) return env.ASSETS.fetch(new Request(new URL("/", url), request))
@@ -55,6 +56,17 @@ const met = async (request, env, ctx) => {
   if (body === false) return no(413, "invalid", "That is more than Scope takes at once.")
   const answer = await asked(env, ctx, { ...ask, body }, ["GET", "HEAD"].includes(request.method) || ["/do", "/mcp"].includes(url.pathname))
   return dressed(answer, await poured(answer, env, ctx))
+}
+
+/**
+ * Whoever put Scope here has the word that everything in it is sealed with, and could do anything with it. With that they have it make the first key, or let in
+ * somebody who has lost every way: `["key", NAME, ROLE]` as JSON, and behind the first line what is to go along.
+ */
+const commanded = async (request, env, ctx) => {
+  const [given, word] = await Promise.all([request.headers.get("x-scope-secret") ?? "", env.SCOPE_SECRET].map((text) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))))
+  if (!crypto.subtle.timingSafeEqual(given, word)) return no(404, "unknown", "There is nothing at this address.")
+  const [first, ...rest] = (await request.text()).split("\n"), { status, said } = await company(env, ctx).commanded(JSON.parse(first), rest.join("\n"))
+  return new Response(said, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })
 }
 
 // A trial has a word before it. Whoever comes by the address with the word in it has it as a cookie from then on.

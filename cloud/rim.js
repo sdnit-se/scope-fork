@@ -7,7 +7,7 @@ import program from "scope.wasm"
 const reads = new TextDecoder(), writes = new TextEncoder()
 const NOTHING = -1, REFUSED = -2
 const NULL = 0, WHOLE = 1, REAL = 2, TEXT = 3, BYTES = 4
-const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, BROKE_OFF = 4, KNOWS = 8
+const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, BROKE_OFF = 4, COMMANDED = 5, KNOWS = 8
 const STAYS = 0, AGAIN = 2, GOES_OUTSIDE = 3
 const none = new Uint8Array()
 const BROKEN = { code: "broken", sentence: "Something went wrong on the server. It has been logged." }
@@ -213,6 +213,12 @@ export class Company extends DurableObject {
   }
 
   async alarm() { await this.done(WOKEN, none) }
+
+  // What `door.js` lets through for whoever has the word that Scope was put here with.
+  async commanded(words, comes = "") {
+    const named = writes.encode(words.join("\0")), answer = await this.done(COMMANDED, joined(named.length, named, writes.encode(comes))), look = new DataView(answer.buffer)
+    return { status: look.getUint16(1, true), said: reads.decode(answer.subarray(7 + look.getUint32(3, true))) }
+  }
 
   webSocketMessage() {}
   webSocketClose(window, code) { try { window.close(code) } catch {} }

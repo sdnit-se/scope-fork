@@ -516,8 +516,11 @@ const InputOf = (props: InputProps) => {
 export const Input = (props: InputProps) => {
   const { kind, field, typed } = props;
   const [begun] = useState(isWrittenApart(kind, field) ? typed : undefined);
+  // Several of one's own begin with a list, where nobody writes until they choose to.
   const isTyped =
-    !['flag', 'data'].includes(field.type) && wayOf(field) === undefined;
+    !['flag', 'data'].includes(field.type) &&
+    wayOf(field) === undefined &&
+    (field.type !== 'choices' || Boolean(field.choices));
   // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
   useLayoutEffect(
     () => (isTyped ? keepTyped(begun) : undefined),

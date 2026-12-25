@@ -275,7 +275,25 @@ it.each([
   );
 });
 
-it('stays while the list of currencies is open, since the amount could not be taken', async () => {
+it('has the amount also while the list of currencies is open on top of it', async () => {
+  const changed = serve();
+  await begin(
+    around([kind('deal', [field('name'), field('amount', { type: 'money' })])]),
+    ['name', 'amount'],
+  );
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('textbox'), '850');
+  await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+  expect(await screen.findByText(/\(EUR\)/)).toBeVisible();
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { amount: { amount: 850, currency: 'SEK' } } }],
+    ]),
+  );
+});
+
+it('stays while somebody looks for a currency', async () => {
   const changed = serve();
   await begin(
     around([kind('deal', [field('name'), field('amount', { type: 'money' })])]),

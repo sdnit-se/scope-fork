@@ -22,6 +22,7 @@ import { getFieldInputAnchorPosition } from '@/object-record/record-field/ui/uti
 import { Input } from '@/records/Input';
 import { useInputSave } from '@/records/useSave';
 import { opensList, type Row, type Values } from '@/records/values';
+import { PAGE_GOES } from '@/ui/input/hooks/useLeaveInput';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
@@ -136,7 +137,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
       onShiftTab: leave('left', isPicked),
       onClickOutside: ({ event, ...rest }: Parameters<FieldInputEvent>[0] & { event?: MouseEvent | TouchEvent }) => {
         // Something that opened from the box has the keyboard now, and a click there is no click outside.
-        if (store.get(currentFocusIdSelector.atom) !== instanceId) return;
+        if (event?.type !== PAGE_GOES && store.get(currentFocusIdSelector.atom) !== instanceId) return;
         // A press on another cell is for the table, which goes there. All else that is pressed does what it does.
         const isOnCell = event?.target instanceof Element && event.target.closest('[data-cell]') !== null;
         if (isOnCell && event.type !== 'mousedown') {

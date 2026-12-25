@@ -39,12 +39,18 @@ const leaveLists = async () => {
   window.addEventListener('keydown', hear, true);
   window.addEventListener('pointerdown', hear, true);
   try {
-    for (const box of document.querySelectorAll('input[data-dropdown-search]')) {
+    for (const box of document.querySelectorAll<HTMLInputElement>(
+      'input[data-dropdown-search]',
+    )) {
       if (!box.isConnected) continue;
       const { activeElement: at } = document;
-      // The arrows may have led to a line of it. One that does nothing with Tab is none of a field, but one of currencies on top of it.
+      // The arrows may have led to a line of it.
       const list = box.closest('[data-dropdown-content]');
-      if (pressTab(at && list?.contains(at) ? at : box)) return false;
+      if (pressTab(at && list?.contains(at) ? at : box)) {
+        // It is none of a field, but one of currencies on top of it.
+        if (box.value.trim() !== '') return false;
+        continue;
+      }
       for (
         let n = 0;
         n < 100 &&

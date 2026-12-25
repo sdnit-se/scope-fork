@@ -46,3 +46,9 @@ it('leaves a file to the text that it is dropped in', () => {
   drag('drop', text);
   expect(take).not.toHaveBeenCalled();
 });
+
+it('says of whatever is dragged that it may fall where it has only just come to', () => {
+  const event = new Event('dragenter', { bubbles: true, cancelable: true });
+  document.body.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+});

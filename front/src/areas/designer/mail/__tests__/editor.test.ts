@@ -53,3 +53,14 @@ test('in a design a logo goes to the header, and a picture stays out of its own 
   editor.redo();
   assert.deepEqual(editor.doc, before);
 });
+
+test('a key that is held down takes away the part that is marked, and not its section after it', () => {
+  const divider = newPart('divider');
+  const editor = new Editor(emailDoc([section([column(newPart('text', { text: [para(run('Our treat'))] }), divider)])]), brand, []);
+  editor.select({ layer: 'part', section: bodyOf(editor.doc)[0]?.id ?? '', part: divider.id });
+  editor.remove();
+  editor.remove();
+
+  assert.match(JSON.stringify(bodyOf(editor.doc)), /Our treat/);
+  assert.doesNotMatch(JSON.stringify(bodyOf(editor.doc)), /divider/);
+});

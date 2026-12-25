@@ -5,7 +5,9 @@ import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronDown } from 'twenty-ui/icon';
 
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { Shown as Value } from '@/records/Shown';
+import { useWritten } from '@/records/written';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { CHECK, footClass, stuckClass } from '@/lists/styles';
@@ -13,9 +15,13 @@ import { figureOf, type Group, totalsOf, totalWords } from '@/lists/totals';
 import { useList } from '@/lists/useList';
 import { type Column, type Shown } from '@/lists/view';
 
-/** A total the way the values above it are written. Money in two currencies is two sums. */
+/**
+ * A total the way the values above it are written. Money in two currencies is two sums, in one text and no boxes: where there is no room for
+ * all of it, only a text ends in dots, and a sum that is cut without them reads as another.
+ */
 export const Figure = ({ field, column, group }: { field: Field | undefined; column: Column; group: Group | undefined }) => {
   const { formatNumber } = useNumberFormat();
+  const written = useWritten();
   const { count, share, value } = figureOf(group, column);
   if (count !== undefined) return <>{formatNumber(count)}</>;
   if (share !== undefined) return <>{formatNumber(share * 100, { decimals: 0 })} %</>;
@@ -23,13 +29,7 @@ export const Figure = ({ field, column, group }: { field: Field | undefined; col
   if (field.type !== 'money') return <Value field={field} row={{ id: '', [field.name]: value }} />;
   const sums = Object.entries(value as Record<string, number>).map(([currency, amount]): Money => ({ currency, amount: Number(amount) }));
   if (sums.length === 0) return <>-</>;
-  return sums.map((money, n) => (
-    // Each amount is a box of its own, and boxes would stand below each other.
-    <span key={money.currency} style={{ display: 'inline-flex', verticalAlign: 'top', whiteSpace: 'pre' }}>
-      {n > 0 && ' + '}
-      <Value field={field} row={{ id: '', [field.name]: money }} />
-    </span>
-  ));
+  return <>{sums.map((money) => getCurrencyPrefix(money.currency) + written(field, money)).join(' + ')}</>;
 };
 
 type FootProps = {

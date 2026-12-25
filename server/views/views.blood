@@ -28,14 +28,14 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.rule("a-view-that-can-be-shown", ["view"], ["ask"], can_be_shown, checks: true)?
 }
 
-@derive(std.Json)
+@derive(std.Json, scope.Row)
 priv struct Asks { ask: std.json.Value }
 
 /// A view that asks for what is not there would be empty for everybody, so it is asked once before it is kept.
 priv fn can_be_shown(views: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     // `me` is nobody when a key writes it.
     if scope.Records.by().member.is_none() { return }
-    for one in scope.known<Asks>(sql"SELECT ask FROM view WHERE id = ANY (${scope.listed([std.text.show(one.record) for one in views])}::uuid[]) AND trashed_at IS NULL")? {
+    for one in scope.known<Asks>(sql"SELECT ask FROM view WHERE id IN ${scope.these([one.record for one in views])}")? {
         let _ = scope.Records.find(scope.Find { limit: .Some(0), ..scope.question(std.json.encode(one.ask))? })?
     }
 }

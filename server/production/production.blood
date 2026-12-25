@@ -21,7 +21,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.writes("wrong.tell", "Says that something is wrong here, to whoever runs Scope.", tell, open: .Oneself)?
 
     // Whoever takes the backups writes a line when one is whole and has been read again.
-    b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint)")
+    b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT :now, bytes bigint)")
     b.reads("production.look", "How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work.", look, open: .Granted)?
 }
 
@@ -57,7 +57,7 @@ priv fn tell(ask: Tells) -> scope.Nothing needs { scope.Records } fails { scope.
     scope.Nothing {}
 }
 
-@derive(std.Json, scope.Ts)
+@derive(std.Json, scope.Ts, scope.Row)
 pub struct Standing {
     /// When the last whole backup was made, if anybody has told of one.
     pub backup: Option<str>,

@@ -2,20 +2,20 @@ namespace scope
 
 test "a pause is told to everybody, ends after it begins, and is planned by whoever runs Scope" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (sven, pause) = (hired("Sven", ["newcomer"])?, new_id()?)
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
+            let (sven, pause) = (hired("Sven", ["newcomer"])?, new_id())
             let plan = Change.make("pause", pause, [to("starts_at", "2026-12-28T18:00:00Z"), to("ends_at", "2026-12-28T19:00:00Z"), to("link", "https://status.example.test")])
-            assert refusal(sven, "change", these([plan.clone()])).starts_with("forbidden") && refusal(olga()?, "change", these([plan])) == "done"
+            assert refusal(sven, "change", these_changes([plan.clone()])).starts_with("forbidden") && refusal(olga()?, "change", these_changes([plan])) == "done"
             assert at(tried(sven, "find", asking("pause", r#"{"fields":["starts_at","link"]}"#))?, "rows.0.link") == "https://status.example.test"
-            assert refusal(olga()?, "change", these([Change.to("pause", pause, [to("ends_at", "2026-12-28T17:00:00Z")])])) == "invalid: The pause has to end after it has begun."
-            assert refusal(olga()?, "change", these([Change.to("pause", pause, [to("link", "javascript:alert(1)")])])) == "invalid: The link has to begin with https://."
+            assert refusal(olga()?, "change", these_changes([Change.to("pause", pause, [to("ends_at", "2026-12-28T17:00:00Z")])])) == "invalid: The pause has to end after it has begun."
+            assert refusal(olga()?, "change", these_changes([Change.to("pause", pause, [to("link", "javascript:alert(1)")])])) == "invalid: The link has to begin with https://."
         }
     }
 }
 
 test "how Scope stands is for whoever runs it, and says when the last backup was made" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let boss = olga()?
             assert at(tried(boss, "production.look", Nothing {})?, "backup") == "null" && refusal(hired("Sven", ["seller"])?, "production.look", Nothing {}).starts_with("forbidden")
             Db.say("INSERT INTO backup (at, bytes) VALUES ('2026-12-24 10:17+00', 7), ('2026-12-24 11:17+00', 8); INSERT INTO resting VALUES ('letters', '2026-12-24 11:20+00'), ('customers', '2026-12-24 11:21+00')")?
@@ -27,34 +27,34 @@ test "how Scope stands is for whoever runs it, and says when the last backup was
 
 test "settings are filled in from files, and what holds already is left as it is" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let place = std.r#test.TempDir.with_prefix("fill")?
             defer std.r#test.TempDir.close_quiet(move place)
             let folder = place.path()
             for (name, text) in [("zone", "Europe/Stockholm\n"), ("mail", "smtps://u@mail.example.test:465"), ("mail.secret", "hush\n"), ("..data", "of Kubernetes")] { std.sys.write_text("$folder/$name", text)? }
             assert filled(folder)? == "3 settings were filled in."
             let secret: Vec<Secret> = rows(sql"SELECT secret AS sealed, 'setting.secret:' || id AS at FROM setting WHERE name = 'mail'")?
-            assert Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'zone'")? == "Europe/Stockholm" && Vault.open(secret[0])? == "hush"
+            assert Db.ask(sql"SELECT value ->> '$$' FROM setting WHERE name = 'zone'")? == "Europe/Stockholm" && Vault.open(secret[0])? == "hush"
             // Nothing is written twice, and a secret that was sealed with another word gives way.
             assert filled(folder)? == "0 settings were filled in."
             provide { Vault.Live(Words { word: "another word that is just as long as it" }) } { assert filled(folder)? == "1 settings were filled in." }
             // A name that no area asks for may be the company's own, or a mistake, so it is said.
             for (name, text) in [("key.of-ours", "one"), ("key.of-ours.secret", "two")] { std.sys.write_text("$folder/$name", text)? }
             assert filled(folder)? == "3 settings were filled in. Scope itself asks for none that is called key.of-ours."
-            assert Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'key.of-ours' AND secret IS NOT NULL")? == "one" && filled(folder)? == "0 settings were filled in."
+            assert Db.ask(sql"SELECT value ->> '$$' FROM setting WHERE name = 'key.of-ours' AND secret IS NOT NULL")? == "one" && filled(folder)? == "0 settings were filled in."
         }
     }
 }
 
 test "the news come from a file, each of them once, and one that was thrown away or deleted for good stays away" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let place = std.r#test.TempDir.with_prefix("fill")?
             defer std.r#test.TempDir.close_quiet(move place)
             let folder = place.path()
             let (first, later) = (r#"{"date":"2026-12-21","title":"Inkorg","text":"Allt på ett ställe.","link":{"label":"Öppna inkorgen","href":"/inbox"}}"#, r#"{"date":"2026-12-21","title":"Kalender","text":"Den är ny."}"#)
             // The old program does its own work still when they come.
-            Db.say("INSERT INTO resting VALUES ('news', now())")?
+            Db.say("INSERT INTO resting VALUES ('news', :now)")?
             std.sys.write_text("$folder/news.json", "[$first]")?
             assert filled(folder)? == "0 settings were filled in. 1 news were added." && filled(folder)? == "0 settings were filled in."
             let sven = hired("Sven", ["seller"])?
@@ -62,7 +62,7 @@ test "the news come from a file, each of them once, and one that was thrown away
             let _ = as_scope([Change { kind: "news", id: .Some(uuid(Db.ask(sql"SELECT id FROM news")?)?), trash: .Some(true) }])?
             std.sys.write_text("$folder/news.json", "[$later, $first]")?
             assert filled(folder)? == "0 settings were filled in. 1 news were added."
-            assert Db.ask(sql"SELECT string_agg(title, ' ') FROM news WHERE trashed_at IS NULL")? == "Kalender"
+            assert Db.ask(sql"SELECT group_concat(title, ' ') FROM news WHERE trashed_at IS NULL")? == "Kalender"
             let _ = tried(olga()?, "erase", Erase { id: uuid(Db.ask(sql"SELECT id FROM news WHERE trashed_at IS NOT NULL")?)? })?
             assert filled(folder)? == "0 settings were filled in." && Db.ask(sql"SELECT count(*) FROM news")? == "1"
             std.sys.write_text("$folder/news.json", "{}")?
@@ -73,20 +73,20 @@ test "the news come from a file, each of them once, and one that was thrown away
 
 test "after a backup is put back, who was erased since is erased again and nothing leaves until somebody has looked" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let (sven, letter) = (hired("Sven", ["seller"])?, write_letter(hired("Siv", ["seller"])?, "Due")?)
-            let (gone, stays, held) = (new_id()?, new_id()?, new_id()?)
-            let _ = tried(sven, "change", these([Change.make("task", gone, [to("title", "Gone")]), Change.make("task", stays, [to("title", "Stays")]), Change.make("task", held, [to("title", "Held")])]))?
-            let _ = as_scope([Change.make("hold", new_id()?, [to("held", held), to("why", "A dispute")])])?
+            let (gone, stays, held) = (new_id(), new_id(), new_id())
+            let _ = tried(sven, "change", these_changes([Change.make("task", gone, [to("title", "Gone")]), Change.make("task", stays, [to("title", "Stays")]), Change.make("task", held, [to("title", "Held")])]))?
+            let _ = as_scope([Change.make("hold", new_id(), [to("held", held), to("why", "A dispute")])])?
             for (token, name, ends) in [("sess_1", Option<str>.None, Option<str>.Some(hours(5)?)), ("scope_1", Option<str>.Some("Claude"), Option<str>.None)] {
-                let _ = as_scope([Change.make("pass", new_id()?, [to("hash", Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?), to("name", name), to("member", sven.member), to("ends_at", ends)])])?
+                let _ = as_scope([Change.make("pass", new_id(), [to("hash", Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?), to("name", name), to("member", sven.member), to("ends_at", ends)])])?
                 assert admitted(token)?.member == sven.member
             }
-            let said = restored("$gone\n\n${new_id()?}\n$held\n")?
+            let said = restored("$gone\n\n${new_id()}\n$held\n")?
             assert said.starts_with("1 were erased again, and 1 things that were due to leave wait for somebody to look.\nEverybody signs in again.") && said.contains("\n$held is still there: ")
             for token in ["sess_1", "scope_1"] { assert (try admitted(token)).is_err() }
-            assert Db.ask(sql"SELECT string_agg(title, ' ' ORDER BY title) FROM task")? == "Held Stays"
-            due_now()?
+            assert Db.ask(sql"SELECT group_concat(title, ' ' ORDER BY title) FROM task")? == "Held Stays"
+            due_:now?
             let _ = worked_off()?
             assert Posted.posted().is_empty() && fate(letter)? == "stopped not sent"
             // Somebody has seen that it never went.
@@ -98,7 +98,7 @@ test "after a backup is put back, who was erased since is erased again and nothi
 
 test "a mailing that may have gone since the backup was made waits for somebody to look, and one for later goes on" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             sending("on")?
             let olga = olga()?
             let (list, _) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
@@ -107,9 +107,9 @@ test "a mailing that may have gone since the backup was made waits for somebody 
             assert due_one(our_book()?, false)? && later.len() == 36
             let _ = restored("")?
             let _ = all_done()?
-            assert mails_sent() == 0 && Db.ask(sql"SELECT string_agg(DISTINCT does || ' ' || to_char(due, 'YYYY'), ', ') FROM job WHERE state = 'waiting' AND does LIKE 'mailing.%'")? == "mailing.draw 2126"
+            assert mails_sent() == 0 && Db.ask(sql"SELECT group_concat(DISTINCT does || ' ' || to_char(due, 'YYYY'), ', ') FROM job WHERE state = 'waiting' AND does LIKE 'mailing.%'")? == "mailing.draw 2126"
             // Somebody has seen that it never went.
-            for job in Db.ask(sql"SELECT string_agg(id::text, ' ') FROM job WHERE state = 'stopped'")?.split(" ") { let _ = tried(olga, "job.again", ThisJob { job: uuid(job)? })? }
+            for job in Db.ask(sql"SELECT group_concat(id::text, ' ') FROM job WHERE state = 'stopped'")?.split(" ") { let _ = tried(olga, "job.again", ThisJob { job: uuid(job)? })? }
             while all_done()? > 0 {}
             assert mails_sent() == 203 && begun.len() == 36
         }
@@ -118,14 +118,14 @@ test "a mailing that may have gone since the backup was made waits for somebody 
 
 test "whoever works here says that something is wrong, and only whoever runs Scope reads it" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
-            let lost = scope.production.LostCall { at: "2026-12-28T07:00:00Z", call: new_id()?, does: "change", code: "broken" }
+            let lost = scope.production.LostCall { at: "2026-12-28T07:00:00Z", call: new_id(), does: "change", code: "broken" }
             let _ = tried(sven, "wrong.tell", scope.production.Tells { page: "/objects/companies", version: "4bf1", lost: [lost.clone()] })?
             assert refusal(sven, "find", asking("wrong", r#"{"fields":["page"]}"#)).starts_with("unknown")
             let told = tried(olga()?, "find", asking("wrong", r#"{"fields":["page","made_by","lost"],"where":{"field":"looked_at","empty":true}}"#))?
             assert at(told, "rows.0.made_by.id") == "${sven.member ?? lost.call}" && at(told, "rows.0.page") == "/objects/companies" && at(told, "rows.0.lost.0.call") == "${lost.call}"
-            assert refusal(olga()?, "change", these([Change.to("wrong", uuid(at(told, "rows.0.id"))?, [to("looked_at", "2026-12-28T07:05:00Z")])])) == "done"
+            assert refusal(olga()?, "change", these_changes([Change.to("wrong", uuid(at(told, "rows.0.id"))?, [to("looked_at", "2026-12-28T07:05:00Z")])])) == "done"
         }
     }
 }

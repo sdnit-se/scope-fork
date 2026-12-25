@@ -9,6 +9,12 @@ priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     b.area("activity", scope.activity.area)?
     b.area("colleagues", scope.colleagues.kinds)?
     b.area("customers", scope.customers.area)?
+    b.area("dashboards", scope.dashboards.area)?
     b.area("mail", scope.mail.kinds)?
+    b.area("menu", scope.menu.area)?
+    b.area("news", scope.news.area)?
+    b.area("old", scope.old.area)?
+    b.area("pages", scope.pages.area)?
     b.area("recruitment", scope.recruitment.kinds)?
+    b.area("views", scope.views.area)?
 }

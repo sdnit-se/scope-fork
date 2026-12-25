@@ -7,7 +7,7 @@ priv fn told_at(does: str, method: str, head: str = "") -> Page needs { Db, Vaul
 
 test "a window from before is told to load again, in the way that it shows and that signs nobody out" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let page = told_at("old.window", "POST")?
             let said: std.json.Value = std.json.decode(page.content)?
             assert page.status == 200 && at(said, "errors.0.extensions.code") == "APP_VERSION_MISMATCH" && at(said, "errors.0.extensions.userFriendlyMessage").contains("Ladda om sidan")
@@ -17,7 +17,7 @@ test "a window from before is told to load again, in the way that it shows and t
 
 test "an old address says that it is gone, and tells a program where to look" {
     provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        provide { sqlite.Database.File("", trial()?), Db.Tried, Vault.Live(WORD), Outside.Pretend } {
             let (page, program) = (told_at("old.address", "GET")?, told_at("old.address", "PATCH", "Authorization: Bearer old")?)
             assert page.status == 410 && page.content.contains("Load the page again") && program.status == 410 && program.content.contains("/scope.ts")
         }

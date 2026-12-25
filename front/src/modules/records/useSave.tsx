@@ -337,8 +337,13 @@ export const useInputSave = (kind: string | undefined, id: string) => {
       const values = through(store, kind, given);
       const before = saw.current;
       saw.current = { ...before, ...values };
+      const isSaved = await save({ kind, id, values, made, saw: before });
+      // What was refused stands nowhere, and whoever corrects it begins with what stood there before.
+      if (!isSaved)
+        for (const field of Object.keys(values))
+          saw.current = { ...saw.current, [field]: before[field] };
 
-      return save({ kind, id, values, made, saw: before });
+      return isSaved;
     },
     [store, kind, id, save],
   );

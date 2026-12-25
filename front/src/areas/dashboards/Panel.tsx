@@ -28,6 +28,12 @@ export const StyledPanel = styled.aside`
     font-weight: ${themeCssVariables.font.weight.semiBold};
     margin: ${themeCssVariables.spacing[3]} 0 0;
   }
+
+  p {
+    color: ${themeCssVariables.font.color.tertiary};
+    font-size: ${themeCssVariables.font.size.sm};
+    margin: 0;
+  }
 `;
 
 export const StyledRow = styled.div`

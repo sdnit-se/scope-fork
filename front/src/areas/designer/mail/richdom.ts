@@ -200,8 +200,11 @@ function flowed(blocks: Block[], flow: Flow): Rich {
 
 export const read = (root: Node, flow: Flow): Rich => flowed(scan(root, { live: true }).blocks, flow);
 
-function trimmedEdges(inline: readonly Inline[]): Inline[] {
-  const out = [...inline];
+const isBare = (one: Inline) => one.t === 'break' || (one.t === 'text' && one.text.trim() === '');
+
+/** A break at the end of a paragraph only holds it open, but in the last one somebody may have marked the end of a line. */
+function trimmedEdges(inline: readonly Inline[], isLast: boolean): Inline[] {
+  const out = inline.slice(0, isLast && !inline.every(isBare) ? undefined : inline.findLastIndex((one) => !isBare(one)) + 1);
   const first = out[0];
 
   if (first?.t === 'text') out[0] = { ...first, text: first.text.trimStart() };
@@ -219,7 +222,8 @@ export function readPasted(html: string, flow: Flow): Rich {
     .replace(/<link\b[^>]*>/gi, '')
     .replace(/(<[a-z][^>]*?\s)style(\s*=)/gi, `$1${PASTED_STYLE}$2`);
 
-  const blocks = normal(scan(new DOMParser().parseFromString(inert, 'text/html').body, { pasted: true }).blocks).map((block) => ({ list: block.list, inline: trimmedEdges(block.inline) }));
+  const kept = (one: Inline): Inline => (flow === 'blocks' || one.t === 'break' ? one : { ...one, marks: { ...one.marks, bold: false, link: null } });
+  const blocks = normal(scan(new DOMParser().parseFromString(inert, 'text/html').body, { pasted: true }).blocks).map((block, at, all) => ({ list: block.list, inline: trimmedEdges(block.inline, at === all.length - 1).map(kept) }));
 
   return flowed(normal(blocks).filter((block) => block.inline.length > 0), flow);
 }

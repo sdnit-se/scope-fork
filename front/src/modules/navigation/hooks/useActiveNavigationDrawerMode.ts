@@ -1,13 +1,13 @@
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import {
   type NavigationDrawerActiveTab,
   NAVIGATION_DRAWER_TABS,
 } from '@/ui/navigation/states/navigationDrawerTabs';
 
 export const useActiveNavigationDrawerMode = (): NavigationDrawerActiveTab => {
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
 
-  if (isSettingsDrawer) {
+  if (isSettingsPage) {
     return NAVIGATION_DRAWER_TABS.SETTINGS;
   }
 

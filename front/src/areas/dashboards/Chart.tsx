@@ -49,15 +49,23 @@ export const StyledSaid = styled.div`
 `;
 
 const useGroups = (ask: Total | undefined) => {
+  // The answer before stands until the new one comes, unless it is divided by something else and cannot be drawn as this.
+  const shape = JSON.stringify({ ...ask, where: undefined });
   const { answer, sorry } = useAnswer(
-    async () =>
-      ask === undefined
+    async () => ({
+      ...(ask === undefined
         ? { groups: [], rests: [] }
-        : (await scope.act('total', ask)).answer,
+        : (await scope.act('total', ask)).answer),
+      shape,
+    }),
     JSON.stringify(ask ?? null),
   );
 
-  return { groups: answer?.groups as Group[] | undefined, sorry };
+  return {
+    groups:
+      answer?.shape === shape ? (answer.groups as Group[]) : undefined,
+    sorry,
+  };
 };
 
 /** What a figure is called: the count of a kind, or what is worked out of a field. */

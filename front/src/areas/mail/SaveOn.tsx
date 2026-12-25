@@ -7,7 +7,7 @@ type SaveOnProps = {
   title: string;
   links: Proposed[];
   chosen: string[];
-  choose: (chosen: string[]) => void;
+  choose: (id: string, ticked: boolean) => void;
   disabled: boolean;
 };
 
@@ -48,13 +48,7 @@ export const SaveOn = ({
           <input
             type="checkbox"
             checked={chosen.includes(id)}
-            onChange={({ target: { checked } }) =>
-              choose(
-                checked
-                  ? [...chosen, id]
-                  : chosen.filter((one) => one !== id),
-              )
-            }
+            onChange={({ target }) => choose(id, target.checked)}
           />
           <span>
             {name || t`No name`}

@@ -30,6 +30,8 @@ it('saves the name of a field that takes any words without giving it a list of c
     { wrapper: World },
   );
   await userEvent.type(await screen.findByDisplayValue('Theirs'), ' in Kleer');
+  // A row that nobody has written in is no choice.
+  await userEvent.click(screen.getByText('Lägg till alternativ'));
   await userEvent.click(screen.getByText('Spara'));
   await waitFor(() => expect(call.mock.lastCall?.[0]).toMatchObject([{ do: 'change' }]));
   expect(call.mock.lastCall?.[0]).toEqual([

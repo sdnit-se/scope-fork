@@ -101,7 +101,7 @@ const same = (a: string, b: string) =>
 /**
  * The choices that a list means, a line for each, `now` that they are these and stood as `began` when somebody began to write in it. One that
  * is there already stays the same one, whatever its capitals. So does the only one whose words are others, or its records would lose it. Of
- * several at once, as in a list that is pasted, nobody can say which became which.
+ * several at once, and of a line that was empty in between, nobody can say what it was, so what goes is named when it is saved.
  */
 export const pasted = (
   text: string,
@@ -122,10 +122,8 @@ export const pasted = (
     found.some((other) => other && other.key === one?.key) ? undefined : one;
   lines.forEach((line, at) => (found[at] ??= free(called(began, line))));
   const at = found.indexOf(undefined);
-  if (at >= 0 && at === found.lastIndexOf(undefined))
-    found[at] = free(
-      [now, began].find(({ length }) => length === lines.length)?.[at],
-    );
+  const isOnly = at >= 0 && at === found.lastIndexOf(undefined);
+  if (isOnly && lines.length === now.length) found[at] = free(now[at]);
 
   return lines.map((line, nr) => ({
     ...(found[nr] ?? {

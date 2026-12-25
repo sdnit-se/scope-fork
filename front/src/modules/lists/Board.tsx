@@ -7,6 +7,7 @@ import { type Field, scope } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
+import { moved } from '@/records/arrange/changes';
 import { fieldOf } from '@/records/kinds';
 import { see, seen, useRows } from '@/records/seen';
 import { useSorry } from '@/records/useSave';
@@ -169,7 +170,8 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
         if (lane) {
           const key = JSON.parse(lane) as Part['key'];
           const keys = groups.shown ?? everyGroup(by);
-          if (key !== part.key) set({ groups: { ...groups, shown: keys.filter((one) => one !== key).toSpliced(keys.indexOf(part.key), 0, key) } });
+          const [from, to] = [keys.indexOf(key), keys.indexOf(part.key)];
+          if (from !== to && from >= 0 && to >= 0) set({ groups: { ...groups, shown: moved(keys, from, to) } });
           return;
         }
         const at = shown.slice(0, placeAt(event)).filter(({ id }) => !dragged?.includes(id)).length;

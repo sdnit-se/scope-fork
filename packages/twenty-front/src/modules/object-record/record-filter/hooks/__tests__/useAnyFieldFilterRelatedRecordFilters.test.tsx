@@ -22,7 +22,7 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
   </BaseWrapper>
 );
 
-const SAAB_COMPANIES_FILTER = { companyId: { in: ['saab-id'] } };
+const GRANIT_COMPANIES_FILTER = { companyId: { in: ['granit-id'] } };
 
 describe('useAnyFieldFilterRelatedRecordFilters', () => {
   it('only returns matches found for the current search value', () => {
@@ -40,14 +40,14 @@ describe('useAnyFieldFilterRelatedRecordFilters', () => {
     );
 
     act(() => {
-      result.current.setAnyFieldFilterValue('Saab');
+      result.current.setAnyFieldFilterValue('Granit');
       result.current.setRelatedRecordFilters({
-        company: { filterValue: 'Saab', filter: SAAB_COMPANIES_FILTER },
+        company: { filterValue: 'Granit', filter: GRANIT_COMPANIES_FILTER },
       });
     });
 
     expect(result.current.relatedRecordFilters).toEqual([
-      SAAB_COMPANIES_FILTER,
+      GRANIT_COMPANIES_FILTER,
     ]);
 
     act(() => {

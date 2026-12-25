@@ -40,12 +40,12 @@ describe('computeRecordCreationDefaults', () => {
         objectNameSingular: 'opportunity',
         fields: opportunityFields,
         draftRecord: { pointOfContactId: 'robert' },
-        currentWorkspaceMemberId: 'stefan',
+        currentWorkspaceMemberId: 'vera',
         getRecord: (id) =>
           id === 'robert' ? ({ id, companyId: 'polisen' } as never) : undefined,
       }),
     ).toEqual({
-      ownerId: 'stefan',
+      ownerId: 'vera',
       engagementType: 'CONSULTING',
       salesStage: 'QUALIFICATION',
       companyId: 'polisen',
@@ -58,13 +58,13 @@ describe('computeRecordCreationDefaults', () => {
         objectNameSingular: 'opportunity',
         fields: opportunityFields,
         draftRecord: {
-          ownerId: 'petter',
+          ownerId: 'oskar',
           engagementType: 'RECRUITMENT',
           salesStage: 'PROPOSAL',
-          companyId: 'saab',
+          companyId: 'granit',
           pointOfContactId: 'robert',
         },
-        currentWorkspaceMemberId: 'stefan',
+        currentWorkspaceMemberId: 'vera',
         getRecord: () => ({ id: 'robert', companyId: 'polisen' }) as never,
       }),
     ).toEqual({});
@@ -79,9 +79,9 @@ describe('computeRecordCreationDefaults', () => {
           select('companyType', ['A', 'B']),
         ] as never,
         draftRecord: {},
-        currentWorkspaceMemberId: 'stefan',
+        currentWorkspaceMemberId: 'vera',
         getRecord: () => undefined,
       }),
-    ).toEqual({ accountOwnerId: 'stefan' });
+    ).toEqual({ accountOwnerId: 'vera' });
   });
 });

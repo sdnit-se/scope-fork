@@ -21,3 +21,9 @@ export const profileState = createAtomState<Myself | null>({
   key: 'profileState',
   defaultValue: null,
 });
+
+let look = async () => true;
+
+/** Whether the same person is signed in after all, for whoever has been told that nobody is. If not, the page where one signs in shows itself. */
+export const isStillIn = () => look();
+export const lookWith = (how: () => Promise<boolean>) => void (look = how);

@@ -29,7 +29,7 @@ pub struct Values {
 }
 
 /// Somebody who does not exist, to look at a mail with.
-pub fn Values.sample() -> Values { Values { first_name: .Some("Anna"), company: .Some("Exempel AB"), title: .Some("IT-chef"), owner_name: .Some("Stefan H."), month: .Some("NOVEMBER"), booking_link: .Some("https://example.com") } }
+pub fn Values.sample() -> Values { Values { first_name: .Some("Anna"), company: .Some("Exempel AB"), title: .Some("IT-chef"), owner_name: .Some("Vera H."), month: .Some("NOVEMBER"), booking_link: .Some("https://example.com") } }
 
 priv fn Values.of(v: Values, field: str, otherwise: str) -> str {
     let held = match field { "firstName" => v.first_name.clone(), "company" => v.company.clone(), "title" => v.title.clone(), "ownerName" => v.owner_name.clone(), "month" => v.month.clone(), _ => v.booking_link.clone() }

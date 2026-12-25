@@ -94,7 +94,7 @@ const submission: WebsiteIntakeItem = {
   handledByName: null,
   opportunityId: null,
   pageUrl: null,
-  name: 'Malin',
+  name: 'Signe',
   email: null,
   company: null,
   phone: null,
@@ -342,7 +342,7 @@ it('respects hidden ownership and stage fields', async () => {
 it.each([
   { kind: 'RECRUITMENT' },
   { kind: null },
-  { sourceFormId: 'shebang-site:career' },
+  { sourceFormId: 'website:career' },
 ])('excludes non-inbox forms %j', async (overrides) => {
   records.websiteForm = [{ ...form, ...overrides }];
   try {

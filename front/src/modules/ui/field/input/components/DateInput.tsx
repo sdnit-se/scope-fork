@@ -1,100 +1,71 @@
-import { useCallback, useRef, useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
+import { useRef } from 'react';
+import { type Temporal } from 'temporal-polyfill';
 
-import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
+import { InputSorry } from '@/ui/field/input/components/InputSorry';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
-import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
-import { useStore } from 'jotai';
-import { type Nullable } from 'twenty-shared/types';
+import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
+import { DATE_PICKER_CONTAINER_WIDTH } from '@/ui/input/components/internal/date/constants/DatePickerContainerWidth';
+import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
+
+type Day = Temporal.PlainDate | null | undefined;
 
 export type DateInputProps = {
   instanceId: string;
-  value: Nullable<string>;
-  onEnter: (newDate: Nullable<string>) => void;
-  onEscape: (newDate: Nullable<string>) => void;
-  onClickOutside: (
-    event: MouseEvent | TouchEvent,
-    newDate: Nullable<string>,
-  ) => void;
-  clearable?: boolean;
-  onChange?: (newDate: Nullable<string>) => void;
-  onClear?: () => void;
-  onSubmit?: (newDate: Nullable<string>) => void;
-  hideHeaderInput?: boolean;
+  /** What stands in the box, as it is typed. */
+  text: string;
+  /** The day that it says, or nothing when it says none. */
+  day: Day;
+  /** Whether somebody has begun to type it already, on the cell. */
+  isBegun: boolean;
+  /** What is wrong with it. */
+  sorry?: string;
+  onType: (text: string) => void;
+  onPick: (day: string) => void;
+  onClear: () => void;
+  onEnter: (day: Day) => void;
+  onEscape: (day: Day) => void;
+  onTab: (day: Day) => void;
+  onShiftTab: (day: Day) => void;
+  onClickOutside: (event: MouseEvent | TouchEvent, day: Day) => void;
 };
 
+/** A day, typed in a box or picked in the calendar under it. */
 export const DateInput = ({
   instanceId,
-  value,
-  onEnter,
-  onEscape,
-  onClickOutside,
-  clearable,
-  onChange,
+  text,
+  day,
+  isBegun,
+  sorry,
+  onType,
+  onPick,
   onClear,
-  onSubmit,
-  hideHeaderInput,
+  ...leaving
 }: DateInputProps) => {
-  const store = useStore();
-
-  const [internalValue, setInternalValue] = useState(value);
-
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  const handleChange = (newDate: string | null) => {
-    setInternalValue(newDate);
-    onChange?.(newDate);
-  };
-
-  const handleClear = () => {
-    setInternalValue(null);
-    onClear?.();
-  };
-
-  const handleClose = (newDate: string | null) => {
-    setInternalValue(newDate);
-    onSubmit?.(newDate);
-  };
-
-  const handleEnter = () => {
-    onEnter(internalValue);
-  };
-
-  const handleEscape = () => {
-    onEscape(internalValue);
-  };
-
-  const handleClickOutside = useCallback(
-    (event: MouseEvent | TouchEvent) => {
-      const currentFocusId = store.get(currentFocusIdSelector.atom);
-
-      if (currentFocusId === instanceId) {
-        onClickOutside(event, internalValue);
-      }
-    },
-    [instanceId, onClickOutside, internalValue, store],
-  );
-
+  const { t } = useLingui();
+  const box = useRef<HTMLDivElement>(null);
   useRegisterInputEvents({
     focusId: instanceId,
-    inputRef: wrapperRef,
-    inputValue: internalValue,
-    onEnter: handleEnter,
-    onEscape: handleEscape,
-    onClickOutside: handleClickOutside,
+    inputRef: box,
+    inputValue: day,
+    ...leaving,
   });
 
   return (
-    <div ref={wrapperRef}>
+    <div ref={box} style={{ width: DATE_PICKER_CONTAINER_WIDTH }}>
+      <TypedLine
+        label={t`Date`}
+        text={text}
+        isWrong={sorry !== undefined}
+        opens={isBegun ? 'atEnd' : 'marked'}
+        onType={onType}
+      />
+      <InputSorry sorry={sorry} />
       <DatePicker
         instanceId={instanceId}
-        plainDateString={internalValue ?? null}
-        onChange={handleChange}
-        onClose={handleClose}
-        clearable={clearable ?? false}
-        onEnter={onEnter}
-        onEscape={onEscape}
-        onClear={handleClear}
-        hideHeaderInput={hideHeaderInput}
+        plainDateString={day?.toString() ?? null}
+        onPick={onPick}
+        onClear={onClear}
       />
     </div>
   );

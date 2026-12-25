@@ -160,7 +160,7 @@ async fn a_custom_object_comes_back_with_each_value_shaped_by_its_type() {
           "createdByName", "updatedByName")
         VALUES ('30000000-0000-4000-8000-000000000001', 'Spak', 'Ny', '40000000-0000-4000-8000-000000000001', 'SMALL', '{{SMALL,LARGE}}',
           1500000, 'SEK', true, 2.5, '2026-12-01', '2026-12-11 10:00:00+00', 'https://spak.example', '# Manual', 'Malmö', '{{blå,röd}}',
-          'spak@example.se', 'Kim', 'Ek', '701234567', '20000000-0000-4000-8000-000000000001', '{ANNA}', 'Test', 'Test')"#
+          'spak@example.se', 'Kim', 'Alm', '701234567', '20000000-0000-4000-8000-000000000001', '{ANNA}', 'Test', 'Test')"#
     );
     sqlx::raw_sql(AssertSqlSafe(insert)).execute(&scope.admin).await.unwrap();
     for (needle, field) in [
@@ -169,7 +169,7 @@ async fn a_custom_object_comes_back_with_each_value_shaped_by_its_type() {
         ("1.5", "price"),
         ("2.5", "weight"),
         ("RÖD", "tags"),
-        ("Kim Ek", "keeper"),
+        ("Kim Alm", "keeper"),
         ("MALMÖ", "depot"),
         ("Anna Berg", "holder"),
     ] {
@@ -192,7 +192,7 @@ async fn a_custom_object_comes_back_with_each_value_shaped_by_its_type() {
         "price": { "amountMicros": 1500000, "currencyCode": "SEK" }, "active": true, "weight": 2.5,
         "madeOn": "2026-12-01", "checkedAt": "2026-12-11T10:00:00.000000Z", "site": { "primaryLinkUrl": "https://spak.example" },
         "manual": { "markdown": "# Manual" }, "depot": { "addressCity": "Malmö" }, "tags": ["blå", "röd"],
-        "contactEmails": { "primaryEmail": "spak@example.se" }, "keeper": { "firstName": "Kim", "lastName": "Ek" },
+        "contactEmails": { "primaryEmail": "spak@example.se" }, "keeper": { "firstName": "Kim", "lastName": "Alm" },
         "hotline": { "primaryPhoneNumber": "701234567" },
         "maker": { "id": "20000000-0000-4000-8000-000000000001", "name": "Nordkraft AB" },
         "holder": { "id": ANNA, "name": "Anna Berg" },

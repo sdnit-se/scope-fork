@@ -4,6 +4,7 @@ import { v4 } from 'uuid';
 
 import { kindOf, kindsState } from '@/records/kinds';
 import { keepTyped } from '@/records/keepTyped';
+import { oncePressed } from '@/records/oncePressed';
 import { useMake } from '@/records/useMake';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 
@@ -21,19 +22,20 @@ export const useStart = () => {
   const make = useMake();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
 
-  return async (item: 'note' | 'task', about: Id) => {
-    const id = v4();
-    const endTyped = keepTyped();
-    const isMade = await make(
-      { kind: item, id },
-      { kind: 'about', id: v4(), values: { item: id, target: about } },
-    );
-    if (isMade) {
-      openRecordInSidePanel({
-        recordId: id,
-        objectNameSingular: item,
-        isNewRecord: true,
-      });
-    } else endTyped();
-  };
+  return (item: 'note' | 'task', about: Id) =>
+    oncePressed(async () => {
+      const id = v4();
+      const endTyped = keepTyped();
+      const isMade = await make(
+        { kind: item, id },
+        { kind: 'about', id: v4(), values: { item: id, target: about } },
+      );
+      if (isMade) {
+        openRecordInSidePanel({
+          recordId: id,
+          objectNameSingular: item,
+          isNewRecord: true,
+        });
+      } else endTyped();
+    });
 };

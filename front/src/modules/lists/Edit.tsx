@@ -130,7 +130,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     };
   }, [instanceId, onDone, onSave, save, store]);
 
-  const input = <Input kind={kind} field={field} row={row} typed={typed} />;
+  const input = <Input kind={kind} field={field} row={row} typed={typed} isAlone={onSave !== undefined} />;
 
   return (
     <RecordFieldComponentInstanceContext.Provider value={{ instanceId }}>

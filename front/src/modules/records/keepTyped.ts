@@ -5,8 +5,8 @@ const isWritten = (target: EventTarget | null) =>
 /** The keys that go on from what was typed, to the next field or to the end. */
 const KEYS = ['Tab', 'Enter'];
 
-/** As long as something new takes to open on a slow line. */
-const WAITS = 5_000;
+/** As long as something new takes to open on a slow line, where each of several answers takes seconds. */
+const WAITS = 20_000;
 
 /** Ctrl and A, by which somebody marks what stands in the field that they have pressed, to write something else. */
 const MARK = 'Mark';

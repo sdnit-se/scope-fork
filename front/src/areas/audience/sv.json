@@ -141,5 +141,6 @@
   "import": "Importen",
   "There are more than {most} people on that list, and a mailing goes to {most} at most. Choose a smaller list, or split this one.": "Det är fler än {most} personer på listan, och ett utskick går till högst {most}. Välj en mindre lista, eller dela den här.",
   "Say where it comes from.": "Skriv var det kommer ifrån.",
-  "Say where it comes from in 2,000 characters.": "Skriv var det kommer ifrån med högst 2 000 tecken."
+  "Say where it comes from in 2,000 characters.": "Skriv var det kommer ifrån med högst 2 000 tecken.",
+  "A mailing list follows this view, and would go to others without it. Say first whom that list is for.": "En utskickslista följer den här vyn och skulle gå till andra utan den. Säg först vilka den listan är till för."
 }

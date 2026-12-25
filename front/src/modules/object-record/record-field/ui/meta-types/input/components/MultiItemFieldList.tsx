@@ -2,11 +2,10 @@ import { MultiItemFieldSearchHeader } from '@/object-record/record-field/ui/meta
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { OverlayMenuList } from '@/ui/layout/overlay/components/OverlayMenuList';
 import { OverlayMenuListSeparator } from '@/ui/layout/overlay/components/OverlayMenuListSeparator';
-import { type ReactNode, type Ref } from 'react';
+import { type ReactNode } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 
 type MultiItemFieldListProps = {
-  ref: Ref<HTMLDivElement>;
   children?: ReactNode;
   hasItems: boolean;
   footerInput?: ReactNode;
@@ -17,7 +16,6 @@ type MultiItemFieldListProps = {
 };
 
 export const MultiItemFieldList = ({
-  ref,
   children,
   hasItems,
   footerInput,
@@ -30,7 +28,6 @@ export const MultiItemFieldList = ({
 
   return (
     <OverlayMenuList
-      ref={ref}
       width={GenericDropdownContentWidth.Large}
       header={
         shouldShowSearch ? (

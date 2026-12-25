@@ -7,10 +7,7 @@ import { IconChevronRight, IconFilter, IconPlus, IconTrash, IconUserCircle } fro
 
 import { ChoiceTag, wordOf } from '@/records/Shown';
 import { fieldOf, kindOf, kindsState, useKind } from '@/records/kinds';
-import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { getSeparatorsForNumberFormat } from '@/localization/utils/getSeparatorsForNumberFormat';
-import { amountIn, shareFrom } from '@/records/numbers';
-import { lookOf } from '@/records/values';
+import { useNumbers } from '@/records/useNumbers';
 import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useWritten } from '@/records/written';
@@ -41,18 +38,6 @@ const listed = (value: unknown): string[] => (Array.isArray(value) ? value : val
 
 /** Whether it is a day, or a moment of one, and not something like `today-7d`. */
 const isDay = ({ type }: Field, value: string) => (type === 'date' || type === 'time') && /^\d{4}-\d\d-\d\d/.test(value);
-
-/** How a number in a test is typed and shown: a share as so many per cent, and all with the reader's own decimal mark. */
-const useNumbers = (field: Field | undefined) => {
-  const { numberFormat } = useNumberFormat();
-  const marks = getSeparatorsForNumberFormat(numberFormat);
-  const isShare = field !== undefined && lookOf(field).as === 'percent';
-  return {
-    isShare,
-    read: (text: string) => (isShare ? shareFrom(text) : amountIn(text, marks)),
-    write: (value: unknown) => String(isShare ? +(Number(value) * 100).toPrecision(15) : value).replace('.', marks.radix),
-  };
-};
 
 /** The names of records that a test is about. */
 const useNames = (field: Field | undefined, value: unknown) => {

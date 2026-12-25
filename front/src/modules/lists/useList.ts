@@ -10,7 +10,7 @@ import { useRows } from '@/records/seen';
 import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { testsIn } from '@/lists/tests';
-import { both, isKept, orderOf, type View, viewOf, wholeKind, withinShown } from '@/lists/view';
+import { both, groupsNow, isKept, orderOf, type View, viewOf, wholeKind, withinShown } from '@/lists/view';
 import { isAnswered } from '@/start/arrangement';
 import { VIEWS } from '@/start/questions';
 
@@ -152,13 +152,14 @@ export const useList = () => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Everything that a list on the screen is, from the view it shows and what somebody has tried since. */
-export const useListOf = (place: string, kind: Kind, views: View[], kept: View, base?: Where): List => {
+export const useListOf = (place: string, kind: Kind, views: View[], saved: View, base?: Where): List => {
   const save = useSave();
-  const [tried, setTried] = useAtom(triedIn(`${place}:${kept.id}`));
+  const [tried, setTried] = useAtom(triedIn(`${place}:${saved.id}`));
   const kinds = useAtomValue(kindsState);
   const may = kindOf(kinds, 'view')?.may ?? [];
 
   return useMemo(() => {
+    const kept = { ...saved, groups: groupsNow(kind, saved.groups) };
     const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, passing: _, ...shown } = tried;
     const [tests, usual] = [testsIn(all ?? undefined), testsIn(kept.ask.where)];
     const more = tests.filter((one) => !usual.some((other) => same(one, other)));
@@ -167,6 +168,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
     const where = isWide ? both(...more) : all;
     const said = words.trim() !== '' && { words: words.trim() };
     const view: View = { ...kept, ...shown, ask: { kind: kind.name, where: where ?? undefined, order } };
+    view.groups = groupsNow(kind, view.groups);
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
     const tryOut = (next: Tried) =>
       setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
@@ -204,10 +206,19 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       },
       reset: () => setTried({}),
     };
-    // `kept` is the same as long as nothing in it changes.
+    // `saved` is the same as long as nothing in it changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [place, kind, views, JSON.stringify(kept), tried, may.join(), JSON.stringify(base)]);
+  }, [place, kind, views, JSON.stringify(saved), tried, may.join(), JSON.stringify(base)]);
 };
+
+/** What leads from a record to the one beside it. One whose column is hidden has others in that column all the same. */
+export const cameOf = ({ kind, view, kept, asked, order }: List): Came => ({
+  kind: kind.name,
+  where: asked.where,
+  order,
+  name: kept.name,
+  by: view.looks === 'calendar' ? undefined : view.groups?.by,
+});
 
 /** Which records are picked, and picking them. */
 export const usePicks = (place: string) => {

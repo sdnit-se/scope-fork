@@ -89,6 +89,23 @@ it('has what was written and not sent when its tab was closed, and not what stan
   expect(last.read('mail about c2')).toBe('Hej Åsa');
 });
 
+it('has both of two that go by the same name, each for a tab of its own, and once what was the same in both', async () => {
+  localStorage.clear();
+  const [first, second] = [await tab(), await tab()];
+  first.write('new person', 'Kim');
+  second.write('new person', 'Åsa');
+  for (const one of [first, second]) one.write('mail about c1', 'Hej Kim');
+  first.close();
+  second.close();
+  const third = await tab();
+  expect(third.read('mail about c1')).toBe('Hej Kim');
+  third.write('mail about c1', '');
+  const fourth = await tab();
+  const names = [third, fourth].map((one) => one.read('new person'));
+  expect(names.sort()).toEqual(['Kim', 'Åsa']);
+  expect(fourth.read('mail about c1')).toBe('');
+});
+
 describe('a browser that is started again and opens its tabs one by one', () => {
   /** Two tabs that somebody has written in, of which the first is open again and has taken the second for closed. */
   const start = async () => {
@@ -125,6 +142,20 @@ describe('a browser that is started again and opens its tabs one by one', () => 
     expect(second.read('mail about c2')).toBe('');
     expect(second.read('mail about c3')).toBe('');
     expect(first.read('mail about c3')).toBe('Hej Bo, hur går det?');
+  });
+
+  it('leaves two that go by the same name each where it was written', async () => {
+    localStorage.clear();
+    const first = await tab();
+    first.write('new person', 'Kim');
+    const memory = { ...sessionStorage };
+    const second = await tab();
+    second.write('new person', 'Åsa');
+    const other = { ...sessionStorage };
+    first.close();
+    second.close();
+    expect((await tab(ME, memory)).read('new person')).toBe('Kim');
+    expect((await tab(ME, other)).read('new person')).toBe('Åsa');
   });
 
   it('gives it back also when the first has been loaded again since', async () => {

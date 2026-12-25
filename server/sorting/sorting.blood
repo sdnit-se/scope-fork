@@ -811,7 +811,7 @@ priv fn undo(ask: UndoSorting) -> scope.Touched needs { scope.Records } fails { 
     if ask.sorted.is_none() {
         // What was only meant is not done any more.
         let meant: Vec<One> = scope.known(sql"SELECT id FROM sorted WHERE member = ${box.member} AND state = 'meant'")?
-        for one in meant { scope.Records.erase(one.id)? }
+        scope.Records.erase_all([one.id for one in meant])?
         stop(box.id, "")?
     }
     if !of.is_empty() { let _ = scope.Records.put([scope.Change.to("sorted", one.id, [scope.to("state", "undoing")]) for one in of])?; apply_later(box.id)? }
@@ -844,7 +844,7 @@ priv fn gone(connections: Vec<scope.Done>) needs { scope.Records } fails { scope
         SELECT x.id FROM connection c JOIN (SELECT id, member FROM label UNION ALL SELECT id, member FROM sorted) x ON x.member = c.member WHERE c.id = ANY (${scope.listed(["${one.record}" for one in connections])}::uuid[]) AND c.purpose = 'sort' AND c.over_at IS NOT NULL
           AND NOT EXISTS (SELECT FROM connection o WHERE o.member = c.member AND o.purpose = 'sort' AND o.over_at IS NULL)
         """)?
-    for one in all { scope.Records.erase(one.id)? }
+    scope.Records.erase_all([one.id for one in all])?
 }
 
 // ── What it has done ──

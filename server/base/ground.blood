@@ -163,9 +163,13 @@ pub struct Undo {
     pub also: Vec<Id> = [],
 }
 
-@derive(Copy, std.Json, Ts)
+@derive(std.Json, Ts)
 @std.Json(deny_unknown_fields)
-pub struct Erase { pub id: Id }
+pub struct Erase {
+    pub id: Id,
+    /// Others that go with it, a hundred or so at a time.
+    pub also: Vec<Id> = [],
+}
 
 @derive(std.Json, Ts)
 pub struct Lines { pub changes: Vec<Told> }
@@ -204,8 +208,10 @@ priv fn kinds(_ask: Nothing) -> Shapes needs { Records } fails { Refusal } {
 }
 
 priv fn erase(ask: Erase) -> Touched needs { Records } fails { Refusal } {
-    Records.erase(ask.id)?
-    Touched { touched: 1 }
+    let all: Vec<Id> = [ask.id]
+    all.append_cloned(ask.also)
+    Records.erase_all(all)?
+    Touched { touched: all.len() }
 }
 
 priv fn me(_ask: Nothing) -> Me needs { Records } {

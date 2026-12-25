@@ -95,7 +95,7 @@ export const orderOf = (kind: Kind, order: string[] | undefined) => {
 export const sortOf = (order: string) => ({ field: order.replace(/^-/, ''), down: order.startsWith('-') });
 
 export const maySort = ({ type }: Field) =>
-  !['data', 'secret', 'choices', 'emails', 'phones', 'any', 'links', 'id'].includes(type);
+  !['data', 'prose', 'secret', 'choices', 'emails', 'phones', 'any', 'links', 'id'].includes(type);
 
 /** Whether records can stand in columns by it. */
 export const mayGroup = ({ type, choices }: Field) =>

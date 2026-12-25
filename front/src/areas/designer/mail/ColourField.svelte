@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+
   import { t } from '../lib/text.ts';
   import Icon from '../ui/Icon.svelte';
   import Popover from '../ui/Popover.svelte';
@@ -18,6 +20,13 @@
   let wrong = $state(false);
 
   let open = $state(false);
+
+  const chosen = getContext<() => string>('chosen');
+
+  $effect(() => {
+    chosen();
+    wrong = false;
+  });
 
   /** Whatever is chosen takes the place of a code that was none. */
   function choose(next: Colour) {
@@ -46,8 +55,8 @@
   <span class="prop-label">{label}</span>
   <div class="prop-control">
     <button type="button" class="current" aria-label="{label}: {colourName(value, brand)}" onclick={(event) => {
+        open = true;
         popover?.toggle(event.currentTarget);
-        open = !open;
       }}>
       <span class={['swatch', { empty: shown === '' }]} style:background-color={shown === '' ? undefined : shown}></span>
       <span class="one-line">{colourName(value, brand)}</span>

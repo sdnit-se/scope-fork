@@ -152,7 +152,7 @@ priv fn compared_now(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { 
 priv fn told_by_comparison() -> str needs { Old, New, Crypto } fails { Trouble } { std.text.join((looked_over(whole_plan()?, []) catch { e => fail loud(e) }).1.said, "\n") }
 
 /// Hands areas over and says the last line of what came of it, or why not.
-priv fn handing(areas: Vec<str>, aside: u64 = 0, waits: u64 = 0) -> str needs { Old, New, Crypto } fails { Trouble } {
+priv fn handing(areas: Vec<str>, aside: u64 = 0, waits: u64 = 0) -> str needs { Old, New, Crypto, std.Log } fails { Trouble } {
     let (done, said) = handed_over(whole_plan()?, areas, aside, waits) catch { e => fail loud(e) }
     if done { return "done" }
     let all = std.text.join(said, "\n")

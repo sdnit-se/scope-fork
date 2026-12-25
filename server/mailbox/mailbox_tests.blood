@@ -49,6 +49,26 @@ priv fn plain_mail(from: str, id: str, more: str, text: str, minutes: i64 = 0) -
 /// The conversations as somebody sees them.
 priv fn threads(by: Actor, fields: str) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { tried(by, "find", asking("thread", "{\"fields\":$fields,\"order\":[\"-latest\"]}"))? }
 
+test "a mail stands once on a timeline that takes several pages, wherever it came between what else has happened" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, _, kim) = (hired("Sven", ["seller"])?, shared_mailbox()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", kim, [to("given", "Kim"), to("email", "kim@kund.test")])]))?
+            for id in ["a1@kund.test", "a2@kund.test"] { let _ = arrives(plain_mail("Kim <kim@kund.test>", id, "", id)?)? }
+            Db.say("BEGIN; ALTER TABLE message DISABLE TRIGGER keep; UPDATE message SET made_at = now() - interval '25 minutes' WHERE body = 'a2@kund.test'; ALTER TABLE message ENABLE TRIGGER keep; COMMIT")?
+            Db.say("INSERT INTO change (at, kind, record, was, now) SELECT now() + make_interval(secs => i - 2000), 'person', '$kim', '{\"title\": \"a\"}', '{\"title\": \"b\"}' FROM generate_series(1, 2100) i")?
+            let (before, found): (Option<u64>, Vec<u64>) = (.None, [])
+            loop {
+                let page: scope.activity.Happenings = decoded(std.json.encode(tried(sven, "timeline", scope.activity.Timeline { record: kim, before })?))?
+                found.push(page.entries.filter({ one => one.kind == "message" }).len())
+                before = page.more
+                if before.is_none() { break }
+            }
+            std.test.assert_msg(found == [1, 1, 0], std.json.encode(found))
+        }
+    }
+}
+
 test "a mail to the shared address is told of, fetched and kept once, and stands on whoever wrote it" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

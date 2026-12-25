@@ -246,6 +246,10 @@ test "what somebody pressed is what they saw, and nothing goes when anything has
                 let _ = tried(olga, "change", change)?
                 assert refusal(olga, "mailing.write", scope.mailings.WriteMailing { draft: mail, from: "hello@example.test", at: .None, seen }).starts_with("moved: Something has changed since you looked.")
             }
+            // Without a subject everybody would get the name that the mail has among colleagues.
+            let _ = tried(olga, "change", these([Change.to("draft", mail, [to("content", as_json(mail_of(heading("p", "Hejsan")).replace("Hej {{firstName|du}}", " "))?)])]))?
+            assert at(looked(olga, mail)?, "stops") == "[\"no_subject\"]" && pressed(olga, mail) == "invalid: The mail has no subject yet. Write one first."
+            let _ = tried(olga, "change", these([Change.to("draft", mail, [to("content", as_json(mail_of(heading("p", "Hejsan")))?)])]))?
             let seen = at(looked(olga, mail)?, "seen")
             let late = "${std.num.parse_u64(seen.split(".")[0])? - 901}.${seen.split(".")[1]}"
             assert refusal(olga, "mailing.write", scope.mailings.WriteMailing { draft: mail, from: "hello@example.test", at: .None, seen: late }).starts_with("moved")

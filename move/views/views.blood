@@ -68,10 +68,10 @@ priv fn renamed(value: str, renamed: str) -> str { "coalesce($renamed ->> ($valu
 
 priv const TOTALS: str = "'{\"SUM\":\"sum\",\"AVG\":\"average\",\"MIN\":\"least\",\"MAX\":\"most\",\"COUNT\":\"count\",\"COUNT_UNIQUE_VALUES\":\"different\",\"COUNT_EMPTY\":\"empty\",\"COUNT_NOT_EMPTY\":\"filled\",\"COUNT_TRUE\":\"yes\",\"COUNT_FALSE\":\"no\",\"PERCENTAGE_EMPTY\":\"empty_share\",\"PERCENTAGE_NOT_EMPTY\":\"filled_share\"}'::jsonb"
 
-/// Two that have the same place stood there in the order that they came in.
+/// Of two that have the same place the one that was changed last stood last there, since the old program reads them as they lie in the table.
 priv const COLUMNS: str = """
-    (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', field, 'width', width, 'total', total)) ORDER BY place, made, id) FROM (
-      SELECT DISTINCT ON (field) * FROM (SELECT x.id, x."createdAt" AS made, ${field_of("x")} AS field, (${moving.as_changed("x", "size")})::numeric AS width, (${moving.as_changed("x", "position")})::numeric AS place, $TOTALS ->> ${moving.as_changed("x", "aggregateOperation")} AS total
+    (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', field, 'width', width, 'total', total)) ORDER BY place, changed, id) FROM (
+      SELECT DISTINCT ON (field) * FROM (SELECT x.id, x."updatedAt" AS changed, ${field_of("x")} AS field, (${moving.as_changed("x", "size")})::numeric AS width, (${moving.as_changed("x", "position")})::numeric AS place, $TOTALS ->> ${moving.as_changed("x", "aggregateOperation")} AS total
         FROM core."viewField" x WHERE x."viewId" = t.id AND x."deletedAt" IS NULL AND ${moving.as_changed("x", "isVisible")} = 'true' OFFSET 0) y WHERE field IS NOT NULL ORDER BY field, place, id) z)
     """
 

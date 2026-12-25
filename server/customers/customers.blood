@@ -83,6 +83,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("origin_owner", "Owner before the import", .Text, program: true)
     b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?
     b.rule("a-deal-is-with-the-company-of-its-contact", ["deal"], ["contact"], with_company)?
+    b.stands_first("deal")
     b.once("whoever makes it has it", "ALTER TABLE company ALTER owner SET DEFAULT in_person(); ALTER TABLE deal ALTER owner SET DEFAULT in_person()")
 }
 

@@ -211,8 +211,10 @@ const Fields = ({ form, kind, page }: FormProps) => {
         ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??
           []),
       ];
-      // Nothing has had the focus yet while the first one is open from the start.
-      const at = Math.max(0, all.indexOf(last.current as HTMLElement));
+      // Nothing has had the focus yet while the first one is open from the start. Before it there may be a button.
+      const at = last.current
+        ? all.indexOf(last.current as HTMLElement)
+        : all.findIndex((one) => one.matches('[data-field]'));
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();

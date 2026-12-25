@@ -1,0 +1,41 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { around, field, kind } from '@/records/__tests__/cell';
+import { mayBegin } from '@/records/kinds';
+import { useBegin } from '@/records/useBegin';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+
+const news = kind('news', [
+  field('name', { needed: true }),
+  field('day', { type: 'date', needed: true }),
+]);
+
+it('offers nothing that has to hold what only Scope writes', () => {
+  const mailing = kind('mailing', [
+    field('name', { needed: true, sets: false }),
+  ]);
+
+  expect([news, mailing, { ...news, may: ['see'] }].map(mayBegin)).toEqual([
+    true,
+    false,
+    false,
+  ]);
+});
+
+it('asks for what a record cannot be without, and does not make it before', async () => {
+  globalThis.fetch = jest.fn(() => new Promise<Response>(() => {}));
+  const { store, World } = around([news]);
+  const Begin = () => {
+    const begin = useBegin();
+
+    return <button onClick={() => void begin('news')}>begin</button>;
+  };
+  render(<Begin />, { wrapper: World });
+  await userEvent.click(screen.getByText('begin'));
+
+  expect(
+    store.get(sidePanelNavigationStackState.atom).map(({ page }) => page),
+  ).toEqual(['record-creation-form']);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});

@@ -166,5 +166,8 @@
   "{email} is invited already.": "{email} är redan inbjuden.",
   "Anybody can have an address at {name}.": "Vem som helst kan ha en adress på {name}.",
   "The address has to be at {name}.": "Adressen måste vara på {name}.",
-  "{name} is the company's already.": "{name} är redan företagets."
+  "{name} is the company's already.": "{name} är redan företagets.",
+  "Only Scope itself has that role.": "Bara Scope självt har den rollen.",
+  "Somebody else has to take over.": "Någon annan måste ta över.",
+  "A colleague decides who comes in and what they may do, signed in as themselves at {address}/settings/members.": "En kollega bestämmer vem som kommer in och vad de får göra, inloggad som sig själv på {address}/settings/members."
 }

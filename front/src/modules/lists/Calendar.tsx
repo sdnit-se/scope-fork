@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { scope } from 'scope';
 import { Temporal } from 'temporal-polyfill';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -10,7 +10,7 @@ import { IconChevronLeft, IconChevronRight, IconPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { fieldOf } from '@/records/kinds';
+import { fieldOf, mayBegin } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
@@ -27,7 +27,11 @@ import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { Card, useCards } from '@/lists/Card';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
+import { useSay } from '@/lists/useSay';
+import { useTakeBack } from '@/lists/useTakeBack';
 import { both } from '@/lists/view';
+import { PageFocusId } from '@/types/PageFocusId';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 
 /** Cards that show on a day until somebody asks for the others. */
 const FEW = 5;
@@ -122,8 +126,10 @@ export const Calendar = () => {
   const { i18n } = useLingui();
   const store = useStore();
   const sorry = useSorry();
+  const say = useSay();
   const makeNew = useNew();
   const { place, kind, view, where, trashed, set } = useList();
+  const takeBack = useTakeBack(kind.name);
   const picks = usePicks(place);
   const { card, ears, editor } = useCards();
   const { closeDropdown } = useCloseDropdown();
@@ -138,6 +144,10 @@ export const Calendar = () => {
   const [whole, setWhole] = useState<string>();
   /** Cards that have been dropped on a day, until the next answer has them there. */
   const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
+
+  // What was done on another list is not taken back from this one.
+  useEffect(() => store.set(doneState, []), [store, place, view.id]);
+  useHotkeysOnFocusedElement({ keys: ['ctrl+z', 'meta+z'], callback: () => void takeBack(), focusId: PageFocusId.RecordIndex, dependencies: [takeBack], options: { enableOnFormTags: false, enableOnContentEditable: false } });
 
   const { groups } = view;
   const per = groups?.per === 'day' || groups?.per === 'week' ? groups.per : 'month';
@@ -169,6 +179,7 @@ export const Calendar = () => {
     onDay.set(day, [...(onDay.get(day) ?? []), row]);
   }
 
+  const said = (options: Intl.DateTimeFormatOptions, day: Temporal.PlainDate) => new Intl.DateTimeFormat(i18n.locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day.toString()}T00:00:00Z`));
   const move = async (day: Temporal.PlainDate) => {
     const ids = dragged ?? [];
     setDragged(undefined);
@@ -181,15 +192,16 @@ export const Calendar = () => {
     if (changes.length === 0) return;
     setMoved({ ids, to: day.toString(), since: rows });
     try {
-      const { id: call } = await scope.change(changes);
-      store.set(doneState, (was) => [...was, [call]]);
+      const calls = [(await scope.change(changes)).id];
+      store.set(doneState, (was) => [...was, calls]);
+      const to = said({ day: 'numeric', month: 'long' }, day);
+      say(t`Moved to ${to}`, () => takeBack(calls));
     } catch (error) {
       setMoved(undefined);
       sorry(error, kind.name);
     }
   };
 
-  const said = (options: Intl.DateTimeFormatOptions, day: Temporal.PlainDate) => new Intl.DateTimeFormat(i18n.locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day.toString()}T00:00:00Z`));
   const words =
     per === 'day'
       ? said({ dateStyle: 'full' }, at)
@@ -279,7 +291,7 @@ export const Calendar = () => {
               onDrop={() => void move(day)}
             >
               <header>
-                {kind.may.includes('make') && by.sets && !trashed && <Button size="sm" variant="ghost" aria-label={t`Create record`} startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where, { [name]: beginning(day) })} />}
+                {mayBegin(kind) && by.sets && !trashed && <Button size="sm" variant="ghost" aria-label={t`Create record`} startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where, { [name]: beginning(day) })} />}
                 <b>{day.day}</b>
               </header>
               {shown.map(({ id }) => (

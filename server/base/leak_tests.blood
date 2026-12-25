@@ -45,8 +45,9 @@ priv fn marked() -> (Map<str, Vec<Id>>, Vec<Mark>) needs { Db, Vault, Outside } 
                 .Phones => ("[\"+46${70_000_000 + n}\"]", "${70_000_000 + n}"),
                 .Web => ("\"$word.example.test\"", word),
                 .Emails => ("[\"$word@example.test\"]", word),
-                .Number => ("${7_000_000 + n}", "${7_000_000 + n}"),
-                .Money => ("{\"amount\":${7_000_000 + n},\"currency\":\"SEK\"}", "${7_000_000 + n}"),
+                // So long that no id has it by chance. Of seven digits one now and then had.
+                .Number => ("${7_000_000_000 + n}", "${7_000_000_000 + n}"),
+                .Money => ("{\"amount\":${7_000_000_000 + n},\"currency\":\"SEK\"}", "${7_000_000_000 + n}"),
                 .Date => ("\"${1000 + n}-02-03\"", "${1000 + n}-02-03"),
                 .Time => ("\"${1000 + n}-02-03T04:05:06Z\"", "${1000 + n}-02-03T04"),
                 .Data => ("{\"it\":\"$word\"}", word),

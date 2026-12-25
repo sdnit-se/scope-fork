@@ -218,7 +218,7 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     searchMentionRecords;
 
   return (
-    <StyledEditor>
+    <StyledEditor data-text-of={id}>
       <AdvancedTextEditor
         editor={editor}
         readonly={isReadOnly}

@@ -65,3 +65,16 @@ it('is open with what was typed when the page was closed before that was saved',
   await userEvent.type(screen.getByRole('textbox'), ' snart{Enter}');
   await waitFor(() => expect(saved.at(-1)).toEqual({ name: 'Ring Kim snart' }));
 });
+
+it('has whoever names a new note write on in its text after Enter', async () => {
+  const { saved } = show({ id: 'd' });
+  const text = document.createElement('div');
+  text.innerHTML = '<div contenteditable="true" tabindex="0"></div>';
+  text.dataset.textOf = 'd';
+  document.body.append(text);
+  await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
+  await userEvent.type(screen.getByRole('textbox'), 'Ring Kim{Enter}');
+  expect(text.firstElementChild).toHaveFocus();
+  await waitFor(() => expect(saved).toEqual([{ name: 'Ring Kim' }]));
+  text.remove();
+});

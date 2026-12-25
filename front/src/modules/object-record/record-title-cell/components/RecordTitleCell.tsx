@@ -5,6 +5,7 @@ import { type Kind } from 'scope';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { writeOnIn } from '@/activities/writeOnIn';
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useRecordTitleCell';
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
@@ -105,7 +106,10 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     focusId: id,
     inputRef: box,
     inputValue: values,
-    onEnter: leave,
+    onEnter: (values) => {
+      leave(values);
+      writeOnIn(row.id);
+    },
     // It leaves a name as it was. One that had none gets what was typed.
     onEscape: (values) => {
       if (Object.values(was).every((text) => text === '')) return leave(values);

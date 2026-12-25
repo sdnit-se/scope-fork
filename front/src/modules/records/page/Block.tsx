@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai';
-import { type ComponentType, lazy, Suspense } from 'react';
+import { type ComponentType, Suspense } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
@@ -21,8 +21,9 @@ import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
+import { soon } from '~/utils/soon';
 
-const ProseBlock = lazy(() => import('@/records/page/ProseBlock'));
+const ProseBlock = soon(() => import('@/records/page/ProseBlock'));
 
 const FROM_AREAS: Record<string, ComponentType<BlockProps>> = Object.assign(
   {},

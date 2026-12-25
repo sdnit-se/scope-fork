@@ -119,6 +119,23 @@ describe('a new note', () => {
     expect(other).not.toHaveFocus();
   });
 
+  it('has all that is typed on wait for its text, however long that takes to come', async () => {
+    const page = document.createElement('div');
+    page.dataset.pageOf = 'late';
+    document.body.append(page);
+    const written = jest.fn();
+    document.execCommand = written as never;
+    const open = jest.fn();
+    offerText('late', open);
+    await name('late');
+    await userEvent.keyboard('Hej');
+    expect(open).toHaveBeenCalledTimes(1);
+    await new Promise((next) => setTimeout(next, 4_000));
+    await userEvent.keyboard(' du');
+    Object.defineProperty(textOf('late'), 'isContentEditable', { value: true });
+    await waitFor(() => expect(written.mock.calls).toEqual([['insertText', false, 'Hej du']]));
+  });
+
   it('has its text come with the first letter when that is in another tab', async () => {
     const page = document.createElement('div');
     page.dataset.pageOf = 'e';

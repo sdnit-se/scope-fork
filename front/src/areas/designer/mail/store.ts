@@ -1,5 +1,7 @@
 import { type Id, type Operations, type Refusal, Refused, type Row, type Step, scope } from 'scope';
 
+import { word } from '~/areas/word';
+
 import { has, t } from '../lib/text.ts';
 import { fresh } from './document.ts';
 import { type Brand, type Design, type DesignContent, type Doc, type EmailContent, type FieldValues, type Follower, type SavedSection, type Section, type Sha, blankDesign, wholeDesign, wholeEmail } from './model.ts';
@@ -20,7 +22,7 @@ function no(error: unknown): No {
 
   const { code, field, sentence } = error.refusal;
 
-  return { ok: false, code, field: field ?? undefined, message: has(sentence) ? t(sentence as 'Mail') : code === 'forbidden' ? t('You may not do this.') : sentence };
+  return { ok: false, code, field: field ?? undefined, message: has(sentence) ? t(sentence as 'Mail') : code === 'forbidden' ? t('You may not do this.') : word(sentence) };
 }
 
 const tried = <Body>(ask: Promise<Body>): Promise<Outcome<Body>> => ask.then((body) => ({ ok: true, body }), no);

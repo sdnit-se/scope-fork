@@ -3,33 +3,51 @@
 // 300 ms an answer, with records on a page of their own and beside the list. Then it holds what is stored against what was meant.
 //
 //     ./start company anew -- stand/day/hurry.ts        some three minutes. It ends with 1 when something does not hold
-import type { Page } from "playwright-core"
+//     ./start company anew -- stand/day/hurry.ts --browser=webkit     in Safari, or `firefox`: see front/browser.ts
+import type { BrowserContext, Page } from "playwright-core"
+import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { wait } from "./hands.ts"
 
-const origin = process.env.SCREENS!
+const origin = process.env.SCREENS!, named = process.argv.find((one) => one.startsWith("--browser="))?.slice(10)
 if (!process.env.IN_HURRY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   process.exit(await apart(origin, { IN_HURRY: "yes" }))
 }
-const { chromium } = await import("playwright-core")
-const browser = await chromium.launch()
+const browser = await launch(named)
 
 /** How long somebody takes for a key who does not look at the screen. */
 const PACE = 60
 type Meant = Record<string, unknown>
 let held = 0, lost = 0
 
-async function hurries(who: string, answer: number, beside: boolean) {
+/** Somebody's own browser, in which they are signed in. */
+async function lets_in(who: string) {
   const context = await browser.newContext({ baseURL: origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", viewport: { width: 1440, height: 900 } })
   await context.request.get(`${process.env.CONTROL}/in?pass=start-${who}&to=/`, { maxRedirects: 0 })
+  return context
+}
+const acts = (context: BrowserContext) => async (name: string, input: object) => (await (await context.request.post("/do", { data: { id: crypto.randomUUID(), steps: [{ do: name, with: input }] }, headers: { origin } })).json()).answers[0]
+
+/** Where Tab leads hangs on how a company has arranged its pages, so one that has not has these arranged. */
+async function arrange() {
+  const context = await lets_in("admin"), act = acts(context), { rows } = await act("find", { kind: "page", fields: ["kind"], where: { field: "sort", is: "record" } })
+  const block = (more: object) => ({ id: crypto.randomUUID(), title: "Fields", ...more }), fields = (...fields: string[]) => block({ type: "fields", rest: "shown", groups: [{ fields }] })
+  const blocks = { person: [fields("email", "phone", "company", "title")], task: [fields("due", "state", "owner"), block({ type: "field", field: "body", looks: "editor" })] }
+  for (const [kind, all] of Object.entries(blocks)) if (!rows.some((one: Meant) => one.kind === kind)) await act("change", { changes: [{ kind: "page", id: crypto.randomUUID(), make: true, set: { sort: "record", kind, layout: { tabs: [{ id: crypto.randomUUID(), title: "Home", blocks: all }] } } }] })
+  await context.close()
+}
+
+async function hurries(who: string, answer: number, beside: boolean) {
+  const context = await lets_in(who)
+  await settle(context)
   const page: Page = await context.newPage(); page.setDefaultTimeout(8_000)
-  const act = async (name: string, input: object) => (await (await context.request.post("/do", { data: { id: crypto.randomUUID(), steps: [{ do: name, with: input }] }, headers: { origin } })).json()).answers[0]
-  // Playwright writes å without a key, which reaches nobody where nothing takes text yet.
-  const chromium = await context.newCDPSession(page)
+  const act = acts(context)
+  // Playwright has an American keyboard, and writes å without a key, which reaches nobody where nothing takes text yet.
   const type = async (text: string) => {
     for (const key of text) {
-      for (const type of ["keyDown", "keyUp"] as const) await chromium.send("Input.dispatchKeyEvent", { type, key, ...(type === "keyDown" && { text: key, unmodifiedText: key }), ...(/[a-z]/i.test(key) && { code: `Key${key.toUpperCase()}` }) })
+      if (/[ -~]/.test(key)) await page.keyboard.press(key)
+      else if (await page.evaluate((key) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })), key)) await page.keyboard.insertText(key)
       await wait(PACE)
     }
   }
@@ -82,7 +100,8 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await context.close()
 }
 
+await arrange()
 await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", 300, false)), hurries("colleague", 0, true).then(() => hurries("colleague", 300, true))])
 await browser.close()
-console.log(`${held} as meant, ${lost} not`)
+console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)
 process.exit(lost > 0 ? 1 : 0)

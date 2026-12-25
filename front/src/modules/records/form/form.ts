@@ -15,7 +15,7 @@ import { unsentIn } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 /** What somebody has written in the form for a kind and not made yet, and the records that were made for it. */
-type Left = Pick<Draft, 'made'> & { values: Values };
+type Left = Draft & { values: Values };
 
 export type Form = Draft & {
   kind: string;
@@ -55,7 +55,7 @@ export const useKeepForm = () => {
       const values = typedIn(store, form);
       const left: Left | undefined =
         Object.keys(values).length > 0
-          ? { values, made: form.made }
+          ? { id: form.id, values, made: form.made }
           : form.left;
       unsentIn(store).write(about(form.kind), left ? JSON.stringify(left) : '');
     },
@@ -63,17 +63,22 @@ export const useKeepForm = () => {
   );
 };
 
-/** Fills in what somebody wrote in a form before, but not over what they have written since. */
+/**
+ * Fills in what somebody wrote in a form before, but not over what they have written since. It is the same record as then, or it would be
+ * made twice when it had been and only the answer was lost.
+ */
 export const useTakeLeft = () => {
   const store = useStore();
 
   return useCallback(
     (page: string, { left, ...form }: Form) => {
+      const { id = form.id, values } = left ?? {};
       see(store, form.kind, [
-        { id: form.id, ...left?.values, ...typedIn(store, form) },
+        { ...seen(store, form.id), ...values, ...typedIn(store, form), id },
       ]);
       store.set(formState.atomFamily({ instanceId: page }), {
         ...form,
+        id,
         made: [...form.made, ...(left?.made ?? [])],
       });
     },

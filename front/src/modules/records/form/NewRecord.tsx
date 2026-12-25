@@ -51,6 +51,7 @@ import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { SidePanelFooter } from '@/ui/layout/side-panel/components/SidePanelFooter';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -91,16 +92,6 @@ const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 /** Whether an input holds what cannot be kept, such as half an address. It stays open then, and says so. */
 const wrongInput = () =>
   document.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
-
-/** Leaves the input that is open, with what is typed in it saved on the draft. */
-const leaveInput = (at: EventTarget) =>
-  at.dispatchEvent(
-    new window.KeyboardEvent('keydown', {
-      key: 'Escape',
-      code: 'Escape',
-      bubbles: true,
-    }),
-  );
 
 type FormProps = { form: Form; kind: Kind; page: string };
 
@@ -147,8 +138,6 @@ const Fields = ({ form, kind, page }: FormProps) => {
   }, [keep, form, row]);
   useEffect(() => {
     const leaving = () => {
-      const { activeElement } = document;
-      if (activeElement?.matches('input, textarea')) leaveInput(activeElement);
       if (!isMade.current) keep(form);
     };
     window.addEventListener('pagehide', leaving);
@@ -213,7 +202,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
       // Whoever has been told that it is wrong would let go of it by leaving once more.
-      if (!wrongInput()) leaveInput(event.target);
+      if (!wrongInput()) leaveInputs();
       void create(event.altKey);
     }
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.

@@ -72,6 +72,11 @@ export const MultiSelectInput = ({
         }}
         placeholder={t`Search`}
         aria-label={t`Search`}
+        data-finds-nothing={
+          isNonEmptyString(searchFilter) && !isNonEmptyArray(filteredOptions)
+            ? ''
+            : undefined
+        }
       />
       <Dropdown.Separator />
       <Dropdown.Section scrollable>

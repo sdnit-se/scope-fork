@@ -15,7 +15,7 @@ type FieldInputDropdownProps = {
   children: ReactNode;
   /** What a screen reader calls it. */
   label: string;
-  /** What to save when somebody goes on to the next cell. `marked` is the `data-is` of the option that Enter would pick by the words there. */
+  /** What to save when somebody goes on to the next cell. `marked` is the `data-is` of the option that Enter would pick, if it would. */
   value: (marked: string | undefined) => Values;
   /** What is looked for in it. */
   words?: string;
@@ -60,11 +60,16 @@ export const FieldInputDropdown = ({
 
     event.preventDefault();
     const { currentTarget, target } = event;
-    const marked =
-      words.trim() === ''
+    const isLooking = words.trim() !== '';
+    const reached = (target as Element).closest<HTMLElement>(OPTION);
+    const marked = isLooking
+      ? (reached ?? currentTarget.querySelector<HTMLElement>(OPTION))
+      : // Of several, whoever goes through them has ticked those that they want.
+        multiple
         ? null
-        : ((target as Element).closest<HTMLElement>(OPTION) ??
-          currentTarget.querySelector<HTMLElement>(OPTION));
+        : reached;
+    // Nothing goes by the words, which the list says.
+    if (isLooking && marked === null) return;
     handleTab({ newValue: value(marked?.dataset.is) });
   };
 

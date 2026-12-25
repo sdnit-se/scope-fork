@@ -133,7 +133,7 @@ describe('Tab', () => {
     </>
   );
 
-  it('leads to the button that makes a new one from a name that nothing goes by', async () => {
+  it.each([false, true])('leads to the button that makes a new one from a name that nothing goes by (upwards: %s)', async (upwards) => {
     jest.mocked(scope.call).mockResolvedValue({
       id: '',
       changes: [],
@@ -142,7 +142,7 @@ describe('Tab', () => {
     });
     const { World } = around([kind('company', [field('name')])]);
     const [onPick, onMake] = [jest.fn(), jest.fn()];
-    render(inPanel({ onPick, onMake }), { wrapper: World });
+    render(inPanel({ onPick, onMake, upwards }), { wrapper: World });
     await userEvent.type(await screen.findByRole('textbox'), 'Nybolaget');
     expect(await screen.findByText('Inga poster hittades')).toBeVisible();
     await waitFor(() =>

@@ -228,6 +228,7 @@ export const Picker = ({
   const { hits, isThere, asked, isFresh, sorry, whenFound, isWaiting } =
     useFound(kinds, words);
   const isLooking = words.trim() !== '';
+  const makesOne = useRef<HTMLButtonElement>(null);
   // Each answer is a list of its own, so that the best of it has the keyboard and not one that stood in the answer before.
   const list = `${focusId}-list-${asked}`;
   // Whoever types a name and presses Enter means the one with that name, and not to pick none.
@@ -242,6 +243,7 @@ export const Picker = ({
     ...(isLooking ? [] : mine),
     ...hits.filter(({ id }) => !without.includes(id) && (isLooking || !has(id))),
   ];
+  const isNothing = isLooking && isFresh && shown.length === 0;
   const makes = onMake
     ? kinds.filter((name) => {
         const kind = kindOf(all, name);
@@ -297,20 +299,29 @@ export const Picker = ({
         const isTab = key === Key.Tab && !many && !stays;
         if (!isTab && key !== Key.Enter) return;
         const way = !isTab ? undefined : event.shiftKey ? 'back' : 'on';
-        const isNothing = isLooking && isFresh && shown.length === 0;
-        // From words that nothing goes by, it leads to the button that makes one of them.
-        if (way === 'on' && isNothing && makes.length > 0) return;
         if (isTab) event.preventDefault();
-        if (!isLooking) return isTab ? onLeave(way) : undefined;
-        if (!isFresh) return pickBest(way);
-        if (!isTab || isNothing) return;
-        // Tab goes on with what was typed, as Enter does.
+        if (isLooking && !isFresh) return pickBest(way);
+        if (!isTab) return;
+        // From words that nothing goes by, it leads to the button that makes one of them.
+        if (isNothing) return makesOne.current?.focus();
         const marked = store.get(
           selectedItemIdComponentState.atomFamily({ instanceId: list }),
         );
-        onPick(shown.find(({ id }) => id === marked) ?? shown[0], way);
+        // It goes on with the line that Enter would take, once somebody has looked for one or gone to one with the arrows.
+        const isMeant =
+          isLooking ||
+          (isFresh &&
+            marked !== ((nobody === undefined && shown[0]?.id) || null));
+        if (!isMeant) return onLeave(way);
+        onPick(
+          marked === 'none'
+            ? null
+            : (shown.find(({ id }) => id === marked) ?? shown[0]),
+          way,
+        );
       }}
       autoFocus
+      data-finds-nothing={isNothing ? '' : undefined}
       role="combobox"
     />,
     <DropdownMenuItemsContainer key="found" hasMaxHeight isMultiSelect={many}>
@@ -373,9 +384,10 @@ export const Picker = ({
     </DropdownMenuItemsContainer>,
     makes.length > 0 && (
       <DropdownMenuItemsContainer key="make" scrollable={false}>
-        {makes.map((kind) => (
+        {makes.map((kind, at) => (
           <ListItemButton
             key={kind}
+            ref={at === 0 ? makesOne : undefined}
             startIcon={<IconPlus />}
             onClick={() => onMake?.(kind, words.trim())}
           >

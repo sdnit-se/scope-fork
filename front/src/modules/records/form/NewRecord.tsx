@@ -90,9 +90,11 @@ const StyledLeft = styled.div`
 
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 
-/** Whether an input holds what cannot be kept, such as half an address. It stays open then, and says so. */
+/** Whether an input holds what cannot be kept, such as half an address or a name that no company goes by. It stays open then, and says so. */
 const wrongInput = () =>
-  document.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+  document.querySelector<HTMLInputElement>(
+    'input[aria-invalid="true"], input[data-finds-nothing]',
+  );
 
 /** Whether somebody has typed a word there for a choice or a link, and not picked one yet. */
 const isLooking = (box: EventTarget): box is HTMLInputElement =>

@@ -52,6 +52,9 @@ export const SelectInput = ({
     isDefined(onClear) &&
     normalizeSearchText(emptyLabel).includes(normalizeSearchText(searchFilter));
 
+  const isNothingFound =
+    !shouldShowClearOption && !isNonEmptyArray(optionsInDropdown);
+
   const clearOptionItem = shouldShowClearOption ? (
     <Dropdown.OptionItem
       data-is=""
@@ -75,6 +78,7 @@ export const SelectInput = ({
         }}
         placeholder={t`Search`}
         aria-label={t`Search`}
+        data-finds-nothing={isSearching && isNothingFound ? '' : undefined}
       />
       <Dropdown.Separator />
       <Dropdown.Section scrollable>
@@ -98,7 +102,7 @@ export const SelectInput = ({
           </Dropdown.OptionItem>
         ))}
         {isSearching && clearOptionItem}
-        {!shouldShowClearOption && !isNonEmptyArray(optionsInDropdown) && (
+        {isNothingFound && (
           <Dropdown.Empty>{t`No option found`}</Dropdown.Empty>
         )}
       </Dropdown.Section>

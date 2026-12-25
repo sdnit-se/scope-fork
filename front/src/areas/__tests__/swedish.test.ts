@@ -84,6 +84,19 @@ it('has Swedish for every name that comes from the server', () => {
   expect(named().filter((english) => !known.has(english))).toEqual([]);
 });
 
+it('has Swedish for the choices that keep the English names of the old program', () => {
+  const brought = [
+    'Scheduled',
+    'Canceled',
+    'Outcome unknown',
+    'HubSpot published',
+    'Wix detected fields',
+    'Site',
+  ];
+
+  expect(brought.filter((english) => !known.has(english))).toEqual([]);
+});
+
 const PUT_IN = '…';
 
 /** Reads a text of the server from its first quote on, with one sign for whatever is put into it. */

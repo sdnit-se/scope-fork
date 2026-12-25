@@ -70,5 +70,8 @@
   "Status": "Status",
   "Works at {name}": "Jobbar på {name}",
   "Box that is a yes to opens and clicks being counted": "Rutan som är ett ja till att öppningar och klick räknas",
-  "Words beside the box about opens and clicks": "Orden bredvid rutan om öppningar och klick"
+  "Words beside the box about opens and clicks": "Orden bredvid rutan om öppningar och klick",
+  "HubSpot published": "Publicerat i HubSpot",
+  "Wix detected fields": "Fält som hittades på Wix",
+  "Site": "Webbplatsen"
 }

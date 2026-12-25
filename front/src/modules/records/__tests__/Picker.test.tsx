@@ -227,3 +227,35 @@ it('leaves the keyboard to whoever writes in the next field when nothing is foun
   expect(screen.getByLabelText('next')).toHaveValue('VD i Umeå');
   expect(onPick).not.toHaveBeenCalled();
 });
+
+it('picks none that has only just come under the mouse', async () => {
+  const { World } = around([kind('company', [field('name')])]);
+  const picked = jest.fn();
+  // Each option is as high as the browser would have it.
+  jest
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const n = [...document.querySelectorAll('[data-row]')].indexOf(this);
+      const box = { left: 0, right: 100, top: n * 20, bottom: n * 20 + 20 };
+
+      return { ...box, height: n < 0 ? 0 : 20, width: 100 } as DOMRect;
+    });
+  render(inField(picked), { wrapper: World });
+  const press = async (name: string) => {
+    const target = screen.getByText(name).closest('[data-row]') as HTMLElement;
+    const { top } = target.getBoundingClientRect();
+    const coords = { clientX: 5, clientY: top + 5 };
+    await userEvent.pointer({ keys: '[MouseLeft]', target, coords });
+  };
+  await screen.findByText('Fjordbyn');
+  await userEvent.type(screen.getByRole('textbox'), 'are');
+  await waitFor(() => {
+    answer();
+    expect(screen.queryByText('Fjordbyn')).toBeNull();
+  });
+  await press('Åre Fjäll');
+  expect(picked).not.toHaveBeenCalled();
+  await new Promise((then) => setTimeout(then, 400));
+  await press('Åre Fjäll');
+  expect(picked).toHaveBeenCalledWith(HIT);
+});

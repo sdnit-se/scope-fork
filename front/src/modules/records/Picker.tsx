@@ -2,7 +2,14 @@ import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
 import { useAtomValue, useStore } from 'jotai';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
+import {
+  type Hit,
+  type Linked,
+  moves,
+  scope,
+  sentence,
+  type Step,
+} from 'scope';
 import { Key } from 'ts-key-enum';
 import { ListItemButton } from 'twenty-ui/components/navigation';
 import { IconForbid, IconPlus } from 'twenty-ui/icon';
@@ -79,6 +86,8 @@ export const useFound = (kinds: string[], words: string) => {
           })),
       );
       if (isOver) return;
+      // Whoever presses at that moment means one of those that stood there.
+      moves();
       setFound({
         for: asked,
         hits: [
@@ -159,6 +168,7 @@ const Line = ({
     <ListItemButton
       role="option"
       data-dropdown-item=""
+      data-row={id}
       data-dropdown-option-item={takesEnter ? '' : undefined}
       onClick={onPick}
       focused={useAtomComponentFamilyStateValue(

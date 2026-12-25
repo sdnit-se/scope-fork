@@ -1,9 +1,9 @@
 /**
- * The number that somebody typed or pasted, in whatever way they write one: `1 200 000`, `150 000,50`, `1,234.5` or `12 %`.
+ * The number that somebody typed or pasted, in whatever way they write one: `1 200 000`, `150 000,50` or `1,234.5`.
  * `null` is nothing at all, and `undefined` something that is no number or that could be two, such as `150.000`.
  */
 export const numberFrom = (typed: string): number | null | undefined => {
-  const text = typed.replace(/[\s'’%]/g, '').replace('−', '-');
+  const text = typed.replace(/[\s'’]/g, '').replace('−', '-');
   if (text === '') return null;
 
   const last = Math.max(text.lastIndexOf(','), text.lastIndexOf('.'));
@@ -36,9 +36,9 @@ export const numberFrom = (typed: string): number | null | undefined => {
     : undefined;
 };
 
-/** A share is typed as `12,5` and kept as 0.125. */
+/** A share is typed as `12,5` or `12,5 %` and kept as 0.125. */
 export const shareFrom = (typed: string) => {
-  const number = numberFrom(typed);
+  const number = numberFrom(typed.replace(/\s*%\s*$/, ''));
 
   return typeof number === 'number'
     ? Number((number / 100).toPrecision(15))

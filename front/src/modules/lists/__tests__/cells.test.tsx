@@ -36,6 +36,8 @@ it.each([
   ['a day', field('x', { type: 'date' }), '2026-12-24', '2026 dec. 24'],
   ['a choice', field('x', { type: 'choice', choices }), 'won', 'Vunnen'],
   ['choices in their order', field('x', { type: 'choices', choices }), ['lost', 'won'], 'VunnenFörlorad'],
+  ['words of one’s own', field('x', { type: 'choices' }), ['1021', '1044'], '10211044'],
+  ['a name on the web with its own letters', field('x', { type: 'web' }), 'räksmörgås.example', 'räksmörgås.example'],
   ['some of many links', field('x', { type: 'links', links: 'company' }), { count: 12, first: [link('a', 'Ark'), link('b', 'Bark')] }, /Ark.*Bark\+10$/],
   ['nothing of what is empty', field('x'), null, ''],
 ])('draws %s', (_, one, value, expected) => {

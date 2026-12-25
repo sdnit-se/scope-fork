@@ -7,7 +7,7 @@ import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { cameFrom, led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
+import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { keepTyped } from '@/records/keepTyped';
@@ -101,88 +101,56 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
 });
 
-describe('the words above the page of a record', () => {
-  /** A list and the page of one of its records, which stands so far down as the server says. */
-  const open = async (at: number | null, view = all, trashed_at?: string, isTrash = false) => {
-    serve(names(300));
-    const answers = jest.mocked(scope.act).getMockImplementation()!;
-    jest.mocked(scope.act).mockImplementation((async (does: string, ask: Find) => (does === 'beside' ? { answer: { at, count: 300, rests: [] } } : answers(does as never, ask as never))) as unknown as typeof scope.act);
-    const { store, World } = around([deal]);
-    store.set(cameFrom('deal'), { kind: 'deal', order: ['name'], name: 'All' });
-    if (isTrash) store.set(triedIn(`place:${view.id}`), { trashed: true });
-    const List = () => (
-      <ListContext.Provider value={useListOf('place', deal, [view], view)}>
-        <Table />
-      </ListContext.Provider>
+it('stands where somebody left it when they come back by the words above the page of a record, at the top when by the menu, and with Back as it stood at that step', async () => {
+  serve(names(300));
+  const { World } = around([deal]);
+  const List = () => (
+    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+      <Table />
+    </ListContext.Provider>
+  );
+  const Pages = () => {
+    const goTo = useNavigate();
+    return (
+      <>
+        <button onClick={() => goTo('/objects/deals')}>Menu</button>
+        <button onClick={() => goTo('/record')}>Record</button>
+        <button onClick={() => goTo(-1)}>Back</button>
+        {useLocation().pathname === '/objects/deals' ? <List /> : <Breadcrumb kind={deal} row={{ id: 'id-deal 080', name: 'deal 080' }} />}
+      </>
     );
-    const Pages = () => {
-      const goTo = useNavigate();
-      return (
-        <>
-          <button onClick={() => goTo('/objects/deals')}>Menu</button>
-          <button onClick={() => goTo('/record')}>Record</button>
-          {useLocation().pathname === '/objects/deals' ? <List /> : <Breadcrumb kind={deal} row={{ id: 'id-deal 150', name: 'deal 150', trashed_at }} />}
-        </>
-      );
-    };
-    render(
-      <MemoryRouterAppNavigatorProvider>
-        <Pages />
-      </MemoryRouterAppNavigatorProvider>,
-      { wrapper: World },
-    );
-    const box = async () => {
-      await waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
-      return document.querySelector('[data-row]')!.parentElement!.parentElement!;
-    };
-    return {
-      box,
-      press: (words: string) => userEvent.click(screen.getByRole('button', { name: words })),
-      scroll: async (line: number) => {
-        const it = await box();
-        await act(async () => {
-          it.scrollTop = line * ROW;
-          fireEvent.scroll(it);
-        });
-      },
-    };
   };
-
-  it('lead to the record in the middle of the list', async () => {
-    const { box, press } = await open(151);
-    await screen.findByText(/151\/300/);
-    await press('deal /');
-    const it = await box();
-    await waitFor(() => expect(it.scrollTop).toBe(150.5 * ROW));
+  render(
+    <MemoryRouterAppNavigatorProvider>
+      <Pages />
+    </MemoryRouterAppNavigatorProvider>,
+    { wrapper: World },
+  );
+  const press = async (words: string) => userEvent.click(await screen.findByRole('button', { name: words }));
+  const box = async (row: string) => (await screen.findByText(row)).closest('[data-row]')!.parentElement!.parentElement!;
+  await press('Menu');
+  const first = await box('deal 000');
+  await act(async () => {
+    first.scrollTop = 80 * ROW;
+    fireEvent.scroll(first);
   });
+  await press('Record');
+  await press('deal /');
+  // The browser of the tests does not say by itself that it has scrolled.
+  const again = await box('deal 000');
+  await waitFor(() => expect(again.scrollTop).toBe(80 * ROW));
 
-  it.each([
-    ['thrown away', '2026-12-25T12:00:00Z', false],
-    ['taken out of the trash that is looked through', undefined, true],
-  ])('lead to where somebody was when the record has been %s', async (id, trashedAt, isTrash) => {
-    const { box, press, scroll } = await open(2, viewOf({ ...all, id }), trashedAt, isTrash);
-    await press('Menu');
-    await scroll(80);
-    await press('Record');
-    await screen.findByText(/2\/300/);
-    await press('deal /');
-    const it = await box();
-    await waitFor(() => expect(it.scrollTop).toBe(80 * ROW));
-  });
+  await press('Record');
+  await press('Menu');
+  expect((await box('deal 000')).scrollTop).toBe(0);
+  await press('Record');
+  await press('deal /');
+  expect((await box('deal 000')).scrollTop).toBe(0);
 
-  it('do not lead to where somebody was at an earlier visit', async () => {
-    const { box, press, scroll } = await open(null, viewOf({ ...all, id: 'earlier' }));
-    await press('Menu');
-    await scroll(80);
-    await press('Record');
-    await press('Menu');
-    await box();
-    await press('Record');
-    await press('deal /');
-    const it = await box();
-    await screen.findByText('deal 000');
-    expect(it.scrollTop).toBe(0);
-  });
+  // Back through all of it, to the list as it stood the first time.
+  for (let steps = 0; steps < 6; steps++) await press('Back');
+  const last = await box('deal 000');
+  await waitFor(() => expect(last.scrollTop).toBe(80 * ROW));
 });
 
 it('shows a record once that has gone from one hundred of the list to the next', async () => {

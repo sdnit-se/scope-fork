@@ -108,11 +108,11 @@ type Placed = Part & { part: string; from: number; count: number; isOpen: boolea
 /** Where the keyboard is: on a row, or on one of its cells, and whether it came there from a box, as it does down a column. */
 type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 
-/** Where somebody was in a list before they opened something in it. */
+/** Where somebody was in a list before they opened something in it: the last time, and at each step that the browser can go back to. */
 const left = new Map<string, number>();
 
-/** What the words above the page of a record take along to its list: which one it is, counted from one, among those in the trash or the others. */
-export type WayBack = { back: { kind: string; at?: number | null; trashed: boolean } };
+/** What the words above the page of a record say to the list of its kind: somebody comes back to it, as with the browser's own Back. */
+export type WayBack = { backTo: string };
 
 /** The rows of a list, from the first at once to as many as there are, with groups when the view has some. */
 export const Table = () => {
@@ -133,8 +133,9 @@ export const Table = () => {
   const { draw, onMouseDown, onClick } = useCells();
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
   const surface = useWorkspaceSurface();
+  const { key: step, state } = useLocation() as { key: string; state: WayBack | null };
   const isBack = useNavigationType() === 'POP';
-  const { state: way } = useLocation() as { state: WayBack | null };
+  const comesBack = state?.backTo === kind.name;
 
   const [resized, setResized] = useState<{ field: string; width: number }>();
   const columns = useMemo(
@@ -251,14 +252,11 @@ export const Table = () => {
   useLayoutEffect(() => {
     if (!scroller || !isCounted || isPlaced.current) return;
     isPlaced.current = true;
-    const from = way?.back?.kind === kind.name ? way.back : undefined;
-    let to = isBack || from ? (left.get(name) ?? 0) : 0;
-    // Whoever has gone from one record to the next has the last one in the middle. Among groups its place says nothing of the line.
-    if (from?.at && from.trashed === Boolean(trashed) && !isBack && !groups) to = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
+    const to = (isBack ? left.get(`${name} ${step}`) : undefined) ?? (isBack || comesBack ? left.get(name) : undefined) ?? 0;
     if (to > 0) scroller.scrollTop = to;
-    // Whoever comes through the menu is at the top, and has not scrolled there.
+    // Whoever comes through the menu is at the top without having scrolled there.
     left.set(name, to);
-  }, [scroller, isCounted, isBack, name, way, kind, groups, trashed]);
+  }, [scroller, isCounted, isBack, comesBack, name, step]);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);
   useLayoutEffect(() => {
@@ -268,7 +266,7 @@ export const Table = () => {
   }, [question, scroller]);
 
   const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
-    left.set(name, currentTarget.scrollTop);
+    left.set(name, currentTarget.scrollTop).set(`${name} ${step}`, currentTarget.scrollTop);
     const line = Math.floor(currentTarget.scrollTop / ROW);
     if (line !== first) flushSync(() => setFirst(line));
   };

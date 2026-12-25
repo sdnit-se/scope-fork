@@ -86,15 +86,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
               AppPath.RecordIndexPage,
               { objectNamePlural: many(kind.name) },
               undefined,
-              {
-                state: {
-                  back: {
-                    kind: kind.name,
-                    at,
-                    trashed: Boolean(row.trashed_at),
-                  },
-                } satisfies WayBack,
-              },
+              { state: { backTo: kind.name } satisfies WayBack },
             )
           }
         >

@@ -187,6 +187,11 @@ test "people and companies that may be the same are named with the reason, and t
             let people = tried(sven, "alike", scope.many.Alike { kind: "person" })?
             assert at(people, "pairs.*.why") == "[\"name\",\"phone\"]" && at(tried(sven, "alike", scope.many.Alike { kind: "company" })?, "pairs.*.names.0").lower().trim() == "nord"
             assert at(tried(sven, "alike", scope.many.Alike { kind: "company", id: .Some(acme) })?, "pairs") == "[]"
+            // Somebody without a name is called by their address, as in every list.
+            let nameless = new_id()?
+            let _ = as_scope([Change.make("person", nameless, [to("email", "kim@example.test"), to("linkedin", "linkedin.com/in/kim")]), Change.make("person", new_id()?, [to("given", "Kim"), to("linkedin", "linkedin.com/in/kim")])])?
+            assert at(tried(sven, "alike", scope.many.Alike { kind: "person", id: .Some(nameless) })?, "pairs.0.names").contains("\"kim@example.test\"")
+            let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(nameless), trash: .Some(true) }]))?
             let _ = as_scope([Change.to("field", id_of("field:person.phone"), [to("closed", true)])])?
             assert at(tried(sven, "alike", scope.many.Alike { kind: "person" })?, "pairs.*.why") == "[\"name\"]"
             // Whoever knows that they are two says so once, whichever they name first.

@@ -201,7 +201,9 @@ priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal
     let table = sql.ident(ask.kind)
     let each = sql.join_queries([sql"SELECT t.id, ${sign.1} AS sign, btrim(s.v) AS v FROM $table t CROSS JOIN LATERAL (SELECT ${sql.frag(sign.2)}) s (v) WHERE t.trashed_at IS NULL" for sign in signs], " UNION ALL ")
     let apart = if ask.kind == "company" { sql"NOT EXISTS (SELECT FROM company a, company b WHERE a.id = x.id AND b.id = y.id AND (a.parent = b.id OR b.parent = a.id OR a.parent = b.parent))" } else { sql"true" }
-    let name = sql.frag(if ask.kind == "person" { "concat_ws(' ', t.given, t.family)" } else { "coalesce(t.name, '')" })
+    // The way it is called in every list, so somebody without a name by their address.
+    let called = [field.told() for field in kinds[0].fields if field.name == kinds[0].label]
+    let name = if called.is_empty() { sql"''" } else { sql"coalesce(${called[0]}, '')" }
     Pairs { rests: [ask.kind.clone(), "unlike"], pairs: scope.known(sql"""
         -- Nearly all are the only ones to have something, and nobody has to put those in order. One may have the same thing twice.
         WITH g AS MATERIALIZED (SELECT sign, array_agg(id) AS ids FROM ($each) s WHERE v <> '' GROUP BY sign, v HAVING count(*) > 1), s AS MATERIALIZED (SELECT sign, array(SELECT DISTINCT unnest(ids)) AS ids FROM g)

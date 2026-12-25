@@ -4,6 +4,8 @@
 //     ./start company -- front/look.ts /objects/companies
 //     ./start company -- front/look.ts /objects/people --as recruiter --wide 390 'await page.getByText("Kim Lund").click()' 'await page.keyboard.press("Escape")'
 //
+// `--browser webkit` is Safari, and `firefox` Firefox, on a phone too when it is narrow. See browser.ts.
+//
 // Another Scope than the one that `start` has is looked at with a session of one's own there, which stands alone in a file, and with the
 // address that leads to a copy of it, where there is one that a cookie tells the browser of:
 //
@@ -13,7 +15,9 @@
 // reads, and what went wrong in it.
 import { readFileSync } from 'node:fs';
 
-import { chromium, type Request } from 'playwright-core';
+import { type Request } from 'playwright-core';
+
+import { launch, phone, settle } from './browser.ts';
 
 const args = process.argv.slice(2);
 const said = (name: string, usual: string) => {
@@ -31,26 +35,30 @@ const [at, session, by] = [
   said('session', ''),
   said('by', ''),
 ];
+const named = said('browser', 'chromium');
 const [address = '/', ...steps] = args;
 const to = `${import.meta.dir}/../.look/`;
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM,
+const browser = await launch(named, {
   args: ['--no-sandbox'],
   // Its clock is that of the Scope that `start` has, wherever that has been moved.
   env: { ...process.env, LD_PRELOAD: process.env.MOVER ?? '' },
 });
-const page = await browser.newPage({
+const mine = await browser.newContext({
+  // Whoever has only made a window of Chromium narrow goes on seeing what it is like with a mouse.
+  ...(wide < 500 && named !== 'chromium' && phone(browser)),
   viewport: { width: wide, height: high },
   colorScheme: dark === 'dark' ? 'dark' : 'light',
   locale: 'sv-SE',
   timezoneId: 'Europe/Stockholm',
 });
+await settle(mine);
+const page = await mine.newPage();
 const wrong = new Set<string>();
 page.on('pageerror', (error) => wrong.add(`error: ${error.message}`));
 page.on('console', (one) => {
-  // Nobody writes while it looks, so it does without Vite's line for that.
-  if (/websocket/i.test(one.text())) return;
+  // Nobody writes while it looks, so it does without Vite's line for that. The rest is what Safari and Firefox say of what they do without.
+  if (/websocket|"interactive-widget"|'unsafe-eval'|microtasks/i.test(one.text())) return;
   if (['error', 'warning'].includes(one.type()))
     wrong.add(`${one.type()}: ${one.text().slice(0, 300)}`);
 });
@@ -65,7 +73,6 @@ page.on('request', (one) => open.add(one));
 page.on('requestfinished', (one) => open.delete(one));
 page.on('requestfailed', (one) => open.delete(one));
 // The stand's own door lets them in, and at another place the session that is given.
-const mine = page.context();
 if (session !== '')
   await mine.addCookies([
     {
@@ -93,7 +100,7 @@ const picture = async (n: number) => {
 };
 // Chromium drops what it is loading whenever a container comes or goes on the machine, so all but the stream is fetched for it.
 await page.route(
-  (url) => url.pathname !== '/live',
+  (url) => browser.browserType().name() === 'chromium' && url.pathname !== '/live',
   (one) =>
     one
       .fetch({ maxRedirects: 0, timeout: 20_000 })

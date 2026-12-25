@@ -4,6 +4,7 @@
 //
 //     ./start company anew -- stand/day/press.ts --as=seller --wide=390 --only=/objects/people
 //     ./start company anew -- stand/day/press.ts --as=admin --seed=7     another order, and other choices
+//     ./start company anew -- stand/day/press.ts --as=seller --browser=webkit     in Safari, or `firefox`: see front/browser.ts
 //     ./start company anew -- stand/day/press.ts                         everybody, everywhere, which takes some hours
 //
 // What has been pressed once on a kind of page is not pressed there again, nor what has been pressed on two others, and of what stands in every
@@ -13,6 +14,7 @@
 // It says too much rather than too little, so each line is to be looked at: a refusal that the page tells in its own words is right.
 import { mkdirSync, readdirSync, readFileSync, existsSync } from "node:fs"
 import type { Page } from "playwright-core"
+import { launch, phone as phones, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { wait } from "./hands.ts"
 
@@ -25,7 +27,7 @@ if (!process.env.IN_PRESS) {
   process.exit(await apart(`${origin} ${process.env.SCOPE_DATABASE_URL}`, { IN_PRESS: "yes" }))
 }
 mkdirSync(out, { recursive: true })
-const { chromium } = await import("playwright-core"), sql = new Bun.SQL(process.env.SCOPE_DATABASE_URL!, { max: 4 })
+const sql = new Bun.SQL(process.env.SCOPE_DATABASE_URL!, { max: 4 })
 
 /** Everybody by the beginning of their address, with the role they hold. */
 const ROLES: Record<string, string | undefined> = { admin: "admin", seller: "seller", recruiter: "recruiter", marketer: "owner", newcomer: "newcomer", waiting: undefined }
@@ -136,11 +138,11 @@ function ordinary(one: One, n: number) {
 async function hunt(who: string, wide: number) {
   // The same seed gives the same choices, as long as the pages say the same.
   let state = seed * 7919 + wide + who.length; const chance = () => ((state = (state * 48271) % 2147483647) / 2147483647)
-  const browser = await chromium.launch(), phone = wide < 500
-  const context = await browser.newContext({ baseURL: origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", viewport: { width: wide, height: phone ? 844 : 900 }, ...(phone && { hasTouch: true, isMobile: true }) })
+  const browser = await launch(said("browser")), phone = wide < 500
+  const context = await browser.newContext({ baseURL: origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone && phones(browser)), viewport: { width: wide, height: phone ? 844 : 900 } })
   context.setDefaultTimeout(10_000)
   await context.route((url) => url.protocol.startsWith("http") && !["localhost", "127.0.0.1"].includes(url.hostname), (route) => route.abort())
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await settle(context)
   await context.addInitScript(IN_PAGE)
   const page = await context.newPage(), open = new Map<object, number>(), trail: string[] = []
   let events: string[] = [], refused: { line: string; sentence: string }[] = [], asked = 0, wrote = 0, presses = 0, here = ""

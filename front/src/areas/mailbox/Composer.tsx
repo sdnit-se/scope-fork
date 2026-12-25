@@ -47,8 +47,9 @@ export const Composer = ({
     text: string;
     from: string;
     also: string;
-    /** What it was last sent as, for whoever never heard whether it went. */
+    /** What it was last sent as, for whoever never heard whether it went, and the text that it had then. */
     reply: string;
+    sent: string;
   }>(`reply of ${thread}`);
   const text = draft.text ?? '';
   // Whoever is not in the latest mail any more gets no answer to it.
@@ -76,20 +77,28 @@ export const Composer = ({
   }>();
   const [working, setWorking] = useState(false);
   const [sorry, setSorry] = useState<string>();
+  const [isAnother, setIsAnother] = useState(false);
   const field = useId();
   const from =
     (senders.find(({ address }) => address === draft.from) ?? senders[0])
       ?.address ?? '';
   useEffect(() => setLook(undefined), [thread]);
 
-  // The page was gone before the answer came, and the reply had been taken. Whoever finds it here still would send it twice.
+  // No answer came, and the reply had been taken. Whoever finds it here still would send it twice. What was written since is another one.
   const isTaken =
     useFind('reply', {
       fields: [],
-      where: { field: 'id', is: draft.reply ?? [] },
+      where: { field: 'id', is: draft.reply || [] },
     })?.some(({ id }) => id === draft.reply) === true;
   useEffect(() => {
     if (!isTaken || working) return;
+    if (text !== draft.sent) {
+      write({ reply: '', sent: '' });
+      setSorry(undefined);
+      setIsAnother(true);
+
+      return;
+    }
     letGo();
     setLook(undefined);
     setOpen(false);
@@ -126,10 +135,11 @@ export const Composer = ({
   const send = () =>
     attempt(async () => {
       if (!look) return;
-      write({ reply: look.shown.reply });
+      write({ reply: look.shown.reply, sent: text });
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
       letGo();
+      setIsAnother(false);
       setOpen(false);
     });
 
@@ -213,6 +223,9 @@ export const Composer = ({
 
   return (
     <section aria-label={t`Reply`}>
+      {isAnother && (
+        <p role="status">{t`Your reply before this one was sent, though no answer came. What stands here is another one.`}</p>
+      )}
       <label htmlFor={`${field}from`}>{t`From`}</label>
       <select
         id={`${field}from`}

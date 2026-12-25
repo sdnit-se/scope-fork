@@ -194,3 +194,28 @@ it('can be changed at the first press when Gmail did not send it, also when it w
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   expect(await screen.findByLabelText('Subject')).toHaveValue('The boat');
 });
+
+it('leaves what somebody has gone on writing when the mail before it turns out to be sent', async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  server.broken = true;
+  await user.click(await screen.findByRole('button', { name: 'Send now' }));
+  await screen.findByRole('alert');
+  server.broken = false;
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await user.type(screen.getByLabelText('Text'), ' Come on Friday.');
+  act(() => {
+    server.went = 'sent';
+  });
+  rerender(panel());
+  expect(await screen.findByText('Sent ✓')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Write a new mail' }));
+  expect(await screen.findByLabelText('Text')).toHaveValue(
+    'It is ready. Come on Friday.',
+  );
+  // The one that was sent is not told of again.
+  expect(screen.queryByText('Sent ✓')).not.toBeInTheDocument();
+});

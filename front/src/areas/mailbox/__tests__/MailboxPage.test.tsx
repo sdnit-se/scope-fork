@@ -214,6 +214,29 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
   expect(again).toEqual(lost);
 });
 
+it('leaves what somebody has gone on writing when the reply before it turns out to be sent', async () => {
+  const user = show();
+  await press(user, 'Reply');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  await press(user, 'Review reply');
+  refuses = { code: 'busy', sentence: 'Scope cannot be reached. Try again.' };
+  await press(user, 'Send reply');
+  await screen.findByRole('alert');
+  await press(user, 'Edit');
+  await user.type(screen.getByLabelText('Message'), ' or on Monday');
+  const before = rows.reply;
+  rows.reply = () => [{ id: 'r1' }];
+  refuses = undefined;
+  // Nothing here listens for news, so they look at another page and come back.
+  await scope.call([{ do: 'thread.read', with: {} }]);
+  opened();
+  expect(await screen.findByText(/What stands here is another one/)).toBeVisible();
+  expect(screen.getAllByLabelText('Message').at(-1)).toHaveValue(
+    'On Friday or on Monday',
+  );
+  rows.reply = before;
+});
+
 it('keeps what is written, from whom and to whom while another page is looked at, and lets go of it when it is sent', async () => {
   const { user, unmount } = opened();
   await press(user, 'Reply to all');

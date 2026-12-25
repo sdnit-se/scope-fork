@@ -20,43 +20,20 @@ import { MultiItemFieldInputRow } from '@/object-record/record-field/ui/meta-typ
 import { MultiItemFieldList } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldList';
 import { MultiItemFieldMenuItem } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldMenuItem';
 import { MultiItemFieldTextInput } from '@/object-record/record-field/ui/meta-types/input/components/MultiItemFieldTextInput';
+import { PhonesFieldPhoneInput } from '@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput';
 import { useMultiItemFieldDismiss } from '@/object-record/record-field/ui/meta-types/input/hooks/useMultiItemFieldDismiss';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
+import { addressIn, apart } from '@/records/addresses';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
 import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { moveArrayItem } from '~/utils/array/moveArrayItem';
 import { normalizeSearchText } from 'twenty-ui/utilities';
-import { soon } from '~/utils/soon';
 
-const PhonesFieldPhoneInput = soon(
-  () =>
-    import('@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput').then(
-      (it) => ({
-        default: it.PhonesFieldPhoneInput,
-      }),
-    ),
-  null,
-);
-
-const NAMED = /^[^<>]*<([^<>]*)>$/;
-
-/** What was typed or pasted, such as `Åsa <asa@fjell.example>` or a link to write to her, as it is kept. */
+/** What was typed or pasted, as it is kept. */
 const cleaned = (way: Way | undefined, text: string) =>
-  way === 'mail'
-    ? (NAMED.exec(text.trim())?.[1] ?? text)
-        .trim()
-        .replace(/^mailto:/i, '')
-        .replace(/[.,;]+$/, '')
-    : text.trim();
-
-/** Several that stand in one line, as an address line of Outlook has them. A comma within quotes belongs to a name. */
-const apart = (text: string) =>
-  text
-    .split(/[;\n]|\s\/\s|,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
-    .map((one) => one.trim())
-    .filter((one) => one !== '');
+  way === 'mail' ? addressIn(text) : text.trim();
 
 const isRight = (way: Way | undefined, text: string) =>
   way === 'mail'

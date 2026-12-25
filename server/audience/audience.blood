@@ -68,8 +68,8 @@ pub struct AskAudience { pub list: scope.Id }
 @derive(std.Json, scope.Ts)
 pub struct Audience { pub name: str, pub people: Vec<Reached>, pub rests: Vec<str> }
 
-/// Somebody on a list. Each reason is one of `no_address`, `twice`, `stopped`, `blocked`, `no_consent`, `said_no`, `private`, `candidate` and
-/// `closed`, which is all that is said of somebody whom you may not see, or not see that about.
+/// Somebody on a list. Each reason is one of `no_address`, `bad_address`, `twice`, `stopped`, `blocked`, `no_consent`, `said_no`, `private`,
+/// `candidate` and `closed`, which is all that is said of somebody whom you may not see, or not see that about.
 @derive(std.Json, scope.Ts)
 pub struct Reached {
     @std.Json(omit_empty) pub id: Option<scope.Id> = .None,
@@ -186,7 +186,7 @@ pub fn reasons_for(ground: str, people: Vec<Somebody>) -> Vec<Option<str>> needs
     let seen: Set<str> = Set.new()
     let out: Vec<Option<str>> = []
     for one in all {
-        out.push(if one.email.is_empty() { .Some("no_address") } else if !seen.insert(one.email.clone()) { .Some("twice") } else if one.why == .Some("candidate") && !tells { .Some("closed") } else { one.why.clone() })
+        out.push(if one.email.is_empty() { .Some("no_address") } else if !scope.letters.reaches(one.email) { .Some("bad_address") } else if !seen.insert(one.email.clone()) { .Some("twice") } else if one.why == .Some("candidate") && !tells { .Some("closed") } else { one.why.clone() })
     }
     out
 }

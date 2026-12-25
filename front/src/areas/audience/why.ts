@@ -6,6 +6,7 @@ import { word } from '~/areas/word';
 export const whyNot = (why: string) =>
   ({
     no_address: t`Has no mail address`,
+    bad_address: t`Has an address that mail cannot go to`,
     twice: t`The same address is on the list already`,
     stopped: t`Mail to the address has bounced, or somebody complained`,
     blocked: t`A colleague has stopped mailings to them`,

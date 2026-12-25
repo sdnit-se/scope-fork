@@ -10,6 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { ActivityRichTextEditor } from '@/activities/components/ActivityRichTextEditor';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { DraftContext } from '@/records/useSave';
 import { isWrittenApart, type Row } from '@/records/values';
 import { useOpenRichTextInSidePanel } from '@/side-panel/hooks/useOpenRichTextInSidePanel';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -92,7 +93,12 @@ const Written = ({ kind, field, row }: ProseInputProps) => {
   );
 };
 
-const Plain = ({ field, row, typed }: ProseInputProps) => {
+type PlainProps = ProseInputProps & {
+  /** Whether Enter begins a new line. Else it saves. */
+  hasLines: boolean;
+};
+
+const Plain = ({ field, row, typed, hasLines }: PlainProps) => {
   const events = useContext(FieldInputEventContext);
   const out = (text: string) => ({
     newValue: { [field.name]: text.trim() === '' ? null : text },
@@ -107,7 +113,7 @@ const Plain = ({ field, row, typed }: ProseInputProps) => {
         autoFocus
         placeholder={word(field.words)}
         value={typed ?? String(row?.[field.name] ?? '')}
-        onEnter={(text) => events.onEnter?.(out(text))}
+        onEnter={hasLines ? undefined : (text) => events.onEnter?.(out(text))}
         onEscape={(text) => events.onEscape?.(out(text))}
         onTab={(text) => events.onTab?.(out(text))}
         onShiftTab={(text) => events.onShiftTab?.(out(text))}
@@ -119,12 +125,16 @@ const Plain = ({ field, row, typed }: ProseInputProps) => {
   );
 };
 
-/** Edits long text. */
-const ProseInput = (props: ProseInputProps) =>
-  isWrittenApart(props.kind, props.field) ? (
+/** Edits long text. The text of a note or a task that is not made yet has nowhere to save itself, so it is plain until then. */
+const ProseInput = (props: ProseInputProps) => {
+  const isDraft = useContext(DraftContext) !== undefined;
+  const isApart = isWrittenApart(props.kind, props.field);
+
+  return isApart && !isDraft ? (
     <Written {...props} />
   ) : (
-    <Plain {...props} />
+    <Plain {...props} hasLines={isApart} />
   );
+};
 
 export default ProseInput;

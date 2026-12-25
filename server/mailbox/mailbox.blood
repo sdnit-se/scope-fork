@@ -21,12 +21,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     // What comes later opens it again by itself.
     b.field("done_at", "Marked done", .Time)
-    b.field("latest", "Latest message", .Time, formula: LATEST, reads: "message.thread message.made_at reply.thread reply.made_at")
-    b.field("state", "State", .Choice, choices: "needs_reply=Needs reply, replied=Replied, sending=Sending, unsure=Check before replying, done=Done", formula: STATE, reads: "done_at message.thread message.made_at message.direction reply.thread reply.made_at reply.letter")
-    b.field("who", "With", .Text, formula: from_last("coalesce(m.answer_name, m.answer_to)"), reads: "message.thread message.made_at message.direction message.answer_to message.answer_name")
-    b.field("address", "Their address", .Text, formula: from_last("m.answer_to"), reads: "message.thread message.made_at message.direction message.answer_to")
-    b.field("person", "Person", .Link, to: "person", formula: person_of(from_last("m.answer_to")), reads: "message.thread message.made_at message.direction message.answer_to person.email person.more_emails")
-    b.field("words", "The latest words", .Text, formula: WORDS, reads: "message.thread message.made_at message.body reply.thread reply.made_at reply.body")
+    b.field("latest", "Latest message", .Time, formula: LATEST, reads: "message.thread message.made_at reply.thread reply.made_at letter.* job.*")
+    b.field("state", "State", .Choice, choices: "needs_reply=Needs reply, replied=Replied, sending=Sending, unsure=Check before replying, done=Done", formula: STATE, reads: "done_at message.thread message.made_at message.direction reply.thread reply.made_at reply.letter letter.* job.*")
+    b.field("who", "With", .Text, formula: from_last("coalesce(m.answer_name, m.answer_to)"), reads: "message.thread message.made_at message.direction message.answer_to message.answer_name reply.* letter.*")
+    b.field("address", "Their address", .Text, formula: from_last("m.answer_to"), reads: "message.thread message.made_at message.direction message.answer_to reply.* letter.*")
+    b.field("person", "Person", .Link, to: "person", formula: person_of(from_last("m.answer_to")), reads: "message.thread message.made_at message.direction message.answer_to person.email person.more_emails reply.* letter.*")
+    b.field("words", "The latest words", .Text, formula: WORDS, reads: "message.thread message.made_at message.body reply.thread reply.made_at reply.body letter.* job.*")
     // What a search in the shared inbox looks through.
     b.field("talk", "Everything in it", .Prose, formula: TALK, reads: "subject message.thread message.sender message.sender_name message.answer_to message.answer_name message.body reply.thread reply.recipient reply.body")
 
@@ -50,7 +50,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     // The names of files that came with it and are not kept here, since it was too large or too much came at once.
     b.field("left_out", "Files that are not here", .Choices, fixed: true, program: true)
     // Our own reply, which the shared address got a copy of.
-    b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.*) m)", reads: "thread message_id direction answer_to outsiders")
+    b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.*) m)", reads: "thread message_id direction answer_to outsiders letter.*")
     b.once("message.found", "CREATE INDEX message_thread ON message (thread, made_at); CREATE INDEX message_refers ON message USING gin (refers); CREATE INDEX message_outsiders ON message USING gin (outsiders); CREATE INDEX person_more_emails ON person USING gin (more_emails)")
 
     b.rule("mail-is-fetched", ["delivery"], ["body"], told)?

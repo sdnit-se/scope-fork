@@ -46,6 +46,18 @@ it('puts what was typed while something new opened where its name is written', a
   document.removeEventListener('keydown', shortcut);
 });
 
+it.each([
+  ['presses something else', () => userEvent.click(document.body)],
+  ['takes it back', () => userEvent.keyboard('{Escape}')],
+])('puts nothing in what opens after somebody %s', async (_, leave) => {
+  keepTyped();
+  await userEvent.keyboard('Rin');
+  await leave();
+  render(<input autoFocus defaultValue="another" />);
+  await userEvent.keyboard('g');
+  expect(screen.getByRole('textbox')).toHaveValue('anotherg');
+});
+
 it('goes on to the next box with a Tab that was typed ahead, and ends with Enter', async () => {
   let opens = () => {};
   const done = jest.fn();

@@ -157,6 +157,12 @@ const useReading = <T,>(
       // Whoever has been told, and leaves all the same, lets go of it.
       onEscape: sorry === undefined ? unless(leaving.onEscape) : leaving.onEscape,
       onClickOutside: (event: Out, from: T) => {
+        // The list of currencies or of months, which opens from the box, stands elsewhere in the page.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-dropdown-content]')
+        )
+          return;
         const isLetGo = isTold();
         if (!stays(from)) return leaving.onClickOutside(event, from);
         hold(event, isLetGo);

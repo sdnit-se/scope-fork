@@ -41,7 +41,7 @@
   "A new conversation to the recipient": "Ny konversation hos mottagaren",
   "The mail as it is sent": "Mejlet som det skickas",
   "The same mail in plain text": "Samma mejl som ren text",
-  "No mailings go to {0}. A personal mail can still be sent, but keep in mind that they do not want any.": "Inga automatiska utskick går till {0}. Ett personligt mejl går fortfarande att skicka, men tänk på att personen inte vill ha utskick.",
+  "No mailings go to {0}: they do not want any, or mail to them has come back. A personal mail can still be sent.": "Inga automatiska utskick går till {0}: personen vill inte ha några, eller så har mejl dit studsat. Ett personligt mejl går fortfarande att skicka.",
   "You sent a mail with the same subject less than an hour ago, at {0}. See that it is not the same mail once more.": "Du skickade ett mejl med samma ämne för mindre än en timme sedan, klockan {0}. Kontrollera att det inte är samma mejl en gång till.",
   "Keep on": "Spara på",
   "Send now": "Skicka nu",

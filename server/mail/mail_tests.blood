@@ -173,6 +173,14 @@ test "the review says what to think of, and mail about recruitment is not put on
             let _ = worked_off()?
             let review = reviewed_mail(desk.sven, a_draft(deal))?
             assert at(review, "just_sent").len() > 10 && at(review, "no_mailings.0") == "kim@boats.test"
+            // So is whoever has said no themselves, whose mail comes back, or who is written to at another address than the one that was stopped.
+            let _ = as_scope([Change.to("person", desk.kim, [to("more_emails", worded_list("kim@home.test"))])])?
+            let (no, gone) = (new_id()?, new_id()?)
+            let _ = as_scope([
+                Change.make("address", no, [to("key", Db.ask(sql"SELECT address_key('no@boats.test')")?)]), Change.make("consent", new_id()?, [to("address", no), to("about", "newsletters"), to("said", "no"), to("happened", hours(-1)?), to("source", "The page of a link")]),
+                Change.make("address", gone, [to("key", Db.ask(sql"SELECT address_key('gone@boats.test')")?), to("stopped_at", hours(-1)?), to("stopped_why", "bounce")]),
+            ])?
+            assert at(reviewed_mail(desk.sven, scope.mail.Draft { cc: ["no@boats.test", "gone@boats.test", "ola@new.test"], ..a_draft(deal, "kim@home.test") })?, "no_mailings.*") == "kim@home.test|no@boats.test|gone@boats.test"
             assert at(review, "links.*.why") == "open|its_company|its_contact" && at(review, "links.*.usual") == "true|true|false"
             // Whoever has applied for a job is not among those at the company that can be written to.
             assert at(tried(desk.sven, "mail.begin", scope.mail.About { id: desk.company })?, "to") == r#"["kim@boats.test"]"#

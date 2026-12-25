@@ -5,6 +5,8 @@ import ReactGridLayout, {
   useContainerWidth,
   verticalCompactor,
 } from 'react-grid-layout';
+// The corner and the edges that a block is made larger by have no size without it.
+import 'react-grid-layout/css/styles.css';
 import { IconGripVertical } from 'twenty-ui/icon';
 import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme';
 

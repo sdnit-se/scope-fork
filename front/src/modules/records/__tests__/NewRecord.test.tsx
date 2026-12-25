@@ -315,6 +315,23 @@ describe('a field that does not come', () => {
     expect(screen.getByText('Centrum')).toBeVisible();
   });
 
+  it('is given up while somebody waits, and what they typed can still be read', async () => {
+    const changed = serve();
+    await begin();
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Enter}');
+    await waitFor(() => expect(screen.getByLabelText('name')).toHaveFocus());
+    jest.useFakeTimers();
+    keepTyped();
+    for (const key of 'Centrum') fireEvent.keyDown(document.body, { key });
+    await act(() => jest.advanceTimersByTimeAsync(12_000));
+    fireEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await act(() => jest.advanceTimersByTimeAsync(9_000));
+    jest.useRealTimers();
+    expect(await screen.findByText('Centrum')).toBeVisible();
+    expect(changed).toEqual([]);
+  });
+
   it('comes after all, and nothing that is typed later is left out for it', async () => {
     const changed = await write();
     act(() => screen.getByLabelText('place').focus());
@@ -622,6 +639,22 @@ describe('a company that is looked for', () => {
     expect(made).toMatchObject([
       { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
     ]);
+  });
+
+  it('is not there, and what was typed after it can still be read', async () => {
+    const { made, answer } = search();
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'talmo');
+    await userEvent.keyboard('{Enter}{Tab} Centrum');
+    await userEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Centrum')).toBeVisible();
+    });
+    expect(screen.getByText(/Det här står inte i något fält/)).toBeVisible();
+    expect(made).toEqual([]);
   });
 
   it('says so when it is looked for too long, and is left out with Escape', async () => {

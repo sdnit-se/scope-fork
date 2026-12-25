@@ -10,8 +10,21 @@ import { type Row } from '@/records/values';
 
 const task = kind('task', [field('name')]);
 
+const person = {
+  ...kind('person', [
+    field('name', { shown: { as: 'name' }, reads: ['given', 'family'], sets: false }),
+    field('given'),
+    field('family'),
+  ]),
+  label: 'name',
+};
+
 /** The title of a record on its page, and the names that were saved. */
-const show = (row: Row, { store, World } = around([task])) => {
+const show = (
+  row: Row,
+  { store, World } = around([task, person]),
+  kind = task,
+) => {
   const saved: unknown[] = [];
   jest.spyOn(scope, 'call').mockImplementation((async (steps: {
     with: { changes: { set: unknown }[] };
@@ -20,10 +33,10 @@ const show = (row: Row, { store, World } = around([task])) => {
 
     return { answers: [{}], changes: [], later: [] };
   }) as unknown as typeof scope.call);
-  see(store, 'task', [row]);
+  see(store, kind.name, [row]);
   const { unmount } = render(
     <Title
-      kind={task}
+      kind={kind}
       row={row}
       size="sm"
       place={RecordTitleCellContainerType.ShowPage}
@@ -77,4 +90,15 @@ it('has whoever names a new note write on in its text after Enter', async () => 
   expect(text.firstElementChild).toHaveFocus();
   await waitFor(() => expect(saved).toEqual([{ name: 'Ring Kim' }]));
   text.remove();
+});
+
+it.each([
+  ['Kim Lund Berg{Enter}', { given: 'Kim', family: 'Lund Berg' }],
+  ['Anna Karin{Tab}Lund{Enter}', { given: 'Anna Karin', family: 'Lund' }],
+  ['Anna Karin{Tab}{Enter}', { given: 'Anna Karin' }],
+])('reads %s as a first and a last name', async (typed, name) => {
+  const { saved } = show({ id: typed }, undefined, person);
+  await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
+  await userEvent.type(screen.getAllByRole('textbox')[0], typed);
+  await waitFor(() => expect(saved).toEqual([name]));
 });

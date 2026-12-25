@@ -90,7 +90,19 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     setValues(next);
     keep(JSON.stringify(next));
   };
-  const leave = (values: Record<string, string>) => {
+  /** A whole name in the first box is a first and a last name, unless somebody has been at the second and left it empty. */
+  const split = (text: string) => {
+    const [first, ...rest] = text.trim().split(/\s+/);
+
+    return { [parts[0]]: first, [parts[1]]: rest.join(' ') };
+  };
+  const leave = (typed: Record<string, string>) => {
+    const isWhole =
+      parts.length > 1 &&
+      at === 0 &&
+      typed[parts[1]] === '' &&
+      Object.values(was).every((text) => text === '');
+    const values = isWhole ? split(typed[parts[0]]) : typed;
     keep('');
     void save(
       Object.fromEntries(
@@ -148,22 +160,16 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
           }}
           onChange={(text) => change({ ...values, [part]: text })}
           onPaste={(event) => {
-            const words = event.clipboardData
-              .getData('text')
-              .trim()
-              .split(/\s+/);
+            const text = event.clipboardData.getData('text').trim();
             if (
               parts.length === 1 ||
-              words.length === 1 ||
+              !/\s/.test(text) ||
               Object.values(values).some((text) => text !== '')
             ) {
               return;
             }
             event.preventDefault();
-            change({
-              [parts[0]]: words[0],
-              [parts[1]]: words.slice(1).join(' '),
-            });
+            change(split(text));
           }}
           onClick={(event) => {
             event.stopPropagation();

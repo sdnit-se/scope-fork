@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useAtom, useAtomValue } from 'jotai';
-import { atomWithStorage } from 'jotai/utils';
+import { atomWithStorage, createJSONStorage } from 'jotai/utils';
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { type Id, Refused, scope, sentence } from 'scope';
@@ -110,6 +110,24 @@ const chosenState = atomWithStorage<Record<Id, Period>>(
   { getOnInit: true },
 );
 
+type Draft = Layout & {
+  name: string;
+  /** What stood there when somebody began to arrange it. */
+  saw: { name: string; layout: unknown };
+};
+
+/** Dashboards that are being arranged and not saved yet. Whoever looks at another page meanwhile, or loads this one again, goes on from there. */
+const draftsState = atomWithStorage<Record<Id, Draft>>(
+  'dashboard-drafts',
+  {},
+  createJSONStorage(() => sessionStorage),
+  { getOnInit: true },
+);
+
+/** Whether there is anything in it. A page that has nothing on it begins to be arranged by itself. */
+const isFilled = ({ name, tabs, saw }: Draft) =>
+  name !== saw.name || tabs.some(({ blocks }) => blocks.length > 0);
+
 const asFilledIn = (chart: ChartBlock): ChartBlock => ({
   ...chart,
   ask: { ...chart.ask, where: wholeTest(chart.ask.where ?? undefined) },
@@ -174,10 +192,21 @@ export default function Dashboard() {
     order: ['-made_at'],
     limit: 200,
   });
-  const [draft, setDraft] = useState<
-    // `saw` is what stood there when somebody began to arrange it.
-    Layout & { of: Id; name: string; saw: { name: string; layout: unknown } }
-  >();
+  const [drafts, setDrafts] = useAtom(draftsState);
+  const draft: Draft | undefined = drafts[id];
+  const setDraft = (next: (was: Draft | undefined) => Draft | undefined) =>
+    setDrafts(({ [id]: was, ...others }) => {
+      const now = next(was);
+
+      return now ? { ...others, [id]: now } : others;
+    });
+  useEffect(
+    () => () =>
+      setDrafts(({ [id]: was, ...others }) =>
+        was && isFilled(was) ? { ...others, [id]: was } : others,
+      ),
+    [id, setDrafts],
+  );
   const [picked, setPicked] = useState<string>();
   const [saving, setSaving] = useState(false);
   const tabList = `dashboard-${id}`;
@@ -187,22 +216,23 @@ export default function Dashboard() {
   );
 
   const name = typeof row?.name === 'string' ? row.name : '';
-  const isArranging = draft?.of === id;
+  const isArranging = draft !== undefined;
   const kept = layoutOf(row?.layout);
   const layout = isArranging ? draft : kept;
   const tab = layout.tabs.find((one) => one.id === activeTab) ?? layout.tabs[0];
+  // Whoever began before it had come would arrange an empty one, and save that over what stands there.
   const may = (right: string) =>
-    kind?.may.includes(right) === true && !row?.trashed_at;
+    kind?.may.includes(right) === true && !!row && !row.trashed_at;
   const saved = keptPeriod(kept);
   const at = all.findIndex((one) => one.id === id);
 
   const tell = (error: unknown) =>
     enqueueToast({ status: 'error', children: word(sentence(error)) });
   const stop = () => {
-    setDraft(undefined);
+    setDraft(() => undefined);
     setPicked(undefined);
   };
-  const change = (next: Partial<NonNullable<typeof draft>>) =>
+  const change = (next: Partial<Draft>) =>
     setDraft((was) => was && { ...was, ...next });
   const changeTab = (next: Partial<Tab>) =>
     setDraft(
@@ -237,16 +267,17 @@ export default function Dashboard() {
   const arrange = () => {
     setPicked(undefined);
     const first = { id: crypto.randomUUID(), title: t`Tab 1`, blocks: [] };
-    setDraft({
-      of: id,
+    setDraft(() => ({
       name,
       saw: { name, layout: row?.layout },
       tabs: kept.tabs.length === 0 ? [first] : kept.tabs,
-    });
+    }));
   };
   // One with nothing on it has nothing to show, so whoever may put something there begins with that.
-  const isBare = !!row && kept.tabs.length === 0 && may('change');
-  const begin = useEffectEvent(arrange);
+  const isBare = kept.tabs.length === 0 && may('change');
+  const begin = useEffectEvent(() => {
+    if (!isArranging) arrange();
+  });
   useEffect(() => {
     if (isBare) begin();
   }, [id, isBare]);

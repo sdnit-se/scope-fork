@@ -237,8 +237,8 @@ export const fieldOf = (id: string) => FIELDS.find((field) => field.id === id);
 export type Recipient = { id: string; name: string; mail: string; values: FieldValues };
 
 export const RECIPIENTS: readonly Recipient[] = [
-  { id: 'anna', name: 'Anna Bergqvist', mail: 'anna.bergqvist@nordkraft.example', values: { firstName: 'Anna', company: 'Nordkraft AB', title: t('IT manager'), ownerName: 'Stefan Holm', month: t('November') } },
-  { id: 'omar', name: 'Omar Lind', mail: 'omar.lind@granlund.example', values: { firstName: 'Omar', company: 'Granlund Bygg', title: t('Head of development'), ownerName: 'Malin Ek', month: t('November') } },
+  { id: 'anna', name: 'Anna Bergqvist', mail: 'anna.bergqvist@nordkraft.example', values: { firstName: 'Anna', company: 'Nordkraft AB', title: t('IT manager'), ownerName: 'Vera Holm', month: t('November') } },
+  { id: 'omar', name: 'Omar Lind', mail: 'omar.lind@granlund.example', values: { firstName: 'Omar', company: 'Granlund Bygg', title: t('Head of development'), ownerName: 'Signe Ek', month: t('November') } },
   { id: 'utan', name: t('A contact without a first name'), mail: 'info@granit.example', values: { company: 'Granit & Co', month: t('November') } },
 ];
 

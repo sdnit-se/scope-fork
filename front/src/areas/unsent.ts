@@ -73,6 +73,13 @@ let keptFor = '';
 
 const placeOf = (whose: string, tab: string) => `scope-unsent:${whose}:${tab}`;
 const TAB = 'scope-tab';
+/** Stands in the place of a tab when another one has taken over its texts. One that differs from what that had by the same name is left there. */
+const TAKEN = 'taken';
+const read = (kept: string | null): Texts => JSON.parse(kept ?? '{}');
+const only = (texts: Texts, which: (about: string, text: string) => boolean) =>
+  Object.fromEntries(
+    Object.entries(texts).filter(([about, text]) => which(about, text)),
+  );
 
 /** How long the page before this one in the same tab may take to be gone. */
 const GONE_AFTER = 1_000;
@@ -113,20 +120,44 @@ export const keepUnsent = async (
   // A browser that keeps nothing, or cannot say which tabs are open, has what is written for as long as the tab.
   try {
     const tab = await nameTab();
+    const mine = placeOf(whose, tab);
     const { held = [] } = await navigator.locks.query();
     const isOpen = (place: string) =>
       held.some(({ name }) => name === `${TAB}:${place.split(':')[2]}`);
-    const left = Object.keys(localStorage).filter(
-      (place) => place.startsWith(placeOf(whose, '')) && !isOpen(place),
+    const others = Object.keys(localStorage).filter(
+      (place) => place.startsWith(placeOf(whose, '')) && place !== mine,
     );
-    const theirs: Texts[] = left.map((place) =>
-      JSON.parse(localStorage.getItem(place) ?? '{}'),
-    );
+    // A browser that is started again opens its tabs one after the other, so the first took this one for closed. What that one no longer has as
+    // it was, has been sent from there or written on.
+    const had = store.get(inTab.atom);
+    const place = read(localStorage.getItem(mine));
+    const texts =
+      TAKEN in place
+        ? only(
+            had,
+            (about, text) =>
+              about in place ||
+              others.some(
+                (other) => read(localStorage.getItem(other))[about] === text,
+              ),
+          )
+        : { ...had };
+    const left = others
+      .filter((other) => !isOpen(other))
+      .map((other) => {
+        const { [TAKEN]: _, ...theirs } = read(localStorage.getItem(other));
+        const rest = only(
+          theirs,
+          (about, text) => about in texts && texts[about] !== text,
+        );
+        Object.assign(texts, only(theirs, (about) => !(about in texts)));
+
+        return [other, JSON.stringify({ [TAKEN]: TAKEN, ...rest })];
+      });
     const keep = () => {
       const texts = store.get(inTab.atom);
-      const place = placeOf(whose, tab);
-      if (Object.keys(texts).length === 0) localStorage.removeItem(place);
-      else localStorage.setItem(place, JSON.stringify(texts));
+      if (Object.keys(texts).length === 0) localStorage.removeItem(mine);
+      else localStorage.setItem(mine, JSON.stringify(texts));
     };
     store.sub(inTab.atom, () => {
       try {
@@ -135,9 +166,19 @@ export const keepUnsent = async (
         // There is no more room. The tab still has it.
       }
     });
-    store.set(inTab.atom, Object.assign({}, ...theirs, store.get(inTab.atom)));
+    store.set(inTab.atom, texts);
     keep();
-    left.forEach((place) => localStorage.removeItem(place));
+    left.forEach(([other, rest]) => localStorage.setItem(other, rest));
+    // One that comes back has its texts itself, and they are no longer here too.
+    window.addEventListener('storage', ({ key, oldValue, newValue }) => {
+      if (!key?.startsWith(placeOf(whose, ''))) return;
+      const [was, back] = [oldValue, newValue].map(read);
+      if (TAKEN in was && !(TAKEN in back))
+        store.set(
+          inTab.atom,
+          only(store.get(inTab.atom), (about, text) => back[about] !== text),
+        );
+    });
   } catch {
     return;
   }

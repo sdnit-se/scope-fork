@@ -18,6 +18,7 @@
 #                                             goes on in both. `start` says how a whole Scope gets to another time
 set -euo pipefail
 cd "$(dirname "$0")"
+unset LD_PRELOAD # What is tried at another time may start this, which would take all that anybody has built for old and throw it away.
 export BLOOD_TEST_TIMEOUT_MS=600000 # It ends what hangs, and a machine that many share is slow.
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try built=${XDG_CACHE_HOME:-$HOME/.cache}/scope-built; mkdir -p "$kept/types" "$built"
 if [ "${1:-}" = at ]; then
@@ -33,7 +34,7 @@ trials=${TRIALS:-scope-trials} moved=()
 clock() {
   local so; so=$built/clock-$(sha1sum < stand/clock.c | cut -c1-12).so
   [ -e "$so" ] || { ${BLOOD_CC:-clang} -O2 -shared -fPIC -o "$so.$$" stand/clock.c; mv "$so.$$" "$so"; }
-  touch "$so"; echo "$so"
+  touch --no-create "$so"; echo "$so"
 }
 
 image() { # Of the version that Scope runs on, or of the one that the old program runs on.
@@ -201,7 +202,7 @@ case "${1:-}" in
       if [ "$one" != "$(as_it_is "$@")" ]; then mv "$one.$$" "$3"; exit; fi
       mv "$one.$$" "$one"; find "$built" -type f -mmin +120 -delete
     fi
-    touch "$one"; cp --remove-destination "$one" "$3" ;;
+    touch --no-create "$one"; cp --remove-destination "$one" "$3" ;;
   types) # Of a program that has been built already, when one is named.
     program=${2:-.blood/types}; [ $# = 2 ] || ./try program server "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts

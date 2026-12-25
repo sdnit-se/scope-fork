@@ -307,11 +307,19 @@ test "whoever has not come in yet can read how the company treats what it knows 
             let olga = olga()?
             assert browsed("GET", "/privacy", "", "")?.status == 404
             let setting = id_of("setting:privacy")
-            for (said, leads) in [("https://boats.example/privacy", "https://boats.example/privacy"), ("javascript:alert(1)", ""), ("http://boats.example", ""), ("https://boats.example/a\r\nset-cookie: x=1", "")] {
+            for (said, leads) in [("https://boats.example/privacy", "https://boats.example/privacy"), ("www.båtar.example/integritet?a=1#b", "https://www.båtar.example/integritet?a=1#b"), (" Http://boats.example ", "https://boats.example")] {
                 let _ = tried(olga, "change", these([Change.to("setting", setting, [to("value", said)])]))?
-                let page = browsed("GET", "/privacy", "", "")?
-                std.test.assert_msg(goes_to(page) == leads && page.status == (if leads.is_empty() { 404 } else { 302 }), said)
+                std.test.assert_msg(goes_to(browsed("GET", "/privacy", "", "")?) == leads && Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'privacy'")? == leads, said)
             }
+            for said in ["javascript:alert(1)", "mailto:olga@boats.example", "our policy", "boats", "https://boats.example/a\r\nset-cookie: x=1"] {
+                std.test.assert_msg(refusal(olga, "change", these([Change.to("setting", setting, [to("value", said)])])).contains("the address of no page"), said)
+                assert goes_to(browsed("GET", "/privacy", "", "")?) == "https://boats.example"
+            }
+            // What was saved before this was so leads there too.
+            Db.say("BEGIN; ALTER TABLE setting DISABLE TRIGGER USER; UPDATE setting SET value = '\"boats.example/before\"' WHERE name = 'privacy'; ALTER TABLE setting ENABLE TRIGGER USER; COMMIT")?
+            assert goes_to(browsed("GET", "/privacy", "", "")?) == "https://boats.example/before"
+            let _ = tried(olga, "change", these([Change.to("setting", setting, [to("value", std.json.Value.Null)])]))?
+            assert browsed("GET", "/privacy", "", "")?.status == 404
         }
     }
 }

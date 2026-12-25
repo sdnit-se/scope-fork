@@ -17,6 +17,20 @@ const deal = kind('deal', [
   }),
 ]);
 const note = kind('note', [field('body', { type: 'prose' })]);
+const sealed = {
+  ...kind('sealed', [field('made_at', { type: 'time' })]),
+  single: 'Confidential note',
+};
+
+const mockOpen = jest.fn();
+jest.mock(
+  '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel',
+  () => ({
+    useOpenRoutedPageInSidePanel: () => ({
+      openRoutedPageInSidePanel: mockOpen,
+    }),
+  }),
+);
 
 const show = (entry: Partial<ActivityEntry>) =>
   render(
@@ -40,7 +54,7 @@ const show = (entry: Partial<ActivityEntry>) =>
         ...entry,
       }}
     />,
-    { wrapper: around([deal, note]).World },
+    { wrapper: around([deal, note, sealed]).World },
   );
 
 const text = () => document.body.textContent;
@@ -98,4 +112,22 @@ test('what was linked is named, and a field that is closed to the reader is not 
   cleanup();
   show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
   expect(text()).not.toContain('secret');
+});
+
+test('a confidential note says that it is one and not when it was written, and leads to where it is read', async () => {
+  show({
+    did: 'linked',
+    kind: 'sealed',
+    id: '2',
+    name: '2026-12-25T04:53:11.120Z',
+    who: 'Rut',
+    calls: ['one'],
+  });
+  expect(text()).toMatch(/^Rutskrev enkonfidentiell anteckning/);
+  expect(text()).not.toContain('04:53');
+  // It is not taken back from here, so there is one button.
+  await userEvent.click(screen.getByRole('button'));
+  expect(mockOpen).toHaveBeenCalledWith(
+    expect.objectContaining({ path: '/recruitment/notes/1' }),
+  );
 });

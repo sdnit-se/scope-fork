@@ -14,6 +14,7 @@ import {
   IconClick,
   type IconComponent,
   IconEditCircle,
+  IconLock,
   IconMail,
   IconNotes,
   IconPaperclip,
@@ -32,6 +33,7 @@ import { Shown } from '@/records/Shown';
 import { useSorry } from '@/records/useSave';
 import { isEmpty, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { where } from '~/areas/measuring/where';
 import { through, word } from '~/areas/word';
 
@@ -195,6 +197,7 @@ const ICONS: Record<string, IconComponent> = {
   thread: IconMail,
   task: IconCheckbox,
   file: IconPaperclip,
+  sealed: IconLock,
 };
 
 /** A field with what it was and what it became. */
@@ -303,8 +306,11 @@ export const Entry = ({
   const theme = useTheme();
   const sorry = useSorry();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
   const known = useKind(kind);
   const isOwn = id === record;
+  // A confidential note says only that it is one. It is read where all of them stand, by whoever may, and erased there.
+  const isSealed = kind === 'sealed';
   const [isOpen, setIsOpen] = useState(isOwn || isUnfolded);
   const label = word(known?.single ?? kind).toLowerCase();
   const seen = fields.filter(
@@ -317,14 +323,23 @@ export const Entry = ({
         ? t`Somebody`
         : through(entry.via ?? 'Scope')
       : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${through(entry.via)})` : ''}`;
-  const subject = isOwn ? recordName : (name ?? t`Untitled`);
+  const subject = isOwn
+    ? recordName
+    : isSealed
+      ? label
+      : (name ?? t`Untitled`);
   const Icon =
     ICONS[
       did === 'linked' || did === 'unlinked' ? (entry.sort ?? kind) : did
     ] ?? IconEditCircle;
 
   const open = () =>
-    openRecordInSidePanel({ recordId: id, objectNameSingular: kind });
+    isSealed
+      ? openRoutedPageInSidePanel({
+          path: `/recruitment/notes/${record}`,
+          resetNavigationStack: true,
+        })
+      : openRecordInSidePanel({ recordId: id, objectNameSingular: kind });
   const what: ReactNode = isOwn ? (
     subject
   ) : (
@@ -362,7 +377,9 @@ export const Entry = ({
     linked: () =>
       kind === 'message' || kind === 'reply'
         ? active(t`wrote`, what)
-        : entry.sort === 'email'
+        : isSealed
+          ? active(t`wrote a`, what)
+          : entry.sort === 'email'
           ? active(t`kept the mail`, what)
           : active(t`linked a ${label}`, what),
     unlinked: () => active(t`took off a ${label}`, what),
@@ -401,7 +418,7 @@ export const Entry = ({
             )}
           </StyledWords>
           <StyledWhen>
-            {calls.length > 0 && (
+            {calls.length > 0 && !isSealed && (
               <IconButton
                 data-back
                 size="sm"

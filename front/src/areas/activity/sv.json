@@ -26,6 +26,7 @@
   "took off a {label}": "tog bort {label}",
   "linked a {label}": "länkade {label}",
   "wrote": "skrev",
+  "wrote a": "skrev en",
   "{count} fields on {subject}": "{count} fält på {subject}",
   "What the note is about": "Vad anteckningen handlar om",
   "What the task is about": "Vad uppgiften handlar om",

@@ -49,6 +49,8 @@ export const FileNodeView = ({
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    // Or the same file could not be chosen twice.
+    event.target.value = '';
 
     if (!isDefined(file) || !isDefined(onFileUpload)) {
       return;

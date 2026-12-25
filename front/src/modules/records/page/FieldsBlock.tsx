@@ -25,10 +25,7 @@ const StyledGroup = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
-
-  &:not(:last-child) {
-    padding-bottom: ${themeCssVariables.spacing[3]};
-  }
+  padding-block: ${themeCssVariables.spacing[3]};
 `;
 
 const StyledTitle = styled.button`

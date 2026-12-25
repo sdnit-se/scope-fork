@@ -5,14 +5,14 @@ namespace scope.mail
 
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
     b.more("note")
-    b.field("sender", "From", .Text, program: true)
-    b.field("direction", "Direction", .Choice, choices: "received=Received, sent=Sent, internal=Between colleagues", program: true)
+    b.field("sender", "Email from", .Text, program: true)
+    b.field("direction", "Email direction", .Choice, choices: "received=Received, sent=Sent, internal=Between colleagues", program: true)
     // As the message has it, or made from its contents when it has none. The same message is one note.
-    b.field("message_id", "Message id", .Text, one: true, program: true)
-    b.field("thread_id", "Message id of the first in the conversation", .Text, program: true)
-    b.field("mailed_at", "Mailed", .Time, program: true)
+    b.field("message_id", "Email message ID", .Text, one: true, program: true)
+    b.field("thread_id", "Email thread", .Text, program: true)
+    b.field("mailed_at", "Email sent", .Time, program: true)
     // Only for what was sent from here. Nobody but a person can say how one that is `unsure` ended.
-    b.field("went", "How the sending went", .Choice, choices: "sending=Sending, sent=Sent, unsure=Nobody knows, not_sent=Not sent", program: true)
+    b.field("went", "Send status", .Choice, choices: "sending=Sending, sent=Sent, unsure=Nobody knows, not_sent=Not sent", program: true)
     b.field("went_why", "Why it was not sent", .Text, program: true)
 
     b.kind("phrase", "Saved texts", single: "Saved text", whose: "nobody")

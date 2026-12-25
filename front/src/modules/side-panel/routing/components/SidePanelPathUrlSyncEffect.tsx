@@ -11,9 +11,9 @@ import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavi
 import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
 
-/** How many steps back in the browser lead to the page as it was before the panel opened. */
-const besidesOf = (state: unknown) =>
-  (state as { besides?: number } | null)?.besides ?? 0;
+/** What the page had in its address at each step of the browser since before the panel opened, the last of them one step back. */
+const stepsOf = (state: unknown) =>
+  (state as { beside?: string[] } | null)?.beside ?? [];
 
 /**
  * Keeps the panel in the address. What opens in it is a step of its own in the browser, so that Back leads to what was there
@@ -43,6 +43,9 @@ export const SidePanelPathUrlSyncEffect = () => {
   const goTo = useCallback(
     (nextSearchParams: URLSearchParams, isStep = false) => {
       const serializedSearchParams = nextSearchParams.toString();
+      const steps = nextSearchParams.has(SIDE_PANEL_PATH_SEARCH_PARAM)
+        ? stepsOf(location.state)
+        : [];
 
       navigate(
         {
@@ -55,14 +58,17 @@ export const SidePanelPathUrlSyncEffect = () => {
         },
         {
           replace: !isStep,
-          state: isStep
-            ? { ...location.state, besides: besidesOf(location.state) + 1 }
-            : location.state,
+          state: {
+            ...location.state,
+            beside: isStep
+              ? [...steps, `${searchParams}${location.hash}`]
+              : steps,
+          },
           preventScrollReset: true,
         },
       );
     },
-    [location.hash, location.pathname, location.state, navigate],
+    [location.hash, location.pathname, location.state, navigate, searchParams],
   );
 
   useEffect(() => {
@@ -124,27 +130,28 @@ export const SidePanelPathUrlSyncEffect = () => {
       return;
     }
 
-    const before = previousSyncState?.keys ?? [];
-    const steps = besidesOf(location.state);
-    const back = isDefined(currentRoutedPath)
-      ? before.length - keys.length
-      : steps;
-    if (
-      back > 0 &&
-      back <= steps &&
-      (keys.length === 0 || before.includes(keys[keys.length - 1]))
-    ) {
-      void navigate(-back);
-
-      return;
-    }
-
     const nextSearchParams = new URLSearchParams(searchParams);
 
     if (isDefined(currentRoutedPath)) {
       nextSearchParams.set(SIDE_PANEL_PATH_SEARCH_PARAM, currentRoutedPath);
     } else {
       nextSearchParams.delete(SIDE_PANEL_PATH_SEARCH_PARAM);
+    }
+
+    const before = previousSyncState?.keys ?? [];
+    const steps = stepsOf(location.state);
+    const back = isDefined(currentRoutedPath)
+      ? before.length - keys.length
+      : steps.length;
+    // Only to the page as it is now. In another tab of it, somebody would lose their place, and a step with a panel would open that one again.
+    if (
+      back > 0 &&
+      steps.at(-back) === `${nextSearchParams}${location.hash}` &&
+      (keys.length === 0 || before.includes(keys[keys.length - 1]))
+    ) {
+      void navigate(-back);
+
+      return;
     }
 
     // Another tab of the same page is no step.

@@ -20,9 +20,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("test", "Only a test", .Flag, fixed: true, program: true)
     // Then nobody is asked for consent.
     b.field("ours", "Only to ourselves", .Flag, fixed: true, program: true)
-    b.field("sender", "From", .Email, fixed: true, program: true)
+    b.field("sender", "From address", .Email, fixed: true, program: true)
     b.field("sender_name", "Name of the sender", .Text, fixed: true, program: true)
-    b.field("list", "Went to the list", .Link, to: "list", program: true)
+    b.field("list", "List", .Link, to: "list", program: true)
     b.field("list_name", "Name of the list then", .Text, fixed: true, program: true)
     b.field("people", "People it was for", .Number, fixed: true, program: true)
     b.field("goes_at", "Goes at", .Time, needed: true, program: true)
@@ -32,11 +32,11 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("content", "What it says", .Data, closed: true, fixed: true, program: true)
     // What one that was sent by an older program came to, and `state` when it never went out whole: `draft` or `stopped`.
     b.field("figures", "How it went, from another program", .Data, fixed: true, program: true)
-    b.field("state", "State", .Choice, choices: "$STATES, never=Never sent", formula: STATE, reads: "stopped_at goes_at figures mailed.* letter.* job.* clock.*")
-    b.field("gone", "Have gone", .Number, formula: counted("gone", GONE), reads: "figures mailed.* letter.* job.*")
-    b.field("delivered", "Arrived", .Number, formula: counted("delivered", reported("delivered")), reads: "figures mailed.* letter.* report.*")
+    b.field("state", "Status", .Choice, choices: "$STATES, never=Never sent", formula: STATE, reads: "stopped_at goes_at figures mailed.* letter.* job.* clock.*")
+    b.field("gone", "Sent", .Number, formula: counted("gone", GONE), reads: "figures mailed.* letter.* job.*")
+    b.field("delivered", "Delivered", .Number, formula: counted("delivered", reported("delivered")), reads: "figures mailed.* letter.* report.*")
     b.field("bounced", "Bounced", .Number, formula: counted("bounced", BOUNCED), reads: "figures mailed.* letter.* report.*")
-    b.field("complained", "Complained", .Number, formula: counted("complained", reported("complained")), reads: "figures mailed.* letter.* report.*")
+    b.field("complained", "Complaints", .Number, formula: counted("complained", reported("complained")), reads: "figures mailed.* letter.* report.*")
     b.field("left", "Said no afterwards", .Number, formula: counted("left", "EXISTS (SELECT FROM consent c WHERE c.address = m.address AND c.about = 'newsletters' AND c.said = 'no' AND c.happened >= l.sent_at)"), reads: "figures mailed.* letter.* consent.*")
 
     // One of those a mailing goes to. It goes when the person is erased, with the letter that they got.
@@ -52,7 +52,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("erased-people-leave-mailings", ["mailed"], ["person"], erased_leave)?
 
     b.more("draft")
-    b.field("state", "State", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures mailed.* letter.* job.* clock.*")
+    b.field("state", "Status", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures mailed.* letter.* job.* clock.*")
     b.rule("mail-that-has-gone-stays", ["draft"], ["name", "content", "design", "list", "ground"], gone_stays)?
 
     b.rule("what-waits-is-stopped-first", ["draft", "mailing"], ["trashed_at"], waits_stay, checks: true)?
@@ -124,11 +124,16 @@ pub struct Turn {
 @derive(std.Json)
 priv struct Switched { mode: str, waiting: u64 }
 
-/// How many copies `c` wait, that could go now if it were turned on.
-priv const WAIT: str = """
-    (SELECT count(*) FROM mailed c JOIN mailing m ON m.id = c.mailing LEFT JOIN letter l ON l.id = c.letter WHERE m.stopped_at IS NULL AND m.figures IS NULL AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL
+/// Whether the time of a mailing `m` has come. One that is planned for another day goes then, whatever the switch says until that day.
+priv const DUE: str = "m.goes_at <= now()"
+
+/// How many copies `c` of such mailings `m` wait.
+priv fn waiting(of: str) -> str {
+    """
+    (SELECT count(*) FROM mailed c JOIN mailing m ON m.id = c.mailing LEFT JOIN letter l ON l.id = c.letter WHERE $of AND m.stopped_at IS NULL AND m.figures IS NULL AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL
       AND (l.id IS NULL OR EXISTS (SELECT FROM job j WHERE j.steps -> 0 -> 'with' ->> 'letter' = l.id::text AND j.state <> 'unsure')))
     """
+}
 
 @derive(std.Json, scope.Ts)
 pub struct Standing {
@@ -147,7 +152,7 @@ priv struct Turned { mode: str, waiting: u64, at: Option<str>, by: Option<str> }
 
 priv fn standing_now(_ask: scope.Nothing) -> Standing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Turned> = scope.known_one(sql"""
-        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(WAIT)} AS waiting, c.at, c.by FROM (SELECT) one LEFT JOIN LATERAL (SELECT to_json(c.at) #>> '{}' AS at, coalesce((SELECT ${sql.frag(scope.FULL_NAME)} FROM member t WHERE t.id = c.by), c.via) AS by
+        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(waiting("true"))} AS waiting, c.at, c.by FROM (SELECT) one LEFT JOIN LATERAL (SELECT to_json(c.at) #>> '{}' AS at, coalesce((SELECT ${sql.frag(scope.FULL_NAME)} FROM member t WHERE t.id = c.by), c.via) AS by
           FROM change c JOIN setting s ON s.id = c.record AND s.name = 'mailings' WHERE c.now ? 'value' AND c.rule IS DISTINCT FROM 'release' ORDER BY c.n DESC LIMIT 1) c ON true
         """)?
     let now = found ?? fail scope.Refusal.broken()
@@ -159,14 +164,14 @@ priv fn turn(ask: Turn) -> scope.Nothing needs { scope.Records } fails { scope.R
     let to = modes.find_index({ one => one == ask.to }) ?? fail scope.Refusal.on("to", "Mail to many is off, test or on.")
     if ask.to == "on" && !may("mailings.on")? { fail scope.Refusal.new(.Forbidden, "Your role may turn mail to many off, or on for tests, but not on for customers.") }
     let found: Option<Switched> = scope.known_one(sql"""
-        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(WAIT)} AS waiting
+        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(waiting(DUE))} AS waiting
         """)?
     let now = found ?? fail scope.Refusal.broken()
     scope.Records.acting("mailings-turned")?
     if to > (modes.find_index({ one => one == now.mode }) ?? 0) && now.waiting > 0 {
         match ask.waiting ?? "" {
             "send" => (),
-            "cancel" => for one in scope.known<One>(sql"SELECT id FROM mailing WHERE stopped_at IS NULL AND figures IS NULL AND EXISTS (SELECT FROM mailed c LEFT JOIN letter l ON l.id = c.letter WHERE c.mailing = mailing.id AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL)")? { ended(one.id)? },
+            "cancel" => for one in scope.known<One>(sql"SELECT id FROM mailing m WHERE ${sql.frag(DUE)} AND stopped_at IS NULL AND figures IS NULL AND EXISTS (SELECT FROM mailed c LEFT JOIN letter l ON l.id = c.letter WHERE c.mailing = m.id AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL)")? { ended(one.id)? },
             _ => fail scope.Refusal { code: .Moved, ..scope.Refusal.on("waiting", "${now.waiting} copies wait and would go now. Say whether to send them or cancel them.") },
         }
     }

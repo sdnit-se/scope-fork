@@ -177,11 +177,14 @@ test "off stops all of it, a test goes only to ourselves, and turning it up asks
             assert at(tried(sven, "find", asking("draft", r#"{"fields":["state"]}"#))?, "rows.0.state") == "scheduled" && all_done()? == 0
             let stands = tried(sven, "mailings.standing", Nothing {})?
             assert at(stands, "mode") == "test" && at(stands, "waiting") == "1" && at(stands, "tests") == "1" && at(stands, "may_turn_on") == "false" && at(tried(olga, "mailings.standing", Nothing {})?, "may_turn_on") == "true"
+            // One that is planned for another day goes then, whatever the switch has said meanwhile, and nobody is asked about it.
+            assert refusal(olga, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }) == "done" && refusal(olga, "mailings.turn", scope.mailings.Turn { to: "test", waiting: .None }) == "done"
+            assert at(tried(sven, "find", asking("draft", r#"{"fields":["state"]}"#))?, "rows.0.state") == "scheduled"
             // Sellers turn it down but not on, and nobody turns it up past what waits without saying so.
+            it_is("2126-01-01T00:00:00Z")?
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("forbidden") && refusal(olga, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("moved: 1 copies wait")
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "off", waiting: .None }) == "done" && refusal(sven, "mailings.turn", scope.mailings.Turn { to: "up", waiting: .None }).starts_with("invalid")
             assert at(tried(olga, "mailings.standing", Nothing {})?, "turned_by") == "Sven"
-            it_is("2126-01-01T00:00:00Z")?
             let _ = all_done()?
             assert copies(mailing)? == "test:off" && mails_sent() == 0
             assert refusal(sven, "mailing.test", scope.mailings.TestMailing { draft: mail, to: "test@example.test", from: "hello@example.test" }) == "invalid: Mail to many is turned off."
@@ -397,10 +400,12 @@ test "a mailing to very many is written down in parts, and goes once to each who
             let last: Vec<str> = Db.ask(sql"SELECT string_agg(id::text, ' ' ORDER BY id) FROM person p WHERE EXISTS (SELECT FROM listed l WHERE l.person = p.id) AND NOT EXISTS (SELECT FROM mailed c WHERE c.person = p.id)")?.split(" ")
             assert last.len() == 4
             let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("person", uuid(last[0])?, []) }, Change.to("person", uuid(last[1])?, [to("email", "örjan@acme.example")])]))?
+            // Whoever is erased for good takes nobody else along.
+            let _ = tried(olga, "erase", Erase { id: uuid(last[2])? })?
             while all_done()? > 0 {}
-            assert Db.ask(written)? == "202" && mails_sent() == 202
-            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["people","gone","state"]}"#))?, "rows.0.gone") == "202"
-            assert Db.ask(sql"SELECT count(DISTINCT recipient) FROM letter")? == "202" && people.len() == 204
+            assert Db.ask(written)? == "201" && mails_sent() == 201
+            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["people","gone","state"]}"#))?, "rows.0.gone") == "201"
+            assert Db.ask(sql"SELECT count(DISTINCT recipient) FROM letter")? == "201" && people.len() == 204
         }
     }
 }

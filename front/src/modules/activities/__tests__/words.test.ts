@@ -41,11 +41,12 @@ const server = () => {
     for (const { id, from } of all)
       for (const [field, value] of Object.entries(from ?? {}))
         if ((there.get(id)?.[field] ?? null) !== value) throw refuse('moved');
-    for (const { kind, id, set } of all)
+    for (const { kind, id, set, trash } of all)
       there.set(id, {
         ...there.get(id),
         kind,
         ...(set as Record<string, unknown>),
+        ...(trash !== undefined && { trashed: trash }),
       });
     if (call !== '') calls.set(call, JSON.stringify(changes));
     if (how.fails === 'after') throw refuse('busy');
@@ -62,13 +63,14 @@ const server = () => {
           ? row.item === ask.where.is
           : row.kind === kind &&
             id === ask.where.is &&
-            (row.trashed ?? false) === ask.trashed,
+            (row.trashed ?? false) === (ask.trashed ?? false),
       )
       .map(([id, row]) =>
         kind === 'about'
           ? { id, target: { id: row.target }, made_via: row.made_via ?? null }
           : {
               id,
+              body: row.body ?? null,
               heading: row.heading ?? null,
               sort: row.sort ?? null,
               happened: row.happened ?? null,
@@ -295,6 +297,60 @@ test('a note that a colleague has thrown away gets the words in a new one like i
   words.write({ ...typed('Still more'), id: now, made: true });
   await pass(1_000);
   expect(world.notes()).toMatchObject([{ body: 'Still more' }]);
+});
+
+test('whoever goes back to a note that a colleague had changed writes in that one, and not in the one that has their first words', async () => {
+  const words = await page();
+  words.write(typed('Before'));
+  await pass(1_000);
+  Object.assign(world.there.get(NOTE) ?? {}, { body: 'At the office' });
+  words.write({ ...typed('Before the trip'), made: true });
+  await long(3_000);
+  words.forget(NOTE);
+  words.write({ id: NOTE, kind: 'note', body: 'At the office at nine', from: { body: 'At the office' }, made: true });
+  await long(3_000);
+  expect(words.wordsOf(NOTE)?.words).toMatchObject({ id: NOTE, sent: true });
+  expect(world.notes()).toMatchObject([{ body: 'At the office at nine' }, { body: 'Before the trip' }]);
+});
+
+test.each([
+  ['is gone', {}, 0],
+  ['stays when somebody has given it a title', { heading: 'Offer' }, 1],
+  ['stays when somebody else has written in it', { body: 'Theirs' }, 1],
+])('a note that was begun in the box and emptied again %s when the box is left', async (_, meanwhile, left) => {
+  const words = await page();
+  words.write(typed('The wrong customer'));
+  await pass(1_000);
+  expect(world.notes()).toHaveLength(1);
+  words.write({ ...typed(''), made: true });
+  await pass(1_000);
+  Object.assign(world.there.get(NOTE) ?? {}, meanwhile);
+  words.forget(NOTE);
+  await long(3_000);
+  expect(world.notes()).toHaveLength(left);
+});
+
+test('a box that is left before the emptied text was sent leaves nothing either', async () => {
+  const words = await page();
+  words.write(typed('The wrong customer'));
+  await pass(1_000);
+  words.write({ ...typed(''), made: true });
+  words.forget(NOTE);
+  await long(3_000);
+  expect(world.notes()).toEqual([]);
+});
+
+test('what the old program left of a note goes on in it, or beside it when that says something else by now', async () => {
+  for (const [id, body] of [['same', 'Called Kim'], ['other', 'Called Kim, who said no']]) {
+    world.there.set(id, { kind: 'note', body });
+    localStorage.setItem(
+      `twenty-note-draft:w0:${ME}:person:about ${id}`,
+      JSON.stringify({ text: 'Called Kim today', noteType: 'NOTE', noteId: id, linkId: `link ${id}`, isCreated: true, isLinked: true }),
+    );
+  }
+  await page();
+  await long(3_000);
+  expect(world.notes()).toMatchObject([{ body: 'Called Kim today' }, { body: 'Called Kim, who said no' }, { body: 'Called Kim today' }]);
 });
 
 test('what the old program left in the browser is sent too, whatever it knew of it', async () => {

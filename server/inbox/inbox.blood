@@ -218,9 +218,11 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     for one in mut items {
         let .Some(at) = a.marks.find_index({ mark => mark.what == one.what }) else { continue }
         let mark: view MarkRow = a.marks[at]
-        one.read = mark.read_at.is_some()
+        // It is new again when its time has come, and what is put away is nothing that anybody has left unread.
+        one.read = mark.read_at is .Some(read) && !(mark.until is .Some(until) && until <= now.now && read < until)
         one.dismissed = mark.dismissed_as == .Some(one.facts.clone())
         if !one.dismissed && mark.until is .Some(until) && until > now.now { one.until = .Some(until.clone()) }
+        one.read = one.read || one.dismissed || one.until.is_some()
     }
     items.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else if a.due != b.due { (a.due ?? "~").cmp(b.due ?? "~") } else { (b.at ?? "").cmp(a.at ?? "") } }
     let unread = items.filter({ one => !one.read && !one.dismissed && one.until.is_none() }).len()
@@ -312,10 +314,11 @@ priv fn marked(ask: Mark) -> scope.Nothing needs { scope.Records } fails { scope
     let none: Option<str> = .None
     let set: Vec<(str, std.json.Value)> = []
     if ask.read is .Some(read) { set.push(scope.to("read_at", if read { Option<str>.Some(scope.moment()?) } else { none.clone() })) }
-    if ask.dismissed_as.is_some() { set.append_move([scope.to("dismissed_as", ask.dismissed_as), scope.to("until", none)]) }
+    // Nobody has read what it is by the time that it comes back.
+    if ask.dismissed_as.is_some() { set.append_move([scope.to("dismissed_as", ask.dismissed_as), scope.to("until", none), scope.to("read_at", none)]) }
     if ask.until.is_some() { set.append_move([scope.to("dismissed_as", none), scope.to("until", ask.until)]) }
-    // Set aside until now, so that it is there also when nothing else would put it there.
-    if ask.back { set.append_move([scope.to("dismissed_as", none), scope.to("until", scope.moment()?)]) }
+    // Set aside until now, so that it is there also when nothing else would put it there. Whoever does so has it before them.
+    if ask.back { set.append_move([scope.to("dismissed_as", none), scope.to("until", scope.moment()?), scope.to("read_at", scope.moment()?)]) }
     if set.is_empty() { fail scope.Refusal.new(.Invalid, "Say `read`, `until`, `dismissed_as` or `back`.") }
     let there: Option<Led> = scope.known_one(sql"SELECT id FROM mark WHERE member = $me AND what = ${ask.what}")?
     let change = if there is .Some(mark) { scope.Change.to("mark", mark.id, set) } else {

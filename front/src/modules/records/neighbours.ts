@@ -1,4 +1,10 @@
-import { type createStore, useAtom, useAtomValue } from 'jotai';
+import {
+  atom,
+  type createStore,
+  useAtom,
+  useAtomValue,
+  useStore,
+} from 'jotai';
 import { useEffect } from 'react';
 import {
   type Kind,
@@ -56,23 +62,23 @@ const NOWHERE: Neighbours = { count: 0, rests: [] };
 const beside = (id: string, list: ReturnType<typeof asked>) =>
   scope.act('beside', { id, list }).then(({ answer }) => answer);
 
-/**
- * The record that somebody has open, with the ones beside it while it stood in the list. Whoever does what the list asks for takes it out of
- * there, and goes on to the next one all the same.
- */
-let stood: { id: string; list: Neighbours } | undefined;
+/** Which records stood beside the last one that was looked at, for when it leaves the list while its page is open. */
+const stoodState = atom<(Neighbours & { id: string }) | null>(null);
 
 /** Where a record stands in the list that the reader came from, for as long as somebody looks. */
 export const useNeighbours = (kind: Kind, row: Row) => {
+  const store = useStore();
   const came = useCame(kind);
   const ask = came && asked(came, row, Boolean(row.trashed_at));
-  const { answer } = useAnswer(async () => {
-    const list = ask ? await beside(row.id, ask) : NOWHERE;
-    // The ones beside it in the trash are others.
-    if (list.at && !row.trashed_at) stood = { id: row.id, list };
+  const { answer } = useAnswer(
+    async () => {
+      const now = ask ? await beside(row.id, ask) : NOWHERE;
+      if (now.at && !row.trashed_at) store.set(stoodState, { ...now, id: row.id });
 
-    return list;
-  }, JSON.stringify([row.id, ask]));
+      return now;
+    },
+    JSON.stringify([row.id, ask]),
+  );
 
   return { ...(answer ?? NOWHERE), name: came?.name, by: came?.by };
 };
@@ -85,7 +91,12 @@ export const neighbours = async (
 ) => {
   const came = store.get(cameFrom(kind));
   if (came === null) return NOWHERE;
-  const list = await beside(id, asked(came, seen(store, id) ?? { id }));
+  const row = seen(store, id) ?? { id };
+  const last = store.get(stoodState);
+  const stood = last?.id === id ? last : undefined;
+  // One that is thrown away on its page goes on where it stood, and not among all that is in the trash.
+  if (stood && row.trashed_at) return stood;
+  const now = await beside(id, asked(came, row, Boolean(row.trashed_at)));
 
-  return !list.at && stood?.id === id ? stood.list : list;
+  return now.at ? now : (stood ?? now);
 };

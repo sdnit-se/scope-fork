@@ -11,7 +11,7 @@
 // SCOPE is the address of the new one and OLD_API that of the old one, NEW_SQL and OLD_SQL are commands that take SQL for each side, CLOCK is one that
 // is given how many days have gone, and CONTROL is the door of the pretended world, for mail and everything else that comes from outside. Without
 // it that is left out. RELEASES are commands, one on a line, that each bring another release of the new Scope, on the fourth day, the seventh and
-// so on. KEPT is a file that remembers from one of these to the next what was made.
+// so on. EXCEPT are the ids of records that somebody goes on writing in meanwhile. KEPT is a file that remembers from one of these to the next what was made.
 import { createHash, createHmac, randomUUID } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
@@ -288,6 +288,7 @@ async function works(days: number) {
 
 // ── What stands there ──
 
+const EXCEPT = (process.env.EXCEPT ?? "").split(" ").filter(Boolean)
 type Stands = Record<string, Record<string, Record<string, unknown>>>
 /** Every record of every kind, the bytes of files by their hash, and how much history there is. What is sealed is another text each time, so only whether it is there is kept. */
 function stands(): Stands {
@@ -296,6 +297,7 @@ function stands(): Stands {
     const less = `to_jsonb(t) - '{${sealed.join(",")}}'::text[]${sealed.map((one) => ` || jsonb_build_object('${one}', t."${one}" IS NOT NULL)`).join("")}`
     all[name] = Object.fromEntries(rows<{ row: any }>(`SELECT ${less} AS row FROM "${name}" t`).map(({ row }) => [row.id, row]))
   }
+  for (const id of EXCEPT) for (const kind of Object.values(all)) delete kind[id]
   all.bytes = Object.fromEntries(rows<{ record: string; mark: string }>("SELECT record, encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') AS mark FROM part GROUP BY record").map((one) => [one.record, one]))
   all.history = { all: rows("SELECT count(*) FROM change WHERE rule IS DISTINCT FROM 'move'")[0] }
   return all
@@ -313,7 +315,7 @@ function lost(before: Stands, after: Stands) {
     if (!was.trashed_at && is.trashed_at) { says(`${kind}: in the trash now`, id); continue }
     for (const [field, value] of Object.entries(was)) if (!STAMPS.has(field) && JSON.stringify(value) !== JSON.stringify(is[field]) && !(empty(value) && empty(is[field]))) says(`${kind}.${field}: ${empty(is[field]) ? "empty" : empty(value) ? "filled" : "another"}`, id)
   }
-  for (const [kind, all] of Object.entries(after)) for (const id of Object.keys(all)) if (!before[kind]?.[id]) says(`${kind}: new`, id)
+  for (const [kind, all] of Object.entries(after)) for (const [id, is] of Object.entries(all)) if (!before[kind]?.[id]) says(`${kind}: new${is.trashed_at ? " in the trash" : ""}`, id)
   return said
 }
 
@@ -322,7 +324,7 @@ const NOTHING: Record<string, string> = {
   "about.made_by": "a link that a rule has made says the rule, and no longer whose note it was", "address.made_at": "the old program never wrote down when an address came", "submission.made_at": "it is when it was received",
   "consent.made_at": "it is when it was said", "consent.told_by": "one way of saying it is called otherwise there", "mailed.made_at": "it is when the letter was made", "letter.handed_at": "it is when the letter had gone", "letter.held": "one that never left says why",
   "mailed.held": "one that never left says why", "deal.place": "nobody has moved the card", "application.place": "nobody has moved the card", "opening.place": "nobody has moved the card", "member.language": "it is the language of the others now", "pass.ends_at": "one that never ended does",
-  "pass.used_at": "somebody was at work in that very moment", "domain.proven_at": "it is when the row was written", "history.count": "what `move` puts away has a line", "hold: new": "one that is over stands twice in the history", "holds: new": "who may read what is confidential is one of a list there",
+  "pass.used_at": "somebody was at work in that very moment", "domain.proven_at": "it is when the row was written", "history.count": "what `move` puts away has a line", "hold: new in the trash": "one that is over stands twice in the history", "task: new in the trash": "the old bookkeeping knows by it what has been asked already", "pass: new": "somebody has signed in there since", "holds: new": "who may read what is confidential is one of a list there",
   "measured: new": "it has another id", "mailing.stopped_at": "it waited, and is stopped",
 }
 
@@ -388,6 +390,7 @@ async function shown(all: Stands) {
   for (const [kind, [many, fields, pairs]] of Object.entries(SAME)) {
     const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at && !one.left_at)), before = off
     for (const id of Object.keys(here)) if (!there[id]) says(`${kind} ${id} is not shown there`)
+    for (const id of EXCEPT) delete there[id], delete here[id]
     for (const [id, o] of Object.entries(there)) {
       if (!here[id]) { says(`${kind} ${id} is shown there, and here it was ${all[kind][id] ? "in the trash" : "not"}`); continue }
       for (const [field, [has, had]] of Object.entries(pairs)) if (has(o) !== had(here[id])) says(`${kind} ${id} ${field}: ${value(has(o))} there, ${value(had(here[id]))} here`); else held++
